@@ -1,40 +1,66 @@
-@model IReadOnlyCollection<ConstructionProjectManagement.Models.ConstructionTeam>
-@using ConstructionProjectManagement.Models
-@{
-    ViewData["Title"] = "Đội thi công";
-    var employees = (IReadOnlyCollection<Employee>)ViewBag.Employees;
-}
-<div class="d-flex justify-content-between align-items-center mb-3">
+@model ConstructionProjectManagement.ViewModels.TeamIndexViewModel
+@{ ViewData["Title"] = "Đội thi công"; }
+<div class="d-flex justify-content-between mb-3">
     <h1 class="h3">Đội thi công</h1>
-    <a class="btn btn-primary" asp-action="Create">Tạo đội</a>
+    @if (Model.CanCreate) { <a class="btn btn-primary" asp-action="Create">Tạo đội</a> }
 </div>
-@foreach (var team in Model)
+<partial name="_HrMessages" />
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4"><input name="keyword" value="@Model.Keyword" class="form-control" placeholder="Tên đội, tên/mã nhân viên, phòng ban" aria-label="Tìm đội" /></div>
+    <div class="col-md-2"><input name="projectId" value="@Model.ProjectId" type="number" min="1" class="form-control" placeholder="Mã dự án" aria-label="Mã dự án" /></div>
+    <div class="col-md-3"><select name="isActive" class="form-select" aria-label="Trạng thái đội">
+        <option value="">Tất cả trạng thái</option>
+        <option value="true" selected="@(Model.IsActive == true)">Đang hoạt động</option>
+        <option value="false" selected="@(Model.IsActive == false)">Ngừng hoạt động</option>
+    </select></div>
+    <div class="col-md-2"><button class="btn btn-outline-primary">Lọc</button></div>
+</form>
+@foreach (var team in Model.Teams)
 {
-    <div class="card mb-3">
-        <div class="card-header d-flex justify-content-between">
+    <section class="card mb-3" data-team-id="@team.Id">
+        <div class="card-header">
             <strong>@team.Name</strong>
-            <span>@team.Description</span>
+            <span class="badge @(team.IsActive ? "bg-success" : "bg-secondary")">@(team.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span>
+            @if (team.CanManage) { <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@team.Id">Sửa đội</a> }
         </div>
         <div class="card-body">
+            <p>@(team.ProjectName ?? "Đội cơ động") — Đội trưởng: @(team.LeaderName ?? "Chưa chỉ định")</p>
+            <p>@team.Description</p>
             <ul>
             @foreach (var member in team.Members)
             {
-                <li>@member.Employee.EmployeeCode - @member.Employee.User.FullName</li>
+                <li class="mb-2">
+                    @member.EmployeeCode - @member.FullName @member.RoleInTeam
+                    <span class="badge @(member.IsActive ? "bg-success" : "bg-secondary")">@(member.IsActive ? "Đang tham gia" : "Đã rời đội")</span>
+                    @if (!member.EmployeeIsActive) { <span class="badge bg-warning text-dark">Đã nghỉ việc</span> }
+                    <small>Gia nhập: @member.JoinedAt.ToString("dd/MM/yyyy HH:mm") — Rời đội: @(member.LeftAt?.ToString("dd/MM/yyyy HH:mm") ?? "—")</small>
+                    @if (team.CanManage && team.IsActive && member.IsActive)
+                    {
+                        <form asp-action="RemoveMember" method="post" class="d-inline">
+                            <input type="hidden" name="teamMemberId" value="@member.Id" />
+                            <button class="btn btn-sm btn-outline-danger">Gỡ thành viên</button>
+                        </form>
+                    }
+                </li>
             }
             </ul>
-            <form asp-action="AddMember" method="post" class="row g-2">
-                <input type="hidden" name="TeamId" value="@team.Id" />
-                <div class="col-md-6">
-                    <select name="EmployeeId" class="form-select">
-                        <option value="">-- Thêm nhân viên --</option>
-                        @foreach (var employee in employees)
-                        {
-                            <option value="@employee.Id">@employee.EmployeeCode - @employee.User.FullName</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-3"><button class="btn btn-outline-primary" type="submit">Thêm</button></div>
-            </form>
+            @if (team.CanManage && team.IsActive)
+            {
+                <form asp-action="AddMember" method="post" class="row g-2">
+                    <input type="hidden" name="TeamId" value="@team.Id" />
+                    <div class="col-md-5"><select name="EmployeeId" class="form-select" required aria-label="Nhân viên vào đội">
+                        <option value="">-- Chọn nhân viên đủ điều kiện --</option>
+                        @foreach (var employee in team.Candidates) { <option value="@employee.Id">@employee.Name</option> }
+                    </select></div>
+                    <div class="col-md-4"><input name="RoleInTeam" maxlength="50" class="form-control" placeholder="Vai trò trong đội" aria-label="Vai trò trong đội" /></div>
+                    <div class="col-md-3"><button class="btn btn-outline-primary">Thêm thành viên</button></div>
+                </form>
+            }
         </div>
-    </div>
+    </section>
 }
+<nav aria-label="Phân trang đội">
+    <span>Trang @Model.Page / @Model.PageCount — @Model.Total đội</span>
+    @if (Model.Page > 1) { <a asp-route-page="@(Model.Page - 1)" asp-route-keyword="@Model.Keyword" asp-route-projectId="@Model.ProjectId" asp-route-isActive="@Model.IsActive">Trước</a> }
+    @if (Model.Page < Model.PageCount) { <a asp-route-page="@(Model.Page + 1)" asp-route-keyword="@Model.Keyword" asp-route-projectId="@Model.ProjectId" asp-route-isActive="@Model.IsActive">Sau</a> }
+</nav>

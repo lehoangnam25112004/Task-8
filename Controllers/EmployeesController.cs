@@ -3,47 +3,50 @@ using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Task = System.Threading.Tasks.Task;
 
 namespace ConstructionProjectManagement.Controllers;
 
-[Authorize(Roles = "Admin,Project Director")]
+[Authorize(Roles = "Admin,Project Director,Project Manager")]
 public class EmployeesController(
     IEmployeeService employeeService,
-    ApplicationDbContext dbContext) : Controller
+    ApplicationDbContext dbContext) : HrController(dbContext)
 {
-    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    public async Task<IActionResult> Index(string? keyword, int? departmentId, bool? isActive,
+        int page = 1, CancellationToken cancellationToken = default)
     {
-        var employees = await employeeService.GetEmployeesAsync(cancellationToken);
-        return View(new EmployeeListViewModel { Employees = employees });
+        var result = await employeeService.SearchAsync(ActorId, keyword, departmentId, isActive,
+            page, cancellationToken: cancellationToken);
+        return result.Succeeded ? View(result.Value) : Failure(result);
     }
 
+    [Authorize(Roles = "Admin,Project Director")]
     public async Task<IActionResult> Create(CancellationToken cancellationToken)
     {
-        await LoadOptionsAsync(cancellationToken);
+        if (await LoadOptionsAsync(cancellationToken) is { } denied) return denied;
         return View(new EmployeeEditViewModel());
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Roles = "Admin,Project Director")]
     public async Task<IActionResult> Create(
         EmployeeEditViewModel model,
         CancellationToken cancellationToken)
     {
+        if (model.Id.HasValue) return BadRequest("Mã nhân viên không hợp lệ khi tạo mới.");
         if (!ModelState.IsValid)
         {
-            await LoadOptionsAsync(cancellationToken);
+            if (await LoadOptionsAsync(cancellationToken) is { } denied) return denied;
             return View(model);
         }
 
-        var result = await employeeService.SaveAsync(ToEntity(model), cancellationToken);
+        var result = await employeeService.SaveAsync(ToEntity(model), ActorId, cancellationToken);
         if (!result.Succeeded)
         {
+            if (result.Forbidden) return Forbid();
             ModelState.AddModelError(string.Empty, result.Error!);
-            await LoadOptionsAsync(cancellationToken);
+            if (await LoadOptionsAsync(cancellationToken) is { } denied) return denied;
             return View(model);
         }
 
@@ -51,22 +54,18 @@ public class EmployeesController(
         return RedirectToAction(nameof(Index));
     }
 
+    [Authorize(Roles = "Admin,Project Director")]
     public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
     {
-        var employee = await dbContext.Employees
-            .AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
-        if (employee is null)
-        {
-            return NotFound();
-        }
-
-        await LoadOptionsAsync(cancellationToken);
-        return View(ToViewModel(employee));
+        var result = await employeeService.GetEditAsync(id, ActorId, cancellationToken);
+        if (!result.Succeeded) return result.Forbidden ? Forbid() : NotFound(result.Error);
+        if (await LoadOptionsAsync(cancellationToken, id) is { } denied) return denied;
+        return View(result.Value);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [Authorize(Roles = "Admin,Project Director")]
     public async Task<IActionResult> Edit(
         int id,
         EmployeeEditViewModel model,
@@ -79,29 +78,30 @@ public class EmployeesController(
 
         if (!ModelState.IsValid)
         {
-            await LoadOptionsAsync(cancellationToken);
+            if (await LoadOptionsAsync(cancellationToken, id) is { } denied) return denied;
             return View(model);
         }
 
-        var result = await employeeService.SaveAsync(ToEntity(model, id), cancellationToken);
+        var result = await employeeService.SaveAsync(ToEntity(model, id), ActorId, cancellationToken);
         if (!result.Succeeded)
         {
+            if (result.Forbidden) return Forbid();
             ModelState.AddModelError(string.Empty, result.Error!);
-            await LoadOptionsAsync(cancellationToken);
+            if (await LoadOptionsAsync(cancellationToken, id) is { } denied) return denied;
             return View(model);
         }
 
         TempData["SuccessMessage"] = "Đã cập nhật hồ sơ nhân viên.";
+        if (result.Value!.HasWarnings) TempData["Warning"] = result.Value.ToString();
         return RedirectToAction(nameof(Index));
     }
 
-    private async Task LoadOptionsAsync(CancellationToken cancellationToken)
+    private async Task<IActionResult?> LoadOptionsAsync(CancellationToken cancellationToken, int? id = null)
     {
-        ViewBag.Users = await dbContext.Users
-            .Where(user => user.IsActive)
-            .OrderBy(user => user.FullName)
-            .ToListAsync(cancellationToken);
-        ViewBag.Departments = await employeeService.GetDepartmentsAsync(cancellationToken);
+        var result = await employeeService.GetOptionsAsync(id, ActorId, cancellationToken);
+        if (!result.Succeeded) return Failure(result);
+        ViewBag.Options = result.Value;
+        return null;
     }
 
     private static Employee ToEntity(EmployeeEditViewModel model, int? id = null)
@@ -119,18 +119,4 @@ public class EmployeesController(
         };
     }
 
-    private static EmployeeEditViewModel ToViewModel(Employee employee)
-    {
-        return new EmployeeEditViewModel
-        {
-            Id = employee.Id,
-            EmployeeCode = employee.EmployeeCode,
-            UserId = employee.UserId,
-            DepartmentId = employee.DepartmentId,
-            Position = employee.Position,
-            Phone = employee.Phone,
-            HireDate = employee.HireDate,
-            IsActive = employee.IsActive
-        };
-    }
 }

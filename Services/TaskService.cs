@@ -67,9 +67,11 @@ public sealed class TaskService(
         task.CreatedAt = DateTime.UtcNow;
         task.UpdatedAt = DateTime.UtcNow;
         task.Assignments = BuildAssignments(assigneeIds);
-        task.ActualStartDate = null;
-        task.ActualEndDate = null;
+        var actualStartDate = task.ActualStartDate;
+        var actualEndDate = task.ActualEndDate;
         lifecycle.Apply(task, task.Status, task.PercentComplete, userId, delayReason, recordInitial: true);
+        task.ActualStartDate = actualStartDate ?? task.ActualStartDate;
+        task.ActualEndDate = actualEndDate ?? task.ActualEndDate;
         var audit = new TaskAuditService(dbContext);
         audit.Add(task, userId, "Created");
         foreach (var assignment in task.Assignments)
@@ -172,6 +174,12 @@ public sealed class TaskService(
         }
         new TaskLifecycle(dbContext).Apply(existing, proposedStatus, task.PercentComplete, userId, delayReason,
             note: proposedStatus == TaskStatusModel.Cancelled ? existing.CancelReason : null);
+        var actualStartDate = task.ActualStartDate ?? existing.ActualStartDate;
+        var actualEndDate = task.ActualEndDate ?? existing.ActualEndDate;
+        Change("MetadataUpdated", nameof(task.ActualStartDate), existing.ActualStartDate?.ToString("O"), actualStartDate?.ToString("O"));
+        Change("MetadataUpdated", nameof(task.ActualEndDate), existing.ActualEndDate?.ToString("O"), actualEndDate?.ToString("O"));
+        existing.ActualStartDate = actualStartDate;
+        existing.ActualEndDate = actualEndDate;
 
         var assignees = assigneeIds.Where(id => !string.IsNullOrWhiteSpace(id))
             .ToHashSet(StringComparer.Ordinal);
@@ -273,6 +281,10 @@ public sealed class TaskService(
         {
             return "Ngày kết thúc không được trước ngày bắt đầu.";
         }
+
+        if (task.ActualStartDate.HasValue && task.ActualEndDate.HasValue &&
+            task.ActualEndDate.Value < task.ActualStartDate.Value)
+            return "Ngày kết thúc thực tế không được trước ngày bắt đầu thực tế.";
 
         if (!Enum.IsDefined(task.Priority))
             return "Mức ưu tiên không hợp lệ.";

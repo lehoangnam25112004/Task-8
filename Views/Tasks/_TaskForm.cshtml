@@ -117,11 +117,13 @@
                 </div>
                 <div class="col-md-6">
                     <label asp-for="ActualStartDate" class="form-label"></label>
-                    <input asp-for="ActualStartDate" class="form-control" readonly />
+                    <input asp-for="ActualStartDate" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control" />
+                    <span asp-validation-for="ActualStartDate" class="text-danger"></span>
                 </div>
                 <div class="col-md-6">
                     <label asp-for="ActualEndDate" class="form-label"></label>
-                    <input asp-for="ActualEndDate" class="form-control" readonly />
+                    <input asp-for="ActualEndDate" type="date" asp-format="{0:yyyy-MM-dd}" class="form-control" />
+                    <span asp-validation-for="ActualEndDate" class="text-danger"></span>
                 </div>
                 <div class="col-12">
                     <label asp-for="AssigneeIds" class="form-label">Người phụ trách</label>

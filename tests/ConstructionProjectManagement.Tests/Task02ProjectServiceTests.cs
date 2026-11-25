@@ -3,6 +3,7 @@ using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 using Task = System.Threading.Tasks.Task;
 
 namespace ConstructionProjectManagement.Tests;
@@ -15,6 +16,7 @@ public sealed class Task02ProjectServiceTests : IAsyncLifetime
     private EmployeeService _employees = null!;
     private Employee _employee1 = null!;
     private Employee _employee2 = null!;
+    private string _actorId = null!;
 
     public async Task InitializeAsync()
     {
@@ -30,6 +32,10 @@ public sealed class Task02ProjectServiceTests : IAsyncLifetime
         var user1 = NewUser("qa-employee-1");
         var user2 = NewUser("qa-employee-2");
         _db.Users.AddRange(user1, user2);
+        _actorId = user1.Id;
+        var adminRole = new IdentityRole("Admin") { NormalizedName = "ADMIN" };
+        _db.Roles.Add(adminRole);
+        _db.UserRoles.Add(new IdentityUserRole<string> { UserId = _actorId, RoleId = adminRole.Id });
         var department = new Department { Name = "QA Department" };
         _db.Departments.Add(department);
         await _db.SaveChangesAsync();
@@ -273,7 +279,7 @@ public sealed class Task02ProjectServiceTests : IAsyncLifetime
             .SingleAsync(item => item.Id == _employee1.Id);
         employee.IsActive = false;
 
-        var saved = await _employees.SaveAsync(employee);
+        var saved = await _employees.SaveAsync(employee, _actorId);
 
         Assert.True(saved.Succeeded, saved.Error);
         Assert.False((await _db.Employees.SingleAsync(item => item.Id == employee.Id)).IsActive);
@@ -302,7 +308,7 @@ public sealed class Task02ProjectServiceTests : IAsyncLifetime
             DepartmentId = departmentId,
             IsActive = true
         };
-        var result = await _employees.SaveAsync(employee);
+        var result = await _employees.SaveAsync(employee, _actorId);
         Assert.True(result.Succeeded, result.Error);
         return employee;
     }

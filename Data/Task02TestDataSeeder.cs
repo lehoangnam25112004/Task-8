@@ -1,5 +1,6 @@
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services.Interfaces;
+using ConstructionProjectManagement.Services;
 using Microsoft.EntityFrameworkCore;
 using Task = System.Threading.Tasks.Task;
 
@@ -54,8 +55,15 @@ public static class Task02TestDataSeeder
             return;
         }
 
+        var actorId = await (from user in db.Users
+                             join membership in db.UserRoles on user.Id equals membership.UserId
+                             join role in db.Roles on membership.RoleId equals role.Id
+                             where user.IsActive && (role.Name == "Admin" || role.Name == "Project Director")
+                             orderby user.Id
+                             select user.Id).FirstOrDefaultAsync(ct)
+            ?? throw new InvalidOperationException("Seed TASK-02 cần tài khoản Admin/Project Director đang hoạt động.");
         var departments = await EnsureDepartmentsAsync(db, ct);
-        var emp = await EnsureEmployeesAsync(db, employees, departments, ct);
+        var emp = await EnsureEmployeesAsync(db, employees, departments, actorId, ct);
         var projectB = await EnsureSecondProjectAsync(db, projects, ct);
 
         await EnsurePmHistoryAsync(db, projects, existingProject.Id, emp, ct);
@@ -71,7 +79,7 @@ public static class Task02TestDataSeeder
 
         // 005 giữ Site Manager nhưng 003 cũng là Site Manager ở A: không vi phạm (giới hạn theo số dự án).
         await EnsureRoleChangeAsync(db, projects, a, emp["006"], ct);
-        await EnsureDepartedAsync(db, projects, employees, a, emp["007"], ct);
+        await EnsureDepartedAsync(db, projects, employees, a, emp["007"], actorId, ct);
 
         // Dự án B: chưa có PM chính; PM/Phó PM không bị giới hạn nhiều dự án.
         await EnsureRolesAsync(db, projects, b, emp["001"], [ProjectRoleCode.DeputyProjectManager], ct);
@@ -100,6 +108,7 @@ public static class Task02TestDataSeeder
         ApplicationDbContext db,
         IEmployeeService employees,
         Dictionary<string, Department> departments,
+        string actorId,
         CancellationToken ct)
     {
         foreach (var item in Employees)
@@ -139,7 +148,7 @@ public static class Task02TestDataSeeder
                 Phone = "0900000" + item.Code,
                 HireDate = new DateTime(2024, 1, 1),
                 IsActive = true
-            }, ct);
+            }, actorId, ct);
             if (!result.Succeeded)
             {
                 throw new InvalidOperationException($"Seed nhân viên {code} thất bại: {result.Error}");
@@ -279,6 +288,7 @@ public static class Task02TestDataSeeder
         IEmployeeService employees,
         int projectId,
         Employee employee,
+        string actorId,
         CancellationToken ct)
     {
         if (!await HasEverHeldAsync(db, projectId, employee.Id, ProjectRoleCode.DeputyProjectManager, ct) &&
@@ -294,7 +304,7 @@ public static class Task02TestDataSeeder
         if (current.IsActive)
         {
             current.IsActive = false;
-            Require(await employees.SaveAsync(current, ct), "007 nghỉ việc");
+            Require(await employees.SaveAsync(current, actorId, ct), "007 nghỉ việc");
         }
 
         db.ChangeTracker.Clear();
@@ -337,6 +347,13 @@ public static class Task02TestDataSeeder
         {
             throw new InvalidOperationException($"Seed TASK-02 thất bại ở bước '{step}': {result.Error}");
         }
+
+    }
+
+    private static void Require<T>(HrResult<T> result, string step)
+    {
+        if (!result.Succeeded)
+            throw new InvalidOperationException($"Seed TASK-02 thất bại ở bước '{step}': {result.Error}");
     }
 
     // Chỉ xóa bản ghi có dấu hiệu kiểm thử. Dự án CPMS-2026-001 được giữ lại, chỉ gỡ PM/thành viên test.

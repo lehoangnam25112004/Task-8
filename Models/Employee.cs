@@ -6,7 +6,7 @@ public class Employee
 {
     public int Id { get; set; }
 
-    [MaxLength(30)]
+    [MaxLength(50)]
     public required string EmployeeCode { get; set; }
 
     public required string UserId { get; set; }
@@ -20,10 +20,12 @@ public class Employee
     [MaxLength(100)]
     public string? Position { get; set; }
 
-    [MaxLength(30)]
+    [MaxLength(20)]
     public string? Phone { get; set; }
 
     public DateTime? HireDate { get; set; }
 
     public bool IsActive { get; set; } = true;
+    public DateTime? UpdatedAt { get; set; }
+    public string? UpdatedByUserId { get; set; }
 }

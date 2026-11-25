@@ -5,29 +5,45 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1 class="h3">Nhân sự</h1>
-    <a class="btn btn-primary" asp-action="Create">Tạo hồ sơ nhân viên</a>
+    @if (Model.CanManage) { <a class="btn btn-primary" asp-action="Create">Tạo hồ sơ nhân viên</a> }
 </div>
-@if (TempData["SuccessMessage"] is string successMessage)
-{
-    <div class="alert alert-success">@successMessage</div>
-}
+<partial name="_HrMessages" />
+<form method="get" class="row g-2 mb-3">
+    <div class="col-md-4"><input name="keyword" value="@Model.Keyword" class="form-control" placeholder="Tên, mã nhân viên hoặc phòng ban" aria-label="Tìm nhân viên" /></div>
+    <div class="col-md-2"><input name="departmentId" value="@Model.DepartmentId" type="number" min="1" class="form-control" placeholder="Mã phòng ban" aria-label="Mã phòng ban" /></div>
+    <div class="col-md-3"><select name="isActive" class="form-select" aria-label="Trạng thái nhân viên">
+        <option value="">Tất cả trạng thái được phép</option>
+        <option value="true" selected="@(Model.IsActive == true)">Đang làm việc</option>
+        @if (Model.CanManage) { <option value="false" selected="@(Model.IsActive == false)">Đã nghỉ việc</option> }
+    </select></div>
+    <div class="col-md-2"><button class="btn btn-outline-primary">Lọc</button></div>
+</form>
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0">
-            <thead><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Chức vụ</th><th>Trạng thái</th><th></th></tr></thead>
+            <thead><tr><th>Mã</th><th>Họ tên</th><th>Bộ phận</th><th>Chức danh</th><th>Trạng thái</th><th>Dự án đang tham gia</th>@if (Model.CanManage) { <th>Liên hệ / tài khoản</th><th></th> }</tr></thead>
             <tbody>
             @foreach (var employee in Model.Employees)
             {
                 <tr>
                     <td>@employee.EmployeeCode</td>
-                    <td>@employee.User.FullName</td>
-                    <td>@employee.Department?.Name</td>
+                    <td>@employee.FullName</td>
+                    <td>@employee.DepartmentName</td>
                     <td>@employee.Position</td>
-                    <td>@(employee.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</td>
-                    <td><a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@employee.Id">Sửa</a></td>
+                    <td><span class="badge @(employee.IsActive ? "bg-success" : "bg-secondary")">@(employee.IsActive ? "Đang làm việc" : "Đã nghỉ việc")</span></td>
+                    <td>@string.Join(", ", employee.Projects)</td>
+                    @if (Model.CanManage) {
+                        <td>@employee.Phone<br />@employee.UserName</td>
+                        <td><a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@employee.Id">Sửa</a></td>
+                    }
                 </tr>
             }
             </tbody>
         </table>
     </div>
+    <nav class="mt-3" aria-label="Phân trang nhân viên">
+        <span>Trang @Model.Page / @Model.PageCount — @Model.Total nhân viên</span>
+        @if (Model.Page > 1) { <a asp-route-page="@(Model.Page - 1)" asp-route-keyword="@Model.Keyword" asp-route-departmentId="@Model.DepartmentId" asp-route-isActive="@Model.IsActive">Trước</a> }
+        @if (Model.Page < Model.PageCount) { <a asp-route-page="@(Model.Page + 1)" asp-route-keyword="@Model.Keyword" asp-route-departmentId="@Model.DepartmentId" asp-route-isActive="@Model.IsActive">Sau</a> }
+    </nav>
 </div>

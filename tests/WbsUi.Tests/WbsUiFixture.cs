@@ -65,6 +65,7 @@ public sealed class WbsUiFixture : IAsyncLifetime
             start.Environment["CPMS_REMOVE_TASK02_TEST_DATA"] = "false";
             start.Environment["CPMS_SEED_TASK03_TEST_DATA"] = "false";
             start.Environment["CPMS_ALLOW_TASK06_MIGRATION"] = "true";
+            start.Environment["CPMS_ALLOW_TASK07_MIGRATION"] = "true";
             start.Environment.Remove("CPMS_ADMIN_EMAIL");
             start.Environment.Remove("CPMS_ADMIN_PASSWORD");
             _server = new Process { StartInfo = start };

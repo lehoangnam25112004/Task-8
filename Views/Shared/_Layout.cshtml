@@ -32,7 +32,15 @@
                 <a class="nav-link" asp-controller="Progress" asp-action="Index">Theo dõi tiến độ</a>
                 @if (User.IsInRole("Admin") || User.IsInRole("Project Director"))
                 {
-                    <a class="nav-link" asp-controller="Employees" asp-action="Index">Nhân sự và đội thi công</a>
+                    <a class="nav-link" asp-controller="Departments" asp-action="Index">Phòng ban</a>
+                }
+                @if (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager"))
+                {
+                    <a class="nav-link" asp-controller="Employees" asp-action="Index">Nhân sự</a>
+                }
+                @if (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager") ||
+                     User.IsInRole("Site Manager") || User.IsInRole("Supervising Engineer") || User.IsInRole("Worker"))
+                {
                     <a class="nav-link" asp-controller="Teams" asp-action="Index">Đội thi công</a>
                 }
                 <a class="nav-link" asp-controller="Materials" asp-action="Index">Quản lý vật tư</a>

@@ -1,0 +1,19 @@
+@model ConstructionProjectManagement.ViewModels.TeamEditViewModel
+@{ var data = (ConstructionProjectManagement.ViewModels.TeamFormData)ViewBag.FormData; }
+<form asp-action="@(Model.Id.HasValue ? "Edit" : "Create")" asp-route-id="@Model.Id" method="post" class="card card-body">
+    <input asp-for="Id" type="hidden" />
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <div class="mb-3"><label asp-for="Name">Tên đội</label><input asp-for="Name" class="form-control" /><span asp-validation-for="Name" class="text-danger"></span></div>
+    <div class="mb-3"><label asp-for="Description">Mô tả</label><textarea asp-for="Description" class="form-control"></textarea><span asp-validation-for="Description" class="text-danger"></span></div>
+    <div class="mb-3"><label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" class="form-select">
+        <option value="">@(data.CanChooseMobile ? "Đội cơ động" : "-- Chọn dự án mình quản lý --")</option>
+        @foreach (var project in data.Projects) { <option value="@project.Id">@project.Name</option> }
+    </select></div>
+    <div class="mb-3"><label asp-for="LeaderId">Đội trưởng</label><select asp-for="LeaderId" class="form-select">
+        <option value="">-- Chưa chỉ định --</option>
+        @foreach (var leader in data.Leaders) { <option value="@leader.Id">@leader.Name</option> }
+    </select><small>Tạo đội và thêm thành viên trước khi chỉ định đội trưởng.</small></div>
+    <div class="form-check mb-3"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive">Đang hoạt động</label></div>
+    <p class="text-muted">Ngừng đội sẽ kết thúc thành viên và gỡ đội trưởng. Kích hoạt lại không tự khôi phục thành viên cũ.</p>
+    <div><button class="btn btn-primary">Lưu</button> <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a></div>
+</form>

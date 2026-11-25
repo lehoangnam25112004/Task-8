@@ -1,13 +1,24 @@
 using ConstructionProjectManagement.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
+using ConstructionProjectManagement.Services;
 using TaskEntity = ConstructionProjectManagement.Models.Task;
 
 namespace ConstructionProjectManagement.Data;
 
-public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
-    : IdentityDbContext<ApplicationUser>(options)
+public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 {
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : base(options)
+    {
+        if (Database.GetDbConnection() is SqliteConnection connection)
+        {
+            connection.CreateFunction<string, string>("cpms_normalize_name", HrText.NormalizeName, isDeterministic: true);
+            connection.CreateFunction<string, string>("cpms_normalize_employee_code",
+                value => value.Trim().ToUpperInvariant(), isDeterministic: true);
+        }
+    }
+
     private static readonly DateTime CategorySeedCreatedAt =
         new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -59,6 +70,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ConstructionTeam> ConstructionTeams => Set<ConstructionTeam>();
 
     public DbSet<TeamMember> TeamMembers => Set<TeamMember>();
+    public DbSet<HrAuditLog> HrAuditLogs => Set<HrAuditLog>();
 
     public DbSet<Material> Materials => Set<Material>();
 
@@ -449,6 +461,28 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
             .HasForeignKey(history => history.UpdatedById)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Entity<Department>()
+            .HasIndex(department => department.NormalizedName).IsUnique()
+            .HasDatabaseName("IX_Departments_Name");
+        builder.Entity<Department>().Property(department => department.IsActive).HasDefaultValue(true);
+        builder.Entity<ConstructionTeam>().Property(team => team.IsActive).HasDefaultValue(true);
+        builder.Entity<ConstructionTeam>().Property(team => team.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        builder.Entity<TeamMember>().Property(member => member.IsActive).HasDefaultValue(true);
+        builder.Entity<TeamMember>().Property(member => member.JoinedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+        builder.Entity<ConstructionTeam>()
+            .HasIndex(team => new { team.ProjectId, team.NormalizedName }).IsUnique()
+            .HasFilter("\"ProjectId\" IS NOT NULL");
+        builder.Entity<ConstructionTeam>()
+            .HasIndex(team => team.NormalizedName).IsUnique()
+            .HasFilter("\"ProjectId\" IS NULL");
+        builder.Entity<ConstructionTeam>().HasOne(team => team.Project).WithMany()
+            .HasForeignKey(team => team.ProjectId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<ConstructionTeam>().HasOne(team => team.Leader).WithMany()
+            .HasForeignKey(team => team.LeaderId).OnDelete(DeleteBehavior.SetNull);
+        builder.Entity<HrAuditLog>().HasOne(log => log.PerformedBy).WithMany()
+            .HasForeignKey(log => log.PerformedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<HrAuditLog>().HasIndex(log => new { log.EntityType, log.EntityId, log.PerformedAt });
+
         builder.Entity<Employee>()
             .HasIndex(employee => employee.EmployeeCode)
             .IsUnique();
@@ -471,7 +505,10 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
         builder.Entity<TeamMember>()
             .HasIndex(member => new { member.TeamId, member.EmployeeId })
-            .IsUnique();
+            .IsUnique().HasFilter("\"IsActive\" = 1");
+        builder.Entity<TeamMember>().ToTable(table =>
+            table.HasCheckConstraint("CK_TeamMembers_Lifecycle",
+                "(\"IsActive\" = 1 AND \"LeftAt\" IS NULL) OR (\"IsActive\" = 0 AND \"LeftAt\" IS NOT NULL AND \"LeftAt\" >= \"JoinedAt\")"));
 
         builder.Entity<TeamMember>()
             .HasOne(member => member.Team)
@@ -726,6 +763,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        NormalizeHrNames();
         EnsureDocumentHistoryIsImmutable();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
@@ -734,6 +772,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        NormalizeHrNames();
         EnsureDocumentHistoryIsImmutable();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
@@ -748,5 +787,25 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
         {
             throw new InvalidOperationException("Không được sửa hoặc xóa lịch sử tài liệu.");
         }
+
+    }
+
+    private void NormalizeHrNames()
+    {
+        foreach (var entry in ChangeTracker.Entries<Department>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.Name = entry.Entity.Name.Trim();
+            entry.Entity.NormalizedName = HrText.NormalizeName(entry.Entity.Name);
+        }
+        foreach (var entry in ChangeTracker.Entries<ConstructionTeam>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.Name = entry.Entity.Name.Trim();
+            entry.Entity.NormalizedName = HrText.NormalizeName(entry.Entity.Name);
+        }
+        if (ChangeTracker.Entries<HrAuditLog>().Any(entry =>
+                entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Không được sửa hoặc xóa nhật ký nhân sự.");
     }
 }

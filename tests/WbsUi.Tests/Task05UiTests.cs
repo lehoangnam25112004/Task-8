@@ -9,6 +9,58 @@ namespace WbsUi.Tests;
 public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
+    public async Task TaskForm_ActualDatePickersPersistOnCreateAndEdit()
+    {
+        var title = $"ACTUAL-DATES-{Guid.NewGuid():N}";
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Project Manager");
+        await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Create?projectId={fixture.ActiveId}");
+        foreach (var field in new[] { "ActualStartDate", "ActualEndDate" })
+        {
+            var input = page.Locator($"#{field}");
+            Assert.Equal("date", await input.GetAttributeAsync("type"));
+            Assert.True(await input.IsEditableAsync());
+            Assert.Equal("", await input.InputValueAsync());
+        }
+        await page.Locator("#Title").FillAsync(title);
+        await page.Locator("#PercentComplete").FillAsync("0");
+        var assigneeId = await page.Locator("#AssigneeIds option").Filter(new() { HasText = fixture.Emails["Project Manager"] })
+            .GetAttributeAsync("value");
+        await page.Locator("#AssigneeIds").SelectOptionAsync(assigneeId!);
+        await page.Locator("#ActualStartDate").FillAsync("2026-10-12");
+        await page.Locator("#ActualEndDate").FillAsync("2026-10-15");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync("**/Tasks/Details/*");
+        int taskId;
+        await using (var db = fixture.OpenDb())
+        {
+            var saved = await db.Tasks.SingleAsync(task => task.Title == title);
+            taskId = saved.Id;
+            Assert.Equal(new DateTime(2026, 10, 12), saved.ActualStartDate);
+            Assert.Equal(new DateTime(2026, 10, 15), saved.ActualEndDate);
+        }
+        await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Edit/{taskId}");
+        Assert.Equal("date", await page.Locator("#ActualStartDate").GetAttributeAsync("type"));
+        Assert.Equal("date", await page.Locator("#ActualEndDate").GetAttributeAsync("type"));
+        Assert.Equal("2026-10-12", await page.Locator("#ActualStartDate").InputValueAsync());
+        Assert.Equal("2026-10-15", await page.Locator("#ActualEndDate").InputValueAsync());
+        await page.Locator("#ActualStartDate").FillAsync("2026-10-13");
+        await page.Locator("#ActualEndDate").FillAsync("2026-10-16");
+        await page.Locator("#PercentComplete").FillAsync("0");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync("**/Tasks/Details/*");
+        await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Edit/{taskId}");
+        Assert.Equal("2026-10-13", await page.Locator("#ActualStartDate").InputValueAsync());
+        Assert.Equal("2026-10-16", await page.Locator("#ActualEndDate").InputValueAsync());
+        await using var verify = fixture.OpenDb();
+        var edited = await verify.Tasks.SingleAsync(task => task.Id == taskId);
+        Assert.Equal(new DateTime(2026, 10, 13), edited.ActualStartDate);
+        Assert.Equal(new DateTime(2026, 10, 16), edited.ActualEndDate);
+        Assert.Equal(ConstructionProjectManagement.Models.TaskStatus.Pending, edited.Status);
+        Assert.Equal(0m, edited.PercentComplete);
+    }
+
+    [Fact]
     public async Task TaskForm_LoadsScopedOptionsAndReadOnlyControls()
     {
         var (active, outside, readOnly) = await SeedTasksAsync();

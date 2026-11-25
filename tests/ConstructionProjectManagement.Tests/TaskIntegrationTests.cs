@@ -53,6 +53,32 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         await _connection.DisposeAsync();
     }
 
+    [Fact]
+    public async Task ActualDates_CreateAndEditRejectReversedRangeWithoutWrites()
+    {
+        _project.ProjectManagerId = _user.Id;
+        await _db.SaveChangesAsync();
+        var service = new TaskService(_db, new WbsService(_db));
+        var task = new TaskEntity
+        {
+            ProjectId = _project.Id, Title = "Ngày thực tế",
+            PlannedStartDate = DateTime.Today, PlannedEndDate = DateTime.Today.AddDays(10),
+            ActualStartDate = DateTime.Today, ActualEndDate = DateTime.Today.AddDays(-1)
+        };
+        var create = await service.CreateAsync(task, [], _user.Id, false, ["Project Manager"]);
+        Assert.False(create.Succeeded);
+        Assert.Contains("thực tế", create.Error);
+        var edit = CopyTask(_ownTask, _project.Id);
+        edit.ActualStartDate = task.ActualStartDate;
+        edit.ActualEndDate = task.ActualEndDate;
+        var update = await service.UpdateAsync(edit, [], _user.Id, false, ["Project Manager"]);
+        Assert.False(update.Succeeded);
+        Assert.Contains("thực tế", update.Error);
+        Assert.Null(_ownTask.ActualStartDate);
+        Assert.Null(_ownTask.ActualEndDate);
+        Assert.Empty(await _db.TaskAuditLogs.ToListAsync());
+    }
+
     [Theory]
     [InlineData("Admin", true)]
     [InlineData("Project Director", true)]
