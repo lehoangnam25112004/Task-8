@@ -23,11 +23,13 @@ public class EquipmentAssignment
 
     public ApplicationUser AssignedTo { get; set; } = null!;
 
-    public required string HandedOverById { get; set; }
+    public string? HandedOverById { get; set; }
 
-    public ApplicationUser HandedOverBy { get; set; } = null!;
+    public ApplicationUser? HandedOverBy { get; set; }
 
     public DateTime HandedOverAt { get; set; } = DateTime.UtcNow;
+
+    public EquipmentCondition? HandoverCondition { get; set; }
 
     public DateTime? ReturnedAt { get; set; }
 
@@ -35,6 +37,11 @@ public class EquipmentAssignment
 
     public ApplicationUser? ReturnedBy { get; set; }
 
-    [MaxLength(500)]
+    public EquipmentCondition? ReturnCondition { get; set; }
+
+    [MaxLength(1000)]
+    public string? ReturnNotes { get; set; }
+
+    [MaxLength(1000)]
     public string? Notes { get; set; }
 }

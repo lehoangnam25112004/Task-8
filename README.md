@@ -46,12 +46,13 @@ $env:TASK06_FAKE_PASSWORD = 'Demo06Test!' # chỉ dành cho tài khoản giả l
 $env:CPMS_ALLOW_TASK06_MIGRATION = 'true'
 $env:CPMS_ALLOW_TASK07_MIGRATION = 'true' # chỉ database giả lập mới, đã sao lưu ở công cụ
 $env:CPMS_ALLOW_TASK08_MIGRATION = 'true' # chỉ database giả lập mới, đã sao lưu ở công cụ
+$env:CPMS_ALLOW_TASK09_MIGRATION = 'true' # chỉ database giả lập mới, đã sao lưu ở công cụ
 try {
     dotnet run --project 'tests\Task06FakeData\Task06FakeData.csproj' -- $fakeDb
     if ($LASTEXITCODE -ne 0) { throw 'Không tạo được database giả lập.' }
 }
 finally {
-    Remove-Item Env:\CPMS_ALLOW_TASK06_MIGRATION, Env:\CPMS_ALLOW_TASK07_MIGRATION, Env:\CPMS_ALLOW_TASK08_MIGRATION, Env:\TASK06_FAKE_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:\CPMS_ALLOW_TASK06_MIGRATION, Env:\CPMS_ALLOW_TASK07_MIGRATION, Env:\CPMS_ALLOW_TASK08_MIGRATION, Env:\CPMS_ALLOW_TASK09_MIGRATION, Env:\TASK06_FAKE_PASSWORD -ErrorAction SilentlyContinue
 }
 ```
 
@@ -63,6 +64,7 @@ $env:ConnectionStrings__DefaultConnection = 'Data Source=D:\Task 3\task06-demo-m
 $env:CPMS_ALLOW_TASK06_MIGRATION = 'false'
 $env:CPMS_ALLOW_TASK07_MIGRATION = 'false'
 $env:CPMS_ALLOW_TASK08_MIGRATION = 'false'
+$env:CPMS_ALLOW_TASK09_MIGRATION = 'false'
 $env:CPMS_SEED_SAMPLE_DATA = 'false'
 $env:CPMS_SEED_TASK02_TEST_DATA = 'false'
 $env:CPMS_REMOVE_TASK02_TEST_DATA = 'false'
@@ -74,6 +76,52 @@ dotnet run --project 'ConstructionProjectManagement.csproj' --no-launch-profile 
 Truy cập `http://127.0.0.1:51867/Progress`. Công cụ in danh sách tài khoản; mật khẩu là
 giá trị `TASK06_FAKE_PASSWORD` đã đặt lúc tạo. Sau khi dừng ứng dụng, xóa biến
 `ConnectionStrings__DefaultConnection` khỏi phiên PowerShell trước khi chạy ứng dụng ở môi trường khác.
+
+### TASK-09 — Quản lý thiết bị
+
+Trang `/Equipment` hỗ trợ danh mục, bàn giao, thu hồi, bảo trì và lịch sử theo vai trò và phạm vi dự án.
+Tab **Nhóm thiết bị** kết hợp nhóm chuẩn với nhóm có trong thiết bị được phép xem, hiển thị số lượng theo
+phạm vi hiện hành và cho phép lọc danh sách; thiết bị chưa có nhóm được hiển thị riêng. Form thêm/sửa
+cho chọn nhóm chuẩn hoặc nhóm hiện hữu, giữ nhóm cũ khi chỉnh sửa. Không cần migration cho chức năng này.
+Trong tab **Thiết bị**, hai ô tìm kiếm lọc độc lập bảng danh mục và bảng đang sử dụng ngay trên trình duyệt,
+không thay đổi nhóm đang chọn hoặc phạm vi dữ liệu đã được phép xem.
+Nhật ký thi công có thể liên kết thiết bị từng được bàn giao cho cùng dự án; cảnh báo nhân sự còn thiết bị
+chưa thu hồi không tự động thay đổi phiếu bàn giao.
+
+Khi migration `Task09EquipmentManagement` còn chờ, ứng dụng từ chối khởi động nếu chưa bật
+`CPMS_ALLOW_TASK09_MIGRATION=true`. Trước khi cho phép migration, xác nhận connection string, sao lưu database
+và kiểm thử trên bản sao. Mã thiết bị trùng sau chuẩn hóa trim/viết hoa làm migration dừng; cần xử lý
+theo quyết định nghiệp vụ, không tự thay đổi dữ liệu cũ. Không bật cờ này trên DB chính khi kiểm thử.
+
+#### Bản sao dữ liệu TASK-09 để kiểm thử UI
+
+Công cụ `tests\Task09FakeData` dùng SQLite online backup để tạo **bản sao mới**, không ghi vào nguồn.
+Nó kiểm tra schema/dữ liệu nền, áp dụng migration TASK-09 trên bản sao và tạo tài khoản, bàn giao, bảo trì,
+nhật ký có tiền tố `TASK09`. Công cụ không ghi đè file đã tồn tại; nếu lỗi, không sử dụng bản sao chưa hoàn tất.
+Mật khẩu tạm được truyền qua biến môi trường và không được lưu trong source.
+
+```powershell
+Set-Location 'D:\Task 3\Task-2-main'
+$source = 'D:\Task 3\Task-2-main\Data\Databases\ConstructionProjectManagement.db'
+$copy = 'D:\Task 3\task09-demo\ConstructionProjectManagement.Task09UI.db' # file chưa tồn tại
+$env:CPMS_PREPARE_TASK09_UI = 'true'
+$env:TASK09_FAKE_PASSWORD = Read-Host 'Nhập mật khẩu tạm cho tài khoản TASK09'
+try {
+    dotnet run --project 'tests\Task09FakeData\Task09FakeData.csproj' -- prepare $source $copy
+    if ($LASTEXITCODE -ne 0) { throw 'Không tạo được bản sao TASK09.' }
+    dotnet run --project 'tests\Task09FakeData\Task09FakeData.csproj' -- repeat $copy
+    if ($LASTEXITCODE -ne 0) { throw 'Kiểm tra chạy lại TASK09 thất bại.' }
+}
+finally {
+    Remove-Item Env:\CPMS_PREPARE_TASK09_UI, Env:\TASK09_FAKE_PASSWORD -ErrorAction SilentlyContinue
+}
+```
+
+Tạo thư mục đích trước khi chạy. `repeat` chỉ đọc, kiểm tra marker và mật khẩu; không khôi phục hoặc
+ghi đè dữ liệu sau khi người dùng thử UI. Chạy ứng dụng với
+`ConnectionStrings__DefaultConnection = 'Data Source=<đường dẫn bản sao>;Pooling=False'`; đảm bảo các cờ
+seed tự động khác đã tắt. Sau kiểm thử, dừng ứng dụng trước khi xóa đúng bản sao và các sidecar SQLite
+của nó; không xóa DB nguồn.
 
 ### TASK-08 — Quản lý vật tư
 
@@ -110,6 +158,9 @@ tên so trùng Trim/Unicode FormC/UpperInvariant. Không bỏ dấu tiếng Vi�
 `MaterialService` xác thực actor/role Identity và scope ở mọi thao tác; không tin role từ client.
 Form tạo/sửa phiếu dùng nhiều dòng động, lọc công việc theo dự án. Chi tiết phiếu chứa nút xử lý đúng quyền.
 Lịch sử giao dịch/audit được bảo vệ bất biến, không xóa cứng phiếu đã duyệt/xuất.
+Các bảng danh mục, phiếu, giao dịch và kiểm toán có ô tìm kiếm độc lập trên dữ liệu đã được phép xem.
+Nhật ký kiểm toán hiển thị tên người thực hiện khi có tài khoản, giữ mã thao tác gốc và tóm tắt thay đổi
+bằng tiếng Việt. Có thể mở nội dung gốc trong hộp thoại, kể cả dữ liệu cũ không phải JSON; lịch sử gốc không bị sửa.
 Xuất chỉ thực hiện khi Approved; kiểm lại dự án, tồn và concurrency, rollback toàn bộ nếu có lỗi.
 Xuất không tự đổi tiến độ, nhân sự, membership, nhật ký hay chi phí của module khác.
 

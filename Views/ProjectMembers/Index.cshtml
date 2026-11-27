@@ -19,6 +19,10 @@
 {
     <div class="alert alert-danger">@errorMessage</div>
 }
+@if (TempData["EquipmentWarning"] is string equipmentWarning)
+{
+    <div class="alert alert-warning">@equipmentWarning. <a asp-controller="Equipment" asp-action="Index">Xử lý bàn giao thiết bị</a></div>
+}
 
 <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
 <form asp-action="Add" method="post" class="card card-body mb-4">

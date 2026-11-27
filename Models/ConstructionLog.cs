@@ -15,6 +15,8 @@ public class ConstructionLog
     [MaxLength(4000)] public string? WorkPerformed { get; set; }
     [MaxLength(4000)] public string? MaterialsUsed { get; set; }
     [MaxLength(4000)] public string? EquipmentUsed { get; set; }
+    public int? EquipmentId { get; set; }
+    public Equipment? Equipment { get; set; }
     [MaxLength(4000)] public string? Issues { get; set; }
     [MaxLength(260)] public string? AttachmentFileName { get; set; }
     [MaxLength(500)] public string? AttachmentStorageName { get; set; }

@@ -81,6 +81,7 @@ public sealed class MaterialHistoryViewModel
 {
     public required IReadOnlyList<MaterialTransaction> Transactions { get; init; }
     public required IReadOnlyList<MaterialAuditLog> AuditLogs { get; init; }
+    public IReadOnlyDictionary<string, string> AuditActorNames { get; init; } = new Dictionary<string, string>();
 }
 
 public sealed class MaterialOptionsViewModel

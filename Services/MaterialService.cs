@@ -80,15 +80,22 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
         var access = await MaterialAccess.LoadAsync(db, actorUserId, cancellationToken);
         MaterialAccess.Require(access.CanReadHistory);
         var ids = access.ProjectIds;
+        var auditLogs = await db.MaterialAuditLogs.AsNoTracking()
+            .Where(item => item.ProjectId != null && ids.Contains(item.ProjectId.Value) ||
+                item.ProjectId == null && access.CanManageCatalog)
+            .OrderByDescending(item => item.Id).ToListAsync(cancellationToken);
+        var actorIds = auditLogs.Select(item => item.PerformedByUserId).Distinct().ToArray();
+        var actors = await db.Users.AsNoTracking().Where(user => actorIds.Contains(user.Id))
+            .Select(user => new { user.Id, user.FullName, user.UserName, user.Email })
+            .ToListAsync(cancellationToken);
         return new MaterialHistoryViewModel
         {
             Transactions = await db.MaterialTransactions.AsNoTracking().Include(item => item.Material)
                 .Include(item => item.Project).Include(item => item.PerformedBy)
                 .Where(item => ids.Contains(item.ProjectId)).OrderByDescending(item => item.Id).ToListAsync(cancellationToken),
-            AuditLogs = await db.MaterialAuditLogs.AsNoTracking()
-                .Where(item => item.ProjectId != null && ids.Contains(item.ProjectId.Value) ||
-                    item.ProjectId == null && access.CanManageCatalog)
-                .OrderByDescending(item => item.Id).ToListAsync(cancellationToken)
+            AuditLogs = auditLogs,
+            AuditActorNames = actors.ToDictionary(user => user.Id,
+                user => MaterialAuditPresentation.ActorName(user.FullName, user.UserName, user.Email, user.Id))
         };
     }
 

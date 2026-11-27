@@ -1,0 +1,57 @@
+# TASK-10 — Khảo sát mã nguồn và giao diện
+
+## Phạm vi và đếm
+
+Đã quét nội dung 327 file source/config: 223 `.cs`, 90 `.cshtml`, 7 `.csproj`, 3 `.json`, 2 `.js`, 2 `.css`; cùng phạm vi loại trừ tại [01](01_TASK10_DOCUMENTATION_INVENTORY.md). Có 115 file khớp bộ từ khóa mở rộng: 75 nhắc trực tiếp theo regex và 40 chỉ khớp từ liên quan; đây là **đếm theo từ khóa**, bao gồm test, migration/snapshot và nhắc đến việc kiểm tra thiết bị, không phải 115 module TASK-10 đã được đọc sâu. Không coi 212 file không khớp là chắc chắn không có tích hợp. Danh sách đầy đủ kết quả quét ở phụ lục; các bảng sau là tập phân tích trọng tâm.
+
+## Chức năng hiện hành
+
+| Thành phần | Bằng chứng | Hiện trạng |
+|---|---|---|
+| Controller | [QualityController](../Controllers/QualityController.cs#L15) | `[Authorize]`; Index, tạo Incident/RFI/Inspection, phản hồi RFI, ghi kết quả inspection; POST có antiforgery. Scope lấy qua `CurrentAccessAsync`. |
+| Service/API | [QualityService](../Services/QualityService.cs#L10), [IQualityService](../Services/Interfaces/IQualityService.cs#L6), [Program](../Program.cs#L62) | Có xử lý và đăng ký DI; tạo, kiểm tra project/task, xử lý inspection, không có API xử lý/đóng Incident hay đóng RFI trong interface. |
+| Validation | [QualityViewModels](../ViewModels/QualityViewModels.cs#L6), [QualityService](../Services/QualityService.cs#L162) | `[Required]` cho các trường form; project/task cùng dự án ở service. Model entity có `MaxLength` nhưng VM tạo chưa khai báo tương ứng; không khẳng định SQLite tự cưỡng chế độ dài. |
+| Scope/quyền | [TaskAccess](../Services/TaskAccess.cs#L10), [QualityController](../Controllers/QualityController.cs#L23) | Vai trò và phạm vi chi tiết tại [06](06_TASK10_ROLE_PERMISSION_PRELIMINARY.md); service nhận roles từ caller, controller lấy roles từ Identity. |
+| CSDL | [ApplicationDbContext](../Data/ApplicationDbContext.cs#L100), [mapping](../Data/ApplicationDbContext.cs#L711), [migration SQLite](../Migrations/20261111092125_InitialSqlite.cs#L35), [snapshot](../Migrations/ApplicationDbContextModelSnapshot.cs) | 4 bảng hiện có và FK/index; xem [03](03_TASK10_EXISTING_DATA_MODEL.md). Migration SQL Server lịch sử không phải căn cứ khẳng định SQLite đã áp dụng. |
+| Giao diện | [Index](../Views/Quality/Index.cshtml), [CreateIncident](../Views/Quality/CreateIncident.cshtml), [CreateRfi](../Views/Quality/CreateRfi.cshtml), [RespondRfi](../Views/Quality/RespondRfi.cshtml), [CreateInspection](../Views/Quality/CreateInspection.cshtml), [menu](../Views/Shared/_Layout.cshtml#L49) | Bảng ba nhóm, form tạo/phản hồi, ghi kết quả inline. Không thấy UI chi tiết/sửa/đóng, tìm kiếm/lọc/phân trang, đính kèm hoặc xem history trong tập Quality; mỗi danh sách giới hạn 100. |
+| Tích hợp | [ProgressService](../Services/ProgressService.cs#L87), [TaskService](../Services/TaskService.cs#L133), [TaskLifecycle](../Services/TaskLifecycle.cs#L68), [CompletionService](../Services/CompletionService.cs#L59), [EmployeeService](../Services/EmployeeService.cs#L221), [DashboardService](../Services/DashboardService.cs#L39) | Tạo inspection từ tiến độ/sửa task, kiểm tra archive, cảnh báo nghỉ việc, đếm inspection chờ. |
+| Test sẵn có | [TaskIntegrationTests](../tests/ConstructionProjectManagement.Tests/TaskIntegrationTests.cs#L1033), [Task06 UI](../tests/WbsUi.Tests/Task06UiTests.cs#L597), [Task05 UI](../tests/WbsUi.Tests/Task05UiTests.cs#L315), [Task06 migration](../tests/ConstructionProjectManagement.Tests/Task06MigrationTests.cs#L34), [Task07 HR](../tests/ConstructionProjectManagement.Tests/Task07HrAndTeamsTests.cs#L223) | Có test kiểm tra lifecycle, 8 vai trò cho inspection, dự án chỉ đọc, legacy, UI client và cảnh báo HR. Không chứng minh đã phủ toàn bộ Incident/RFI/acceptance; **không chạy test** trong audit chỉ đọc này. |
+
+## Điểm kiểm soát quan trọng
+
+1. Danh sách người xử lý Incident lấy user hoạt động là PM hoặc member **bất kỳ dự án được ghi** của actor, không lọc theo dự án chọn; `CreateIncidentAsync` không kiểm tra lại membership/hoạt động của `AssignedToId` ([controller](../Controllers/QualityController.cs#L208), [service](../Services/QualityService.cs#L12)). FK chỉ ràng buộc user tồn tại; mức điều kiện nghiệp vụ cần chốt.
+2. `RespondRfiAsync` chỉ từ chối `Closed`; phản hồi lại `Answered` ghi đè response, actor và thời điểm ([service](../Services/QualityService.cs#L47)). Không thấy lịch sử phản hồi riêng trong entity/service được kiểm tra.
+3. Inspection chỉ ghi kết quả cho `Pending`, có `InspectionHistory`; task mới nhất được cập nhật theo lifecycle, inspection pending cũ vẫn có thể ghi kết quả mà không đổi tiến độ ([service](../Services/QualityService.cs#L104)). Có bắt `DbUpdateConcurrencyException` khi lưu task; không suy ra mọi cạnh tranh Incident/RFI/inspection đều được bảo vệ.
+4. Tạo/ghi inspection dùng cùng một `SaveChangesAsync` cho các entity thay đổi; không thấy transaction tường minh trong hai phương thức. Không suy diễn kiểm thử đồng thời hoặc bảo đảm đa request ngoài cơ chế EF/SQLite và concurrency task.
+5. [CompletionService](../Services/CompletionService.cs#L59) chặn archive nếu Incident chưa Resolved/Closed, RFI chưa Closed hoặc inspection Pending. Trong interface/controller Quality hiện khảo sát chưa có luồng chuyển Incident sang Resolved/Closed hoặc RFI sang Closed; RFI Answered vẫn chặn archive. Đây là rủi ro vận hành có thể xảy ra khi dữ liệu tương ứng tồn tại, không khẳng định DB thực tế đang bị kẹt.
+6. [CompletionService.CreateHandoverAsync](../Services/CompletionService.cs#L31) kiểm tra task mở, khác với archive kiểm tra thêm Quality; không mặc định bàn giao cũng kiểm tra Incident/RFI/inspection.
+
+## Giới hạn truy vết
+
+Không chạy ứng dụng, migration, seed, build hoặc test; không chứng nhận hiệu năng, race condition thực tế hay trạng thái runtime. Không sửa source và không tạo chức năng.
+
+## Phụ lục — toàn bộ 115 file khớp nội dung
+
+Đường dẫn tương đối từ gốc repo. Nhãn chỉ dựa regex của [01](01_TASK10_DOCUMENTATION_INVENTORY.md), **không** là đánh giá tất cả file cùng mức liên quan nghiệp vụ. Các file `.Designer.cs` và snapshot là metadata được tạo, không phải migration độc lập cần chạy.
+
+### 75 file nhắc trực tiếp
+
+- Controllers: `Controllers\DocumentsController.cs`, `Controllers\QualityController.cs`, `Controllers\TasksController.cs`.
+- Data: `Data\ApplicationDbContext.cs`, `Data\Task07TestDataSeeder.cs`.
+- SQLite migration và snapshot: `Migrations\20261111092125_InitialSqlite.cs`, `Migrations\20261111092125_InitialSqlite.Designer.cs`, `Migrations\20261114073018_Task02Phase1ProjectMemberAssignments.Designer.cs`, `Migrations\20261121073229_Task03ContractsAndDocuments.cs`, `Migrations\20261121073229_Task03ContractsAndDocuments.Designer.cs`, `Migrations\20261121073840_Task03ModelSync.Designer.cs`, `Migrations\20261121075104_Task03VerificationSync.Designer.cs`, `Migrations\20261121150000_Task03DocumentManagementCompletion.Designer.cs`, `Migrations\20261122070416_Task04WbsLifecycle.Designer.cs`, `Migrations\20261124063831_AddTask06TrackingExtensions.Designer.cs`, `Migrations\20261125074638_Task07HrAndTeamsCompletion.Designer.cs`, `Migrations\20261125102506_Task08MaterialsCompletion.Designer.cs`, `Migrations\20261127064835_Task09EquipmentManagement.Designer.cs`, `Migrations\ApplicationDbContextModelSnapshot.cs`.
+- SQL Server lịch sử: `Migrations.SqlServer\20261111081837_AddTasks.cs`, `Migrations.SqlServer\20261111081837_AddTasks.Designer.cs`, `Migrations.SqlServer\20261111082215_AddProgressHistory.Designer.cs`, `Migrations.SqlServer\20261111082613_AddEmployeesAndTeams.Designer.cs`, `Migrations.SqlServer\20261111083936_AddMaterialsManagement.Designer.cs`, `Migrations.SqlServer\20261111084345_AddEquipmentManagement.Designer.cs`, `Migrations.SqlServer\20261111084859_AddConstructionLogs.Designer.cs`, `Migrations.SqlServer\20261111085249_AddQualityAndInspection.cs`, `Migrations.SqlServer\20261111085249_AddQualityAndInspection.Designer.cs`, `Migrations.SqlServer\20261111085555_AddCompletionAndReporting.Designer.cs`, `Migrations.SqlServer\ApplicationDbContextModelSnapshot.cs`.
+- Models: `Models\Incident.cs`, `Models\IncidentPriority.cs`, `Models\IncidentStatus.cs`, `Models\InspectionHistory.cs`, `Models\InspectionRequest.cs`, `Models\InspectionResult.cs`, `Models\RfiRequest.cs`, `Models\RfiStatus.cs`, `Models\Task.cs`, `Models\Task03Enums.cs`, `Models\TaskStatus.cs`.
+- Services: `Services\CompletionService.cs`, `Services\ContractService.cs`, `Services\DashboardService.cs`, `Services\EmployeeService.cs`, `Services\EquipmentService.cs`, `Services\ProgressService.cs`, `Services\ProjectDocumentService.cs`, `Services\QualityService.cs`, `Services\TaskLifecycle.cs`, `Services\TaskService.cs`, `Services\Interfaces\IQualityService.cs`.
+- ViewModels: `ViewModels\DashboardViewModel.cs`, `ViewModels\EmployeeViewModels.cs`, `ViewModels\QualityViewModels.cs`, `ViewModels\TaskViewModels.cs`.
+- Tests/fixtures: `tests\ConstructionProjectManagement.Tests\Task06MigrationTests.cs`, `tests\ConstructionProjectManagement.Tests\Task07HrAndTeamsTests.cs`, `tests\ConstructionProjectManagement.Tests\Task08MigrationTests.cs`, `tests\ConstructionProjectManagement.Tests\Task09EquipmentTests.cs`, `tests\ConstructionProjectManagement.Tests\TaskIntegrationTests.cs`, `tests\Task06FakeData\Program.cs`, `tests\WbsUi.Tests\Task05UiTests.cs`, `tests\WbsUi.Tests\Task06UiTests.cs`, `tests\WbsUi.Tests\WbsUiFixture.cs`.
+- Views: `Views\Dashboard\Index.cshtml`, `Views\Equipment\Maintenance.cshtml`, `Views\Progress\Index.cshtml`, `Views\Quality\CreateIncident.cshtml`, `Views\Quality\CreateInspection.cshtml`, `Views\Quality\CreateRfi.cshtml`, `Views\Quality\Index.cshtml`, `Views\Quality\RespondRfi.cshtml`, `Views\Shared\_Layout.cshtml`, `Views\Tasks\_TaskForm.cshtml`.
+
+### 40 file chỉ khớp từ liên quan
+
+- Controllers: `Controllers\CompletionController.cs`, `Controllers\EquipmentController.cs`, `Controllers\MaterialsController.cs`, `Controllers\ProgressController.cs`, `Controllers\ProjectMembersController.cs`.
+- Data/migration: `Data\Task08TestDataSeeder.cs`, `Data\Task09TestDataSeeder.cs`, `Migrations\20261124063831_AddTask06TrackingExtensions.cs`, `Migrations\20261125102506_Task08MaterialsCompletion.cs`, `Migrations\20261127064835_Task09EquipmentManagement.cs`, `Migrations.SqlServer\20261111085555_AddCompletionAndReporting.cs`.
+- Models: `Models\EquipmentAssignment.cs`, `Models\MaterialRequest.cs`, `Models\ProjectHandover.cs`, `Models\TaskComment.cs`.
+- Services: `Services\ConstructionLogService.cs`, `Services\MaterialService.cs`, `Services\TaskAccess.cs`, `Services\TaskCommentService.cs`, `Services\TaskTrackingService.cs`, `Services\Interfaces\ICompletionService.cs`.
+- ViewModels: `ViewModels\CompletionViewModels.cs`, `ViewModels\EquipmentViewModels.cs`, `ViewModels\MaterialViewModels.cs`, `ViewModels\ProgressViewModels.cs`.
+- Tests: `tests\ConstructionProjectManagement.Tests\Task07SeedTests.cs`, `tests\ConstructionProjectManagement.Tests\Task08MaterialTests.cs`, `tests\ConstructionProjectManagement.Tests\Task09MigrationTests.cs`, `tests\WbsUi.Tests\Task08UiTests.cs`, `tests\WbsUi.Tests\Task09UiTests.cs`.
+- Views: `Views\Completion\CreateHandover.cshtml`, `Views\Completion\Index.cshtml`, `Views\Equipment\Assign.cshtml`, `Views\Equipment\History.cshtml`, `Views\Equipment\Index.cshtml`, `Views\Materials\Details.cshtml`, `Views\ProjectMembers\EquipmentHandoverWarning.cshtml`, `Views\ProjectMembers\Index.cshtml`, `Views\Tasks\Details.cshtml`, `Views\Tasks\Index.cshtml`.

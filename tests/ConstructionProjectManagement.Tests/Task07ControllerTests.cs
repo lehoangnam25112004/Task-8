@@ -70,7 +70,7 @@ public sealed class Task07ControllerTests
         new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite("Data Source=:memory:").Options);
 
     private static EmployeesController NewController(IEmployeeService service, ApplicationDbContext db) =>
-        new(service, db)
+        new(service, db, new EquipmentService(db))
         {
             ControllerContext = new ControllerContext
             {

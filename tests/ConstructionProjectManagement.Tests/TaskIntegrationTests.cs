@@ -218,15 +218,22 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
     [InlineData("missing", false)]
     public async Task EquipmentAssignment_RequiresTaskInSameProject(string selection, bool allowed)
     {
+        var role = new IdentityRole { Id = "equipment-admin-role", Name = "Admin", NormalizedName = "ADMIN" };
+        _db.Roles.Add(role);
+        _db.UserRoles.Add(new IdentityUserRole<string> { UserId = _user.Id, RoleId = role.Id });
+        await _db.SaveChangesAsync();
+        var actor = await EquipmentActorContext.LoadAsync(_db, _user.Id);
+        Assert.NotNull(actor);
         var result = await new EquipmentService(_db).AssignAsync(
             new EquipmentAssignmentViewModel
             {
                 EquipmentId = _equipment.Id,
                 ProjectId = _project.Id,
                 TaskId = TaskId(selection),
-                AssignedToId = _user.Id
+                AssignedToId = _user.Id,
+                HandoverCondition = EquipmentCondition.Good
             },
-            _user.Id);
+            actor);
 
         Assert.Equal(allowed, result.Succeeded);
         Assert.Equal(allowed ? 1 : 0, await _db.EquipmentAssignments.CountAsync());

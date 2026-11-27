@@ -1,0 +1,9 @@
+@{
+    var groupsActive = string.Equals(ViewContext.RouteData.Values["action"]?.ToString(), "Groups", StringComparison.OrdinalIgnoreCase);
+}
+<nav aria-label="Danh mục thiết bị">
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item"><a asp-action="Index" class="nav-link @(!groupsActive ? "active" : "")" aria-current="@(!groupsActive ? "page" : null)">Thiết bị</a></li>
+        <li class="nav-item"><a asp-action="Groups" class="nav-link @(groupsActive ? "active" : "")" aria-current="@(groupsActive ? "page" : null)">Nhóm thiết bị</a></li>
+    </ul>
+</nav>

@@ -64,6 +64,65 @@ public sealed class Task08MaterialTests : IAsyncLifetime
         await connection.DisposeAsync();
     }
 
+    [Fact]
+    public async Task HistoryActorNames_AreResolvedOnlyForVisibleAuditLogs()
+    {
+        db.MaterialAuditLogs.AddRange(
+            new MaterialAuditLog { EntityType = "MaterialRequest", EntityId = 1, ProjectId = project,
+                Action = "CreateRequest", PerformedByUserId = users["maker"], Detail = "{}" },
+            new MaterialAuditLog { EntityType = "MaterialRequest", EntityId = 2, ProjectId = outside,
+                Action = "CreateRequest", PerformedByUserId = users["Supervising Engineer"], Detail = "{}" });
+        await db.SaveChangesAsync();
+
+        var history = await service.GetHistoryAsync(users["Site Manager"]);
+
+        Assert.Equal("Người lập", history.AuditActorNames[users["maker"]]);
+        Assert.DoesNotContain(history.AuditLogs, log => log.ProjectId == outside);
+        Assert.DoesNotContain(users["Supervising Engineer"], history.AuditActorNames.Keys);
+    }
+
+    [Fact]
+    public void AuditPresentation_PreservesLegacyValuesAndFormatsJson()
+    {
+        Assert.Equal("tài khoản", MaterialAuditPresentation.ActorName(" ", "tài khoản", "email", "id"));
+        Assert.Equal("email", MaterialAuditPresentation.ActorName(null, null, "email", "id"));
+        Assert.Equal("id", MaterialAuditPresentation.ActorName(null, null, null, "id"));
+        Assert.Equal("Thao tác cũ", MaterialAuditPresentation.ActionLabel("Thao tác cũ"));
+        Assert.Equal("Loại cũ", MaterialAuditPresentation.EntityLabel("Loại cũ"));
+        var formatted = MaterialAuditPresentation.FormatDetail("{\"OldValue\":null,\"NewValue\":\"Xi măng\"}", out var valid);
+        Assert.True(valid);
+        Assert.Contains("\n", formatted);
+        Assert.Contains("Xi măng", formatted);
+        const string legacy = "Dữ liệu cũ <không phải JSON>";
+        Assert.Equal(legacy, MaterialAuditPresentation.FormatDetail(legacy, out valid));
+        Assert.False(valid);
+    }
+
+    [Fact]
+    public void AuditSummaries_DescribeRecordedChangesAndHandleUnknownData()
+    {
+        Assert.Equal("Tồn kho: 0 → 12.125. Nhập: 12.125.",
+            MaterialAuditPresentation.Summarize("OpeningReceipt", """{"OldValue":{"Stock":0},"NewValue":{"Stock":12.125}}"""));
+        Assert.Equal("Trạng thái: Chờ duyệt → Bị từ chối. Lý do: Sai số lượng.",
+            MaterialAuditPresentation.Summarize("RejectRequest", """{"OldValue":{"Status":0},"NewValue":{"Status":2,"RejectionReason":"Sai số lượng"}}"""));
+        Assert.Equal("Trạng thái: Đã duyệt → Đã xuất. Vật tư đã xuất: #3: 1.25, #4: 2 và 1 dòng khác. Người nhận: Tổ A. Ghi chú: Đã bàn giao.",
+            MaterialAuditPresentation.Summarize("IssueRequest", """{"OldValue":{"Status":1},"NewValue":{"Status":3,"Lines":[{"MaterialId":3,"QuantityIssued":1.25},{"MaterialId":4,"QuantityIssued":2},{"MaterialId":5,"QuantityIssued":3}],"ReceiverName":"Tổ A","HandoverNote":"Đã bàn giao"}}"""));
+        Assert.Equal("Vật tư yêu cầu: #7: 0.125. Ghi chú: Gấp.",
+            MaterialAuditPresentation.Summarize("CreateRequest", """{"OldValue":null,"NewValue":{"Items":[{"MaterialId":7,"QuantityRequested":0.125}],"Notes":"Gấp"}}"""));
+        Assert.Equal("Trạng thái: Đang hoạt động → Ngừng hoạt động.",
+            MaterialAuditPresentation.Summarize("ToggleMaterialActive", """{"OldValue":{"IsActive":true},"NewValue":{"IsActive":false}}"""));
+        Assert.Equal("Tên: Cát → Đá.",
+            MaterialAuditPresentation.Summarize("UpdateMaterial", """{"OldValue":{"Name":"Cát"},"NewValue":{"Name":"Đá"}}"""));
+        Assert.Equal("Không có thông tin tóm tắt; xem nội dung gốc.",
+            MaterialAuditPresentation.Summarize("ApproveRequest", """{"OldValue":{"Status":0},"NewValue":{"Status":99}}"""));
+        Assert.Equal("Không có thông tin tóm tắt; xem nội dung gốc.",
+            MaterialAuditPresentation.Summarize("IssueRequest", """{"NewValue":[1,2]}"""));
+        Assert.Equal("Vật tư đã xuất: #3: 1; 1 dòng không đủ dữ liệu.",
+            MaterialAuditPresentation.Summarize("IssueRequest", """{"NewValue":{"Lines":[{"MaterialId":3,"QuantityIssued":1},{"MaterialId":4}]}}"""));
+        Assert.Equal("Nội dung cũ không phải JSON; xem nội dung gốc.",
+            MaterialAuditPresentation.Summarize("IssueRequest", "dữ liệu cũ"));
+    }
+
     [Theory]
     [InlineData("Admin", true, true, true, true, true)]
     [InlineData("Project Director", true, true, true, true, true)]

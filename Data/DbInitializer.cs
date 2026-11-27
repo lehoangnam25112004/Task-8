@@ -97,6 +97,27 @@ public static class DbInitializer
             throw new InvalidOperationException(
                 "Migration TASK-08 chưa được cho phép. Sao lưu và kiểm tra dữ liệu trước khi đặt CPMS_ALLOW_TASK08_MIGRATION=true.");
         }
+        if (pending.Any(migration => migration.EndsWith("_Task09EquipmentManagement", StringComparison.Ordinal)) &&
+            !string.Equals(configuration["CPMS_ALLOW_TASK09_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Migration TASK-09 chưa được cho phép. Sao lưu và kiểm tra dữ liệu trước khi đặt CPMS_ALLOW_TASK09_MIGRATION=true.");
+        }
+        if (pending.Any(migration => migration.EndsWith("_Task09EquipmentManagement", StringComparison.Ordinal)) &&
+            (await dbContext.Database.GetAppliedMigrationsAsync(cancellationToken))
+                .Contains("20261111092125_InitialSqlite", StringComparer.Ordinal))
+        {
+            var codes = await dbContext.Equipment.AsNoTracking()
+                .Select(equipment => equipment.EquipmentCode)
+                .ToListAsync(cancellationToken);
+            var duplicateCodes = codes.GroupBy(code => code.Trim().ToUpperInvariant(), StringComparer.Ordinal)
+                .Where(group => group.Count() > 1)
+                .Select(group => group.Key)
+                .ToArray();
+            if (duplicateCodes.Length > 0)
+                throw new InvalidOperationException(
+                    $"Không thể áp dụng migration TASK-09 vì mã thiết bị bị trùng sau chuẩn hóa: {string.Join(", ", duplicateCodes)}.");
+        }
         await dbContext.Database.MigrateAsync(cancellationToken);
     }
 

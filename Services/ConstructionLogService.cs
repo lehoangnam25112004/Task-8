@@ -24,6 +24,28 @@ public sealed class ConstructionLogService(
             return (false, "Dự án không hợp lệ.");
         }
 
+        var existingLog = model.Id == 0 ? null : await dbContext.ConstructionLogs.SingleOrDefaultAsync(
+            item => item.Id == model.Id, cancellationToken)
+            ?? throw new InvalidOperationException("Không tìm thấy nhật ký.");
+        var equipmentId = model.EquipmentId;
+        var actor = equipmentId.HasValue || existingLog?.EquipmentId is not null
+            ? await EquipmentActorContext.LoadAsync(dbContext, userId, cancellationToken)
+            : null;
+        if (existingLog?.EquipmentId is not null && (actor is null || !actor.CanViewProject(existingLog.ProjectId)))
+        {
+            if (model.ProjectId != existingLog.ProjectId || equipmentId.HasValue)
+                return (false, "Bạn không có quyền thay đổi dự án hoặc thiết bị liên kết của nhật ký này.");
+            equipmentId = existingLog.EquipmentId;
+        }
+        else if (equipmentId.HasValue)
+        {
+            if (actor is null || !actor.CanViewProject(model.ProjectId) ||
+                !await dbContext.EquipmentAssignments.AnyAsync(assignment =>
+                    assignment.EquipmentId == equipmentId && assignment.ProjectId == model.ProjectId,
+                    cancellationToken))
+                return (false, "Thiết bị không thuộc phạm vi dự án hoặc chưa từng được bàn giao cho dự án này.");
+        }
+
         if (model.Attachment is { Length: > 0 } file)
         {
             var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
@@ -41,8 +63,7 @@ public sealed class ConstructionLogService(
         }
         else
         {
-            log = await dbContext.ConstructionLogs.SingleOrDefaultAsync(
-                item => item.Id == model.Id, cancellationToken) ?? throw new InvalidOperationException("Không tìm thấy nhật ký.");
+            log = existingLog!;
         }
 
         log.ProjectId = model.ProjectId;
@@ -52,6 +73,7 @@ public sealed class ConstructionLogService(
         log.WorkPerformed = model.WorkPerformed.Trim();
         log.MaterialsUsed = model.MaterialsUsed?.Trim();
         log.EquipmentUsed = model.EquipmentUsed?.Trim();
+        log.EquipmentId = equipmentId;
         log.Issues = model.Issues?.Trim();
 
         if (model.Attachment is { Length: > 0 } attachment)

@@ -1,0 +1,20 @@
+@model ConstructionProjectManagement.ViewModels.EquipmentMaintenanceViewModel
+@using ConstructionProjectManagement.Models
+@{
+    ViewData["Title"] = "Bảo trì thiết bị";
+    var projects = (IReadOnlyCollection<Project>)ViewBag.Projects;
+}
+<h1 class="h3">Ghi nhận bảo trì thiết bị</h1>
+<form asp-action="Maintenance" asp-route-id="@Model.EquipmentId" method="post" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input asp-for="EquipmentId" type="hidden" />
+    <label asp-for="ProjectId" class="form-label">Dự án liên quan</label><select asp-for="ProjectId" class="form-select"><option value="">-- Không chọn --</option>@foreach (var project in projects) { <option value="@project.Id">@project.ProjectCode - @project.Name</option> }</select>
+    <label asp-for="MaintenanceType" class="form-label">Loại bảo trì</label><select asp-for="MaintenanceType" class="form-select"><option value="">-- Chọn --</option><option value="Periodic">Định kỳ</option><option value="Repair">Sửa chữa</option><option value="Inspection">Kiểm định</option></select>
+    <label asp-for="PerformedAt" class="form-label">Ngày thực hiện</label><input asp-for="PerformedAt" type="date" class="form-control" />
+    <label asp-for="CompletedAt" class="form-label">Ngày hoàn tất</label><input asp-for="CompletedAt" type="date" class="form-control" />
+    <label asp-for="Cost" class="form-label">Chi phí</label><input asp-for="Cost" type="number" step="0.01" min="0" class="form-control" />
+    <label asp-for="VendorOrAssignee" class="form-label">Đơn vị / người thực hiện</label><input asp-for="VendorOrAssignee" class="form-control" />
+    <label asp-for="Notes" class="form-label">Ghi chú</label><textarea asp-for="Notes" class="form-control"></textarea>
+    <label asp-for="StatusAfter" class="form-label">Trạng thái sau ghi nhận</label><select asp-for="StatusAfter" class="form-select"><option value="2">Bảo trì</option><option value="0">Sẵn sàng</option><option value="3">Hỏng</option></select>
+    <button class="btn btn-primary mt-3" type="submit">Lưu bảo trì</button>
+</form>

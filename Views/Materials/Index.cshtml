@@ -11,40 +11,63 @@
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
 @if (Model.CanSeeStock) { <p class="text-muted">Tồn kho chung toàn hệ thống; phiếu và giao dịch được giới hạn theo phạm vi dự án.</p> }
+<h2 class="h5">Quản lý vật tư kho chung</h2>
+<div class="mb-3" data-material-search>
+    <label for="catalog-search" class="form-label">Tìm vật tư kho chung</label>
+    <div class="input-group">
+        <input id="catalog-search" type="search" class="form-control" placeholder="Mã, tên, đơn vị, trạng thái hoặc tồn kho" aria-controls="material-catalog-rows" />
+        <button type="button" class="btn btn-outline-secondary" data-clear-search>Xóa tìm kiếm vật tư</button>
+    </div>
+    <div class="form-text" data-search-count aria-live="polite"></div>
+</div>
 <div class="table-responsive"><table class="table" id="material-catalog">
     <thead><tr><th>Mã</th><th>Tên</th><th>Đơn vị</th><th>Trạng thái</th>
         @if (Model.CanSeeStock) { <th>Tồn kho chung</th> }
         @if (Model.CanManageCatalog) { <th>Thao tác</th> }
-    </tr></thead><tbody>
+    </tr></thead><tbody id="material-catalog-rows">
     @foreach (var material in Model.Materials)
     {
-        <tr data-material-id="@material.Id"><td>@material.MaterialCode</td><td>@material.Name</td><td>@material.Unit</td>
-            <td>@(material.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</td>
-            @if (Model.CanSeeStock) { <td>@material.CurrentStock</td> }
-            @if (Model.CanManageCatalog) { <td><a asp-action="Edit" asp-route-id="@material.Id">Sửa</a></td> }
+        <tr data-material-id="@material.Id" data-search-row><td data-search-cell>@material.MaterialCode</td><td data-search-cell>@material.Name</td><td data-search-cell>@material.Unit</td>
+            <td data-search-cell class="text-nowrap align-middle">@(material.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</td>
+            @if (Model.CanSeeStock) { <td data-search-cell>@material.CurrentStock</td> }
+            @if (Model.CanManageCatalog) { <td class="text-nowrap align-middle"><span class="d-inline-flex gap-1"><a asp-action="Edit" asp-route-id="@material.Id" class="btn btn-sm btn-outline-primary">Sửa</a></span></td> }
         </tr>
     }
+    <tr data-empty-row hidden="@(Model.Materials.Count > 0)"><td colspan="6" class="text-center text-muted">Không có vật tư phù hợp.</td></tr>
     </tbody>
 </table></div>
 @if (Model.CanReadRequests)
 {
     <h2 class="h5">Phiếu yêu cầu</h2>
+    <div class="mb-3" data-material-search>
+        <label for="requests-search" class="form-label">Tìm phiếu yêu cầu</label>
+        <div class="input-group">
+            <input id="requests-search" type="search" class="form-control" placeholder="Phiếu, dự án, người tạo, vật tư hoặc trạng thái" aria-controls="material-request-rows" />
+            <button type="button" class="btn btn-outline-secondary" data-clear-search>Xóa tìm kiếm phiếu</button>
+        </div>
+        <div class="form-text" data-search-count aria-live="polite"></div>
+    </div>
     <div class="table-responsive"><table class="table" id="material-requests">
-        <thead><tr><th>Phiếu</th><th>Dự án</th><th>Người tạo</th><th>Vật tư</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+        <thead><tr><th>Phiếu</th><th>Dự án</th><th>Người tạo</th><th>Vật tư</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="material-request-rows">
         @foreach (var row in Model.Requests)
         {
             var request = row.Request;
-            <tr data-request-id="@request.Id">
-                <td><a asp-action="Details" asp-route-id="@request.Id">#@request.Id</a></td>
-                <td>@request.Project.ProjectCode</td><td>@request.RequestedBy.FullName</td>
-                <td>@string.Join(", ", request.Items.Select(item => $"{item.Material.Name}: {item.QuantityRequested}"))</td>
-                <td>@(request.Status switch { ConstructionProjectManagement.Models.MaterialRequestStatus.Pending => "Chờ duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Approved => "Đã duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Rejected => "Bị từ chối", _ => "Đã xuất" })</td>
-                <td>
-                    @if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id">Sửa phiếu</a> }
-                    @if (row.CanReview || row.CanIssue) { <a asp-action="Details" asp-route-id="@request.Id">Xử lý phiếu</a> }
+            <tr data-request-id="@request.Id" data-search-row>
+                <td data-search-cell><a asp-action="Details" asp-route-id="@request.Id">#@request.Id</a></td>
+                <td data-search-cell data-search-extra="@request.Project.Name">@request.Project.ProjectCode</td><td data-search-cell>@ConstructionProjectManagement.ViewModels.MaterialAuditPresentation.ActorName(request.RequestedBy.FullName, request.RequestedBy.UserName, request.RequestedBy.Email, request.RequestedById)</td>
+                <td data-search-cell data-search-extra="@string.Join(" ", request.Items.Select(item => item.Material.MaterialCode))">@string.Join(", ", request.Items.Select(item => $"{item.Material.Name}: {item.QuantityRequested}"))</td>
+                <td data-search-cell class="text-nowrap align-middle">@(request.Status switch { ConstructionProjectManagement.Models.MaterialRequestStatus.Pending => "Chờ duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Approved => "Đã duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Rejected => "Bị từ chối", _ => "Đã xuất" })</td>
+                <td class="text-nowrap align-middle"><span class="d-inline-flex gap-1">
+                    @if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id" class="btn btn-sm btn-outline-primary">Sửa phiếu</a> }
+                    @if (row.CanReview || row.CanIssue) { <a asp-action="Details" asp-route-id="@request.Id" class="btn btn-sm btn-outline-primary">Xử lý phiếu</a> }
+                </span>
                 </td>
             </tr>
         }
+        <tr data-empty-row hidden="@(Model.Requests.Count > 0)"><td colspan="6" class="text-center text-muted">Không có phiếu yêu cầu phù hợp.</td></tr>
         </tbody>
     </table></div>
+}
+@section Scripts {
+    <script src="~/js/material-search.js" asp-append-version="true"></script>
 }

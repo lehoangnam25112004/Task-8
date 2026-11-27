@@ -91,6 +91,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<EquipmentAssignment> EquipmentAssignments => Set<EquipmentAssignment>();
 
+    public DbSet<EquipmentMaintenanceLog> EquipmentMaintenanceLogs => Set<EquipmentMaintenanceLog>();
+
+    public DbSet<EquipmentAuditLog> EquipmentAuditLogs => Set<EquipmentAuditLog>();
+
     public DbSet<ConstructionLog> ConstructionLogs => Set<ConstructionLog>();
 
     public DbSet<Incident> Incidents => Set<Incident>();
@@ -620,14 +624,77 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasIndex(equipment => equipment.EquipmentCode)
             .IsUnique();
 
+        builder.Entity<Equipment>()
+            .HasIndex(equipment => new { equipment.Status, equipment.IsActive });
+
+        builder.Entity<Equipment>()
+            .Property(equipment => equipment.ConcurrencyStamp)
+            .IsConcurrencyToken();
+
+        builder.Entity<EquipmentAssignment>()
+            .HasIndex(assignment => assignment.EquipmentId)
+            .IsUnique()
+            .HasFilter("\"ReturnedAt\" IS NULL");
+
+        builder.Entity<EquipmentAssignment>()
+            .Property(assignment => assignment.AssignedToId).HasColumnName("AssignedToUserId");
+        builder.Entity<EquipmentAssignment>()
+            .Property(assignment => assignment.HandedOverById).HasColumnName("HandedOverByUserId");
+        builder.Entity<EquipmentAssignment>()
+            .Property(assignment => assignment.ReturnedById).HasColumnName("ReturnedByUserId");
+        builder.Entity<EquipmentAssignment>()
+            .Property(assignment => assignment.Notes).HasColumnName("HandoverNotes");
+
+        builder.Entity<EquipmentAssignment>()
+            .HasIndex(assignment => new { assignment.EquipmentId, assignment.ReturnedAt });
+
+        builder.Entity<EquipmentAssignment>()
+            .HasIndex(assignment => new { assignment.ProjectId, assignment.ReturnedAt });
+
+        builder.Entity<EquipmentAssignment>()
+            .HasIndex(assignment => new { assignment.AssignedToId, assignment.ReturnedAt });
+
         builder.Entity<EquipmentAssignment>()
             .HasOne(assignment => assignment.Equipment)
             .WithMany(equipment => equipment.Assignments)
             .HasForeignKey(assignment => assignment.EquipmentId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Entity<EquipmentMaintenanceLog>()
+            .HasIndex(log => new { log.EquipmentId, log.PerformedAt });
+
+        builder.Entity<EquipmentMaintenanceLog>()
+            .Property(log => log.Cost).HasPrecision(18, 2);
+
+        builder.Entity<EquipmentMaintenanceLog>()
+            .HasOne(log => log.Equipment).WithMany(equipment => equipment.MaintenanceLogs)
+            .HasForeignKey(log => log.EquipmentId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<EquipmentMaintenanceLog>()
+            .HasOne(log => log.CreatedByUser).WithMany()
+            .HasForeignKey(log => log.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<EquipmentMaintenanceLog>()
+            .HasOne(log => log.Project).WithMany()
+            .HasForeignKey(log => log.ProjectId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<EquipmentAuditLog>()
+            .HasIndex(log => new { log.EquipmentId, log.OccurredAt });
+
+        builder.Entity<EquipmentAuditLog>()
+            .HasOne(log => log.Equipment).WithMany(equipment => equipment.AuditLogs)
+            .HasForeignKey(log => log.EquipmentId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<EquipmentAuditLog>()
+            .HasOne(log => log.ActorUser).WithMany()
+            .HasForeignKey(log => log.ActorUserId).OnDelete(DeleteBehavior.Restrict);
+
         builder.Entity<ConstructionLog>()
             .HasIndex(log => new { log.ProjectId, log.LogDate });
+
+        builder.Entity<ConstructionLog>()
+            .HasOne(log => log.Equipment).WithMany()
+            .HasForeignKey(log => log.EquipmentId).OnDelete(DeleteBehavior.Restrict);
 
         builder.Entity<ConstructionLog>()
             .HasOne(log => log.Project)

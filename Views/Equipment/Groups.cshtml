@@ -1,0 +1,40 @@
+@model ConstructionProjectManagement.ViewModels.EquipmentGroupsViewModel
+@using ConstructionProjectManagement.Services
+@{ ViewData["Title"] = "Nhóm thiết bị"; }
+<h1 class="h3 mb-3">Nhóm thiết bị</h1>
+<partial name="_Tabs" view-data="ViewData" />
+<div class="card"><div class="table-responsive"><table class="table mb-0">
+    <thead><tr><th>Nhóm thiết bị</th><th class="text-center">Số lượng thiết bị</th><th></th></tr></thead>
+    <tbody>
+    @foreach (var group in Model.Groups)
+    {
+        <tr>
+            <td>
+                @if (group.Name is null)
+                {
+                    <a asp-action="Index" asp-route-ungrouped="true" class="equipment-group-link text-decoration-none fw-semibold">Chưa phân nhóm</a>
+                    <span class="badge rounded-pill bg-light text-secondary border ms-2">Chưa phân loại</span>
+                }
+                else
+                {
+                    var isStoredUngrouped = group.Name == "Chưa phân nhóm";
+                    <a asp-action="Index" asp-route-group="@group.Name" class="equipment-group-link text-decoration-none fw-semibold" aria-label="@(isStoredUngrouped ? "Chưa phân nhóm (giá trị dữ liệu)" : null)">@group.Name</a>
+                    <span class="badge rounded-pill bg-light text-secondary border ms-2">@(EquipmentCategoryCatalog.IsStandard(group.Name) ? "Nhóm chuẩn" : isStoredUngrouped ? "Chưa phân loại" : "Dữ liệu / Khác")</span>
+                    @if (isStoredUngrouped) { <span class="text-muted small ms-1">(giá trị dữ liệu)</span> }
+                }
+            </td>
+            <td class="text-center"><span class="badge rounded-pill @(group.Count > 0 ? "text-bg-primary" : "bg-light text-secondary border")">@group.Count</span></td>
+            <td class="text-end">
+                @if (group.Name is null)
+                {
+                    <a asp-action="Index" asp-route-ungrouped="true" class="btn btn-sm btn-outline-primary" aria-label="Xem thiết bị chưa phân nhóm">Xem thiết bị</a>
+                }
+                else
+                {
+                    <a asp-action="Index" asp-route-group="@group.Name" class="btn btn-sm btn-outline-primary" aria-label="Xem thiết bị nhóm @group.Name">Xem thiết bị</a>
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table></div></div>

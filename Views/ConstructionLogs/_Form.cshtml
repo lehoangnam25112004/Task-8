@@ -2,6 +2,7 @@
 @using ConstructionProjectManagement.Models
 @{
     var projects = (IReadOnlyCollection<Project>)ViewBag.Projects;
+    var equipmentOptions = (IReadOnlyCollection<ConstructionProjectManagement.ViewModels.ConstructionLogEquipmentOption>)ViewBag.EquipmentOptions;
 }
 <div class="row g-3">
     <div class="col-md-6"><label asp-for="ProjectId" class="form-label">Dự án</label><select asp-for="ProjectId" class="form-select"><option value="">-- Chọn dự án --</option>@foreach (var project in projects) { <option value="@project.Id">@project.ProjectCode - @project.Name</option> }</select></div>
@@ -11,6 +12,27 @@
     <div class="col-12"><label asp-for="WorkPerformed" class="form-label">Công việc đã thực hiện</label><textarea asp-for="WorkPerformed" class="form-control"></textarea></div>
     <div class="col-md-6"><label asp-for="MaterialsUsed" class="form-label">Vật tư sử dụng</label><textarea asp-for="MaterialsUsed" class="form-control"></textarea></div>
     <div class="col-md-6"><label asp-for="EquipmentUsed" class="form-label">Thiết bị sử dụng</label><textarea asp-for="EquipmentUsed" class="form-control"></textarea></div>
+    <div class="col-md-6"><label asp-for="EquipmentId" class="form-label">Thiết bị liên kết</label><select asp-for="EquipmentId" class="form-select"><option value="">-- Không chọn --</option>@foreach (var item in equipmentOptions) { <option value="@item.EquipmentId" data-project="@item.ProjectId">@item.Code - @item.Name</option> }</select></div>
     <div class="col-12"><label asp-for="Issues" class="form-label">Vấn đề phát sinh</label><textarea asp-for="Issues" class="form-control"></textarea></div>
     <div class="col-12"><label asp-for="Attachment" class="form-label">Ảnh đính kèm (JPG/PNG, tối đa 10 MB)</label><input asp-for="Attachment" type="file" accept=".jpg,.jpeg,.png" class="form-control" /></div>
 </div>
+<script>
+    (() => {
+        const project = document.getElementById('ProjectId');
+        const equipment = document.getElementById('EquipmentId');
+        function filterEquipment() {
+            const previous = equipment.value;
+            let matching = false;
+            for (const option of equipment.options) {
+                if (!option.value) continue;
+                const unavailable = option.dataset.project !== project.value;
+                option.hidden = unavailable;
+                option.disabled = unavailable;
+                if (!unavailable && option.value === previous) matching = true;
+            }
+            equipment.value = matching ? previous : '';
+        }
+        project.addEventListener('change', filterEquipment);
+        filterEquipment();
+    })();
+</script>

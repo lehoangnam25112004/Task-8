@@ -1,0 +1,13 @@
+@model ConstructionProjectManagement.ViewModels.EquipmentReturnViewModel
+@using ConstructionProjectManagement.Models
+@{ ViewData["Title"] = "Thu hồi thiết bị"; }
+<h1 class="h3">Thu hồi thiết bị</h1>
+<form asp-action="Return" asp-route-id="@Model.AssignmentId" method="post" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input asp-for="AssignmentId" type="hidden" />
+    <label asp-for="ReturnCondition" class="form-label">Tình trạng khi thu hồi</label>
+    <select asp-for="ReturnCondition" asp-items="Html.GetEnumSelectList<EquipmentCondition>()" class="form-select"><option value="">-- Chọn --</option></select>
+    <div class="form-check mt-2"><input asp-for="SendToMaintenance" class="form-check-input" /><label asp-for="SendToMaintenance" class="form-check-label">Chuyển thẳng sang bảo trì</label></div>
+    <label asp-for="ReturnNotes" class="form-label mt-2">Ghi chú</label><textarea asp-for="ReturnNotes" class="form-control"></textarea>
+    <button class="btn btn-primary mt-3" type="submit">Thu hồi</button>
+</form>

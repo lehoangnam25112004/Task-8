@@ -1,9 +1,25 @@
 @model ConstructionProjectManagement.ViewModels.EquipmentEditViewModel
 <div class="row g-3">
+    <input asp-for="Id" type="hidden" />
+    <input asp-for="ConcurrencyStamp" type="hidden" />
+    @if (Model.NotesOnly)
+    {
+        <input asp-for="EquipmentCode" type="hidden" />
+        <input asp-for="Name" type="hidden" />
+        <input asp-for="Status" type="hidden" />
+        <p>Thiết bị: <strong>@Model.EquipmentCode - @Model.Name</strong></p>
+        <div class="col-12"><label asp-for="Notes" class="form-label">Ghi chú</label><textarea asp-for="Notes" class="form-control"></textarea><span asp-validation-for="Notes" class="text-danger"></span></div>
+    }
+    else
+    {
     <div class="col-md-4"><label asp-for="EquipmentCode" class="form-label">Mã thiết bị</label><input asp-for="EquipmentCode" class="form-control" /><span asp-validation-for="EquipmentCode" class="text-danger"></span></div>
     <div class="col-md-4"><label asp-for="Name" class="form-label"></label><input asp-for="Name" class="form-control" /><span asp-validation-for="Name" class="text-danger"></span></div>
-    <div class="col-md-4"><label asp-for="Category" class="form-label">Nhóm</label><input asp-for="Category" class="form-control" /></div>
+    <div class="col-md-4"><label asp-for="Category" class="form-label">Nhóm</label><select asp-for="Category" class="form-select"><option value="">-- Chưa phân nhóm --</option>@foreach (var category in (IReadOnlyList<string>)ViewBag.Categories) { <option value="@category">@category</option> }</select><span asp-validation-for="Category" class="text-danger"></span></div>
+    <div class="col-md-4"><label asp-for="BrandModel" class="form-label">Hãng / kiểu máy</label><input asp-for="BrandModel" class="form-control" /></div>
+    <div class="col-md-4"><label asp-for="SerialNumber" class="form-label">Số sê-ri</label><input asp-for="SerialNumber" class="form-control" /></div>
+    <div class="col-md-4"><label asp-for="PurchaseDate" class="form-label">Ngày mua</label><input asp-for="PurchaseDate" type="date" class="form-control" /></div>
     <div class="col-md-4"><label asp-for="Status" class="form-label">Tình trạng</label><select asp-for="Status" asp-items="Html.GetEnumSelectList<ConstructionProjectManagement.Models.EquipmentStatus>()" class="form-select"></select></div>
     <div class="col-md-8"><label asp-for="Notes" class="form-label">Ghi chú</label><textarea asp-for="Notes" class="form-control"></textarea></div>
     <div class="col-md-4 form-check ms-2"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label">Đang hoạt động</label></div>
+    }
 </div>

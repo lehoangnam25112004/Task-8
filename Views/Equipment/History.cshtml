@@ -1,0 +1,13 @@
+@model ConstructionProjectManagement.ViewModels.EquipmentHistoryViewModel
+@{ ViewData["Title"] = "Lịch sử thiết bị"; }
+<h1 class="h3">Lịch sử: @Model.Equipment.EquipmentCode - @Model.Equipment.Name</h1>
+<h2 class="h5 mt-3">Bàn giao và thu hồi</h2>
+<table class="table"><thead><tr><th>Dự án</th><th>Người nhận</th><th>Bàn giao</th><th>Tình trạng giao</th><th>Thu hồi</th><th>Tình trạng trả</th></tr></thead><tbody>
+@foreach (var assignment in Model.Assignments) { <tr><td>@assignment.Project.ProjectCode</td><td>@assignment.AssignedTo.FullName</td><td>@assignment.HandedOverAt.ToLocalTime()</td><td>@(assignment.HandoverCondition?.ToString() ?? "Chưa xác minh")</td><td>@(assignment.ReturnedAt?.ToLocalTime().ToString() ?? "Chưa thu hồi")</td><td>@assignment.ReturnCondition</td></tr> }
+</tbody></table>
+<h2 class="h5">Bảo trì</h2><table class="table"><thead><tr><th>Loại</th><th>Ngày thực hiện</th><th>Hoàn tất</th><th>Chi phí</th><th>Ghi chú</th></tr></thead><tbody>
+@foreach (var log in Model.MaintenanceLogs) { <tr><td>@log.MaintenanceType</td><td>@log.PerformedAt.ToString("dd/MM/yyyy")</td><td>@log.CompletedAt?.ToString("dd/MM/yyyy")</td><td>@log.Cost</td><td>@log.Notes</td></tr> }
+</tbody></table>
+<h2 class="h5">Nhật ký thay đổi</h2><table class="table"><thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Thay đổi</th><th>Ghi chú</th></tr></thead><tbody>
+@foreach (var log in Model.AuditLogs) { <tr><td>@log.OccurredAt.ToLocalTime()</td><td>@log.Action</td><td>@log.OldValue → @log.NewValue</td><td>@log.ReasonOrNotes</td></tr> }
+</tbody></table>

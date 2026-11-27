@@ -204,6 +204,118 @@ public sealed class Task08UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
     }
 
     [Fact]
+    public async Task MaterialSearches_AreIndependent_AndAuditShowsFullSafeDetails()
+    {
+        var setup = await Prepare();
+        int auditId, legacyId, rejectionAuditId;
+        string actorName;
+        var detailText = setup.Marker + "-CHI-TIET-<img src=x onerror=alert(1)>";
+        await using (var db = fixture.OpenDb())
+        {
+            var admin = await db.Users.SingleAsync(item => item.Email == fixture.Emails["Admin"]);
+            actorName = MaterialAuditPresentation.ActorName(admin.FullName, admin.UserName, admin.Email, admin.Id);
+            var audit = new MaterialAuditLog { EntityType = "MaterialRequest", EntityId = setup.PendingId,
+                ProjectId = fixture.ActiveId, Action = "CreateRequest", PerformedByUserId = admin.Id,
+                Detail = System.Text.Json.JsonSerializer.Serialize(new { OldValue = "cũ", NewValue = detailText }) };
+            var legacy = new MaterialAuditLog { EntityType = "LegacyType", EntityId = setup.PendingId,
+                ProjectId = fixture.ActiveId, Action = "LegacyAction", PerformedByUserId = admin.Id,
+                Detail = setup.Marker + "-LEGACY <raw>" };
+            var rejection = new MaterialAuditLog { EntityType = "MaterialRequest", EntityId = setup.PendingId,
+                ProjectId = fixture.ActiveId, Action = "RejectRequest", PerformedByUserId = admin.Id,
+                Detail = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    OldValue = new { Status = 0 },
+                    NewValue = new { Status = 2, RejectionReason = setup.Marker + new string('x', 500) }
+                }) };
+            db.MaterialAuditLogs.AddRange(audit, legacy, rejection);
+            await db.SaveChangesAsync();
+            auditId = audit.Id;
+            legacyId = legacy.Id;
+            rejectionAuditId = rejection.Id;
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Admin");
+        await page.GotoAsync(fixture.BaseUrl + "/Materials");
+        await page.Locator("#catalog-search").FillAsync(setup.Marker + "-0");
+        Assert.True(await page.Locator($"#material-catalog tr[data-material-id='{setup.MaterialId}']").IsVisibleAsync());
+        Assert.False(await page.Locator($"#material-catalog tr[data-material-id='{setup.SecondMaterialId}']").IsVisibleAsync());
+        Assert.Contains("1 /", await page.Locator("[data-material-search]").Nth(0).Locator("[data-search-count]").InnerTextAsync());
+        await page.Locator("#requests-search").FillAsync("#" + setup.PendingId);
+        Assert.True(await page.Locator($"#material-requests tr[data-request-id='{setup.PendingId}']").IsVisibleAsync());
+        Assert.False(await page.Locator($"#material-requests tr[data-request-id='{setup.ApprovedId}']").IsVisibleAsync());
+        Assert.True(await page.Locator($"#material-requests tr[data-request-id='{setup.PendingId}'] a").CountAsync() > 0);
+        await page.Locator("#requests-search").FillAsync("Chờ duyệt");
+        Assert.True(await page.Locator($"#material-requests tr[data-request-id='{setup.PendingId}']").IsVisibleAsync());
+        Assert.False(await page.Locator($"#material-requests tr[data-request-id='{setup.ApprovedId}']").IsVisibleAsync());
+        await page.Locator("#requests-search").FillAsync(setup.Marker + "-0");
+        Assert.True(await page.Locator($"#material-requests tr[data-request-id='{setup.PendingId}']").IsVisibleAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Xóa tìm kiếm phiếu" }).ClickAsync();
+        Assert.True(await page.Locator($"#material-requests tr[data-request-id='{setup.ApprovedId}']").IsVisibleAsync());
+        Assert.False(await page.Locator($"#material-catalog tr[data-material-id='{setup.SecondMaterialId}']").IsVisibleAsync());
+        await page.Locator("#catalog-search").FillAsync("không-có-vật-tư-này");
+        Assert.True(await page.Locator("#material-catalog [data-empty-row]").IsVisibleAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Xóa tìm kiếm vật tư" }).ClickAsync();
+        Assert.True(await page.Locator($"#material-catalog tr[data-material-id='{setup.SecondMaterialId}']").IsVisibleAsync());
+
+        await page.GotoAsync(fixture.BaseUrl + "/Materials/History");
+        var auditRow = page.Locator($"#material-audit tr[data-audit-id='{auditId}']");
+        Assert.Equal(1, await auditRow.CountAsync());
+        Assert.Contains("Phiếu yêu cầu vật tư", await auditRow.InnerTextAsync());
+        Assert.Contains("Tạo phiếu", await auditRow.InnerTextAsync());
+        Assert.Contains("CreateRequest", await auditRow.InnerTextAsync());
+        Assert.Contains(actorName, await auditRow.InnerTextAsync());
+        var rejectionRow = page.Locator($"#material-audit tr[data-audit-id='{rejectionAuditId}']");
+        var summary = rejectionRow.Locator(".material-audit-summary");
+        Assert.Contains("Chờ duyệt → Bị từ chối", await summary.InnerTextAsync());
+        Assert.Contains("Lý do:", await summary.InnerTextAsync());
+        Assert.True(await summary.EvaluateAsync<bool>("el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) * 2 + 1"));
+        Assert.Equal(0, await rejectionRow.Locator("pre").CountAsync());
+        await page.Locator("#transactions-search").FillAsync(setup.Marker + "-0");
+        Assert.Contains("1 /", await page.Locator("[data-material-search]").Nth(0).Locator("[data-search-count]").InnerTextAsync());
+        var transactionRow = page.Locator("#material-transactions tr[data-search-row]").Filter(new() { HasText = setup.Marker + "-0" });
+        foreach (var column in new[] { 0, 3, 4, 5, 6, 7, 8 })
+        {
+            var value = (await transactionRow.Locator("td").Nth(column).InnerTextAsync()).Trim();
+            await page.Locator("#transactions-search").FillAsync(value);
+            Assert.True(await transactionRow.IsVisibleAsync());
+        }
+        await page.Locator("#transactions-search").FillAsync(setup.Marker + "-0");
+        await page.Locator("#audit-search").FillAsync(actorName);
+        Assert.True(await auditRow.IsVisibleAsync());
+        await page.Locator("#audit-search").FillAsync(detailText);
+        Assert.True(await auditRow.IsVisibleAsync());
+        await auditRow.GetByRole(AriaRole.Button, new() { Name = "Xem JSON gốc" }).ClickAsync();
+        var modal = page.Locator("#material-audit-modal");
+        await modal.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        await using (var db = fixture.OpenDb())
+            Assert.Equal((await db.MaterialAuditLogs.SingleAsync(item => item.Id == auditId)).Detail,
+                await modal.Locator("pre").InnerTextAsync());
+        Assert.Equal(0, await auditRow.Locator("img").CountAsync());
+        Assert.Equal(0, await modal.Locator("img").CountAsync());
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Đóng" }).ClickAsync();
+        await modal.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        await page.GetByRole(AriaRole.Button, new() { Name = "Xóa tìm kiếm kiểm toán" }).ClickAsync();
+        Assert.Equal(setup.Marker + "-0", await page.Locator("#transactions-search").InputValueAsync());
+        await page.Locator("#audit-search").FillAsync(setup.Marker + "-LEGACY");
+        var legacyRow = page.Locator("#material-audit tr[data-search-row]").Filter(new() { HasText = "LegacyAction" });
+        Assert.True(await legacyRow.IsVisibleAsync());
+        Assert.Contains("không phải JSON", await legacyRow.Locator(".material-audit-summary").InnerTextAsync());
+        await legacyRow.GetByRole(AriaRole.Button, new() { Name = "Xem nội dung gốc (không phải JSON)" }).ClickAsync();
+        await modal.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        Assert.Equal(setup.Marker + "-LEGACY <raw>", await modal.Locator("pre").InnerTextAsync());
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Đóng" }).ClickAsync();
+        await modal.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        await page.Locator("#audit-search").FillAsync("không-có-audit-này");
+        Assert.True(await page.Locator("#material-audit [data-empty-row]").IsVisibleAsync());
+        await using var verify = fixture.OpenDb();
+        Assert.Contains(detailText, System.Text.Json.JsonDocument.Parse(
+            (await verify.MaterialAuditLogs.SingleAsync(item => item.Id == auditId)).Detail)
+            .RootElement.GetProperty("NewValue").GetString());
+        Assert.Equal(setup.Marker + "-LEGACY <raw>",
+            (await verify.MaterialAuditLogs.SingleAsync(item => item.Id == legacyId)).Detail);
+    }
+
+    [Fact]
     public async Task ScopeAndReadOnlyProjects_AreEnforcedOnDirectEndpointsAndForms()
     {
         var setup = await Prepare();

@@ -1,5 +1,6 @@
 using ConstructionProjectManagement.Data;
 using ConstructionProjectManagement.Models;
+using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -18,8 +19,13 @@ public class ConstructionLogsController(
 {
     public async Task<IActionResult> Index(int? projectId, CancellationToken cancellationToken)
     {
+        var userId = userManager.GetUserId(User);
+        var actor = userId is null ? null : await EquipmentActorContext.LoadAsync(dbContext, userId, cancellationToken);
+        if (actor is null) return Forbid();
+        ViewBag.ShowAllEquipment = actor.HasGlobalScope;
+        ViewBag.EquipmentProjectIds = actor.AccessibleProjectIds;
         var query = dbContext.ConstructionLogs.AsNoTracking()
-            .Include(log => log.Project).Include(log => log.CreatedBy)
+            .Include(log => log.Project).Include(log => log.CreatedBy).Include(log => log.Equipment)
             .OrderByDescending(log => log.LogDate).AsQueryable();
         if (projectId.HasValue)
         {
@@ -74,7 +80,7 @@ public class ConstructionLogsController(
             Id = log.Id, ProjectId = log.ProjectId, LogDate = log.LogDate,
             Weather = log.Weather ?? string.Empty, Workforce = log.Workforce,
             WorkPerformed = log.WorkPerformed ?? string.Empty,
-            MaterialsUsed = log.MaterialsUsed, EquipmentUsed = log.EquipmentUsed,
+            MaterialsUsed = log.MaterialsUsed, EquipmentUsed = log.EquipmentUsed, EquipmentId = log.EquipmentId,
             Issues = log.Issues
         });
     }
@@ -107,5 +113,16 @@ public class ConstructionLogsController(
     {
         ViewBag.Projects = await dbContext.Projects.Where(project => !project.IsArchived)
             .OrderBy(project => project.ProjectCode).ToListAsync(cancellationToken);
+        var userId = userManager.GetUserId(User);
+        var actor = userId is null ? null : await EquipmentActorContext.LoadAsync(dbContext, userId, cancellationToken);
+        if (actor is null)
+            throw new UnauthorizedAccessException("Không thể xác định phạm vi thiết bị của người dùng.");
+        var projectIds = actor.AccessibleProjectIds.ToArray();
+        var query = dbContext.EquipmentAssignments.AsNoTracking().AsQueryable();
+        if (!actor.HasGlobalScope) query = query.Where(assignment => projectIds.Contains(assignment.ProjectId));
+        ViewBag.EquipmentOptions = await query
+            .Select(assignment => new ConstructionLogEquipmentOption(
+                assignment.EquipmentId, assignment.ProjectId, assignment.Equipment.EquipmentCode, assignment.Equipment.Name))
+            .Distinct().OrderBy(option => option.Code).ToListAsync(cancellationToken);
     }
 }

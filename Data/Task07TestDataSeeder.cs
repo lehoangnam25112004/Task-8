@@ -171,22 +171,27 @@ public sealed class Task07TestDataSeeder(ApplicationDbContext db)
             }
             if (!await db.Equipment.AnyAsync(e => e.EquipmentCode == "TASK07-EQ-01", ct))
             {
+                var equipmentActor = await EquipmentActorContext.LoadAsync(db, actorUserId, ct)
+                    ?? throw new InvalidOperationException("Tài khoản seed thiết bị không còn hoạt động.");
                 var equipment = await new EquipmentService(db).SaveAsync(new()
                 {
                     EquipmentCode = "TASK07-EQ-01", Name = Prefix + "Máy đo cần bàn giao",
                     Notes = Prefix + "Thiết bị mới, không dùng thiết bị gốc."
-                }, ct);
+                }, equipmentActor, ct);
                 if (!equipment.Succeeded) throw new InvalidOperationException(equipment.Error);
             }
             var equipmentId = await db.Equipment.Where(e => e.EquipmentCode == "TASK07-EQ-01")
                 .Select(e => e.Id).SingleAsync(ct);
             if (!await db.EquipmentAssignments.AnyAsync(a => a.EquipmentId == equipmentId, ct))
             {
+                var equipmentActor = await EquipmentActorContext.LoadAsync(db, actorUserId, ct)
+                    ?? throw new InvalidOperationException("Tài khoản seed thiết bị không còn hoạt động.");
                 var assigned = await new EquipmentService(db).AssignAsync(new()
                 {
                     EquipmentId = equipmentId, ProjectId = primary.Id, TaskId = task.Id,
-                    AssignedToId = retired.UserId, Notes = Prefix + "Kiểm thử cảnh báo nghỉ việc"
-                }, actorUserId, ct);
+                    AssignedToId = retired.UserId, HandoverCondition = EquipmentCondition.Good,
+                    Notes = Prefix + "Kiểm thử cảnh báo nghỉ việc"
+                }, equipmentActor, ct);
                 if (!assigned.Succeeded) throw new InvalidOperationException(assigned.Error);
             }
             if (!await db.ConstructionLogs.AnyAsync(l => l.WorkPerformed == Prefix + "Nhật ký đội thi công A", ct))

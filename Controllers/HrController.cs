@@ -9,6 +9,7 @@ namespace ConstructionProjectManagement.Controllers;
 
 public abstract class HrController(ApplicationDbContext db) : Controller
 {
+    protected ApplicationDbContext Db => db;
     protected string ActorId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
     public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)

@@ -1,13 +1,51 @@
 @model ConstructionProjectManagement.ViewModels.EquipmentIndexViewModel
 @using ConstructionProjectManagement.Models
-@{ ViewData["Title"] = "Quản lý thiết bị"; }
-<div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3">Quản lý thiết bị</h1><div><a asp-action="Assign" class="btn btn-outline-primary">Bàn giao</a> <a asp-action="Create" class="btn btn-primary">Thêm thiết bị</a></div></div>
+@{
+    ViewData["Title"] = "Quản lý thiết bị";
+    string StatusLabel(EquipmentStatus status) => status switch
+    {
+        EquipmentStatus.Available => "Sẵn sàng",
+        EquipmentStatus.InUse => "Đang sử dụng",
+        EquipmentStatus.Maintenance => "Bảo trì",
+        EquipmentStatus.Damaged => "Hỏng",
+        EquipmentStatus.Lost => "Mất",
+        EquipmentStatus.Decommissioned => "Ngừng sử dụng",
+        _ => "Không xác định"
+    };
+    var equipmentItems = Model.FilteredEquipment.ToList();
+    var assignments = Model.FilteredAssignments.ToList();
+}
+<div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3">Quản lý thiết bị</h1><div>@if (Model.CanAssign) { <a asp-action="Assign" class="btn btn-outline-primary">Bàn giao</a> } @if (Model.CanCreate) { <a asp-action="Create" class="btn btn-primary">Thêm thiết bị</a> }</div></div>
+<partial name="_Tabs" view-data="ViewData" />
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
-<div class="card mb-4"><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>Tình trạng</th><th></th></tr></thead><tbody>
-@foreach (var item in Model.Equipment) { <tr><td>@item.EquipmentCode</td><td>@item.Name</td><td>@item.Category</td><td>@item.Status</td><td><a asp-action="Edit" asp-route-id="@item.Id">Sửa</a>@if (item.Status == EquipmentStatus.Available) { <form asp-action="SetMaintenance" method="post" class="d-inline ms-2"><input type="hidden" name="id" value="@item.Id" /><button class="btn btn-sm btn-outline-warning">Bảo trì</button></form> }</td></tr> }
+@if (Model.ShowUngrouped || Model.CategoryFilter is not null)
+{
+    <div class="alert alert-info">Nhóm đang lọc: <strong>@(Model.ShowUngrouped ? "Chưa phân nhóm" : Model.CategoryFilter)</strong> · <a asp-action="Index">Xem tất cả thiết bị</a></div>
+}
+<div class="mb-3" data-equipment-search>
+    <label for="equipment-search" class="form-label">Tìm thiết bị</label>
+    <div class="input-group">
+        <input id="equipment-search" type="search" class="form-control" placeholder="Mã, tên, nhóm hoặc tình trạng" aria-controls="equipment-rows" />
+        <button type="button" class="btn btn-outline-secondary" data-clear-search>Xóa tìm kiếm thiết bị</button>
+    </div>
+</div>
+<div class="card mb-4"><div class="table-responsive"><table class="table mb-0"><thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>Tình trạng</th><th></th></tr></thead><tbody id="equipment-rows">
+@foreach (var item in equipmentItems) { <tr data-search-row><td data-search-cell>@item.EquipmentCode</td><td data-search-cell>@item.Name</td><td data-search-cell>@item.Category</td><td data-search-cell>@StatusLabel(item.Status)</td><td><a asp-action="History" asp-route-id="@item.Id">Lịch sử</a> @if (Model.EditableEquipmentIds.Contains(item.Id)) { <a asp-action="Edit" asp-route-id="@item.Id">Sửa</a> } @if (Model.MaintenanceEquipmentIds.Contains(item.Id) && item.Status != EquipmentStatus.InUse && item.Status != EquipmentStatus.Decommissioned) { <a asp-action="Maintenance" asp-route-id="@item.Id">Bảo trì</a> }</td></tr> }
+<tr data-empty-row hidden="@(equipmentItems.Count > 0)"><td colspan="5" class="text-center text-muted">Không có thiết bị phù hợp.</td></tr>
 </tbody></table></div></div>
 <h2 class="h5">Thiết bị đang sử dụng</h2>
-<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Thiết bị</th><th>Dự án</th><th>Người nhận</th><th>Bàn giao lúc</th><th></th></tr></thead><tbody>
-@foreach (var item in Model.Assignments) { <tr><td>@item.Equipment.EquipmentCode - @item.Equipment.Name</td><td>@item.Project.ProjectCode</td><td>@item.AssignedTo.FullName</td><td>@item.HandedOverAt.ToLocalTime()</td><td><form asp-action="Return" method="post"><input type="hidden" name="id" value="@item.Id" /><button class="btn btn-sm btn-outline-primary">Thu hồi</button></form></td></tr> }
+<div class="mb-3" data-equipment-search>
+    <label for="assignment-search" class="form-label">Tìm thiết bị đang sử dụng</label>
+    <div class="input-group">
+        <input id="assignment-search" type="search" class="form-control" placeholder="Thiết bị, dự án, người nhận hoặc thời gian" aria-controls="assignment-rows" />
+        <button type="button" class="btn btn-outline-secondary" data-clear-search>Xóa tìm kiếm thiết bị đang sử dụng</button>
+    </div>
+</div>
+<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Thiết bị</th><th>Dự án</th><th>Người nhận</th><th>Bàn giao lúc</th><th></th></tr></thead><tbody id="assignment-rows">
+@foreach (var item in assignments) { <tr data-search-row><td data-search-cell>@item.Equipment.EquipmentCode - @item.Equipment.Name</td><td data-search-cell data-search-extra="@item.Project.Name">@item.Project.ProjectCode</td><td data-search-cell>@item.AssignedTo.FullName</td><td data-search-cell>@item.HandedOverAt.ToLocalTime()</td><td>@if (Model.ReturnAssignmentIds.Contains(item.Id)) { <a asp-action="Return" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary">Thu hồi</a> }</td></tr> }
+<tr data-empty-row hidden="@(assignments.Count > 0)"><td colspan="5" class="text-center text-muted">Không có thiết bị đang sử dụng phù hợp.</td></tr>
 </tbody></table></div>
+@section Scripts {
+    <script src="~/js/equipment-search.js" asp-append-version="true"></script>
+}

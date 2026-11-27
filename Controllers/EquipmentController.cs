@@ -1,167 +1,208 @@
+using System.Security.Claims;
 using ConstructionProjectManagement.Data;
-using ConstructionProjectManagement.Models;
+using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Task = System.Threading.Tasks.Task;
-using TaskStatus = ConstructionProjectManagement.Models.TaskStatus;
+using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace ConstructionProjectManagement.Controllers;
 
-[Authorize(Roles = "Admin,Project Director,Site Manager")]
-public class EquipmentController(
-    ApplicationDbContext dbContext,
-    IEquipmentService equipmentService,
-    UserManager<ApplicationUser> userManager) : Controller
+[Authorize]
+public class EquipmentController(ApplicationDbContext db, IEquipmentService equipment) : Controller
 {
-    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    private async Task<EquipmentActorContext> Actor(CancellationToken ct) =>
+        await EquipmentActorContext.LoadAsync(db, User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty, ct)
+        ?? throw new UnauthorizedAccessException("Bạn không có quyền truy cập thiết bị.");
+
+    public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var model = new EquipmentIndexViewModel
+        var executed = await next();
+        if (executed.Exception is UnauthorizedAccessException)
         {
-            Equipment = await dbContext.Equipment.AsNoTracking()
-                .OrderBy(item => item.EquipmentCode).ToListAsync(cancellationToken),
-            Assignments = await dbContext.EquipmentAssignments.AsNoTracking()
-                .Include(item => item.Equipment)
-                .Include(item => item.Project)
-                .Include(item => item.AssignedTo)
-                .Where(item => !item.ReturnedAt.HasValue)
-                .OrderByDescending(item => item.HandedOverAt)
-                .ToListAsync(cancellationToken)
-        };
+            executed.ExceptionHandled = true;
+            executed.Result = Forbid();
+        }
+    }
+
+    public async Task<IActionResult> Index(CancellationToken ct, string? category = null, bool ungrouped = false, string? group = null)
+    {
+        var model = await equipment.GetIndexAsync(await Actor(ct), ct);
+        var selectedCategory = group ?? category;
+        model.CategoryFilter = string.IsNullOrEmpty(selectedCategory) ? null : selectedCategory;
+        model.ShowUngrouped = ungrouped;
         return View(model);
     }
 
-    public IActionResult Create() => View(new EquipmentEditViewModel());
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(
-        EquipmentEditViewModel model, CancellationToken cancellationToken)
+    public async Task<IActionResult> Groups(CancellationToken ct)
     {
-        if (!ModelState.IsValid)
+        var index = await equipment.GetIndexAsync(await Actor(ct), ct);
+        return View(new EquipmentGroupsViewModel { Groups = EquipmentCategoryCatalog.Groups(index.Equipment) });
+    }
+
+    public async Task<IActionResult> Create(CancellationToken ct)
+    {
+        var actor = await Actor(ct);
+        var index = await equipment.GetIndexAsync(actor, ct);
+        if (!index.CanCreate) return Forbid();
+        ViewBag.Categories = EquipmentCategoryCatalog.Options(index.Equipment);
+        return View(new EquipmentEditViewModel());
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(EquipmentEditViewModel model, CancellationToken ct)
+    {
+        if (model.Id != 0) return BadRequest();
+        var actor = await Actor(ct);
+        if (!(await equipment.GetIndexAsync(actor, ct)).CanCreate) return Forbid();
+        return await Save(model, actor, ct);
+    }
+
+    public async Task<IActionResult> Edit(int id, CancellationToken ct)
+    {
+        var actor = await Actor(ct);
+        var model = await equipment.GetEditAsync(id, actor, ct);
+        if (model is not null && !model.NotesOnly)
+            ViewBag.Categories = EquipmentCategoryCatalog.Options(
+                (await equipment.GetIndexAsync(actor, ct)).Equipment, model.Category);
+        return model is null ? NotFound() : View(model);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(int id, EquipmentEditViewModel model, CancellationToken ct)
+    {
+        if (id != model.Id || id <= 0) return BadRequest();
+        return await Save(model, await Actor(ct), ct);
+    }
+
+    private async Task<IActionResult> Save(EquipmentEditViewModel model, EquipmentActorContext actor, CancellationToken ct)
+    {
+        if (ModelState.IsValid)
         {
-            return View(model);
-        }
-        var result = await equipmentService.SaveAsync(model, cancellationToken);
-        if (!result.Succeeded)
-        {
+            var result = await equipment.SaveAsync(model, actor, ct);
+            if (result.Forbidden) return Forbid();
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = "Đã lưu thiết bị và lịch sử thay đổi.";
+                return RedirectToAction(nameof(Index));
+            }
             ModelState.AddModelError(string.Empty, result.Error!);
-            return View(model);
         }
-        TempData["SuccessMessage"] = "Đã lưu thiết bị.";
-        return RedirectToAction(nameof(Index));
+        string? currentCategory = null;
+        if (model.Id != 0)
+        {
+            var current = await equipment.GetEditAsync(model.Id, actor, ct);
+            if (current is null) return NotFound();
+            model.NotesOnly = current.NotesOnly;
+            currentCategory = current.Category;
+        }
+        if (!model.NotesOnly)
+            ViewBag.Categories = EquipmentCategoryCatalog.Options(
+                (await equipment.GetIndexAsync(actor, ct)).Equipment, currentCategory, model.Category);
+        return View(model.Id == 0 ? "Create" : "Edit", model);
     }
 
-    public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Assign(CancellationToken ct)
     {
-        var item = await dbContext.Equipment.AsNoTracking()
-            .SingleOrDefaultAsync(equipment => equipment.Id == id, cancellationToken);
-        return item is null ? NotFound() : View(new EquipmentEditViewModel
-        {
-            Id = item.Id, EquipmentCode = item.EquipmentCode, Name = item.Name,
-            Category = item.Category, Status = item.Status, Notes = item.Notes,
-            IsActive = item.IsActive
-        });
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(
-        int id, EquipmentEditViewModel model, CancellationToken cancellationToken)
-    {
-        if (id != model.Id)
-        {
-            return BadRequest();
-        }
-        if (!ModelState.IsValid)
-        {
-            return View(model);
-        }
-        var result = await equipmentService.SaveAsync(model, cancellationToken);
-        if (!result.Succeeded)
-        {
-            ModelState.AddModelError(string.Empty, result.Error!);
-            return View(model);
-        }
-        TempData["SuccessMessage"] = "Đã cập nhật thiết bị.";
-        return RedirectToAction(nameof(Index));
-    }
-
-    public async Task<IActionResult> Assign(CancellationToken cancellationToken)
-    {
-        await LoadOptionsAsync(cancellationToken);
+        await LoadOptions(await Actor(ct), ct);
         return View(new EquipmentAssignmentViewModel());
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Assign(
-        EquipmentAssignmentViewModel model, CancellationToken cancellationToken)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Assign(EquipmentAssignmentViewModel model, CancellationToken ct)
     {
-        if (!ModelState.IsValid)
+        var actor = await Actor(ct);
+        if (ModelState.IsValid)
         {
-            await LoadOptionsAsync(cancellationToken);
-            return View(model);
-        }
-        var userId = userManager.GetUserId(User);
-        if (userId is null)
-        {
-            return Challenge();
-        }
-        var result = await equipmentService.AssignAsync(model, userId, cancellationToken);
-        if (!result.Succeeded)
-        {
+            var result = await equipment.AssignAsync(model, actor, ct);
+            if (result.Forbidden) return Forbid();
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = "Đã bàn giao thiết bị.";
+                return RedirectToAction(nameof(Index));
+            }
             ModelState.AddModelError(string.Empty, result.Error!);
-            await LoadOptionsAsync(cancellationToken);
-            return View(model);
         }
-        TempData["SuccessMessage"] = "Đã bàn giao thiết bị.";
-        return RedirectToAction(nameof(Index));
+        await LoadOptions(actor, ct);
+        return View(model);
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Return(int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Return(int id, CancellationToken ct)
     {
-        var userId = userManager.GetUserId(User);
-        if (userId is null)
+        var index = await equipment.GetIndexAsync(await Actor(ct), ct);
+        if (!index.ReturnAssignmentIds.Contains(id)) return Forbid();
+        return View(new EquipmentReturnViewModel { AssignmentId = id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Return(int id, EquipmentReturnViewModel model, CancellationToken ct)
+    {
+        if (id != model.AssignmentId) return BadRequest();
+        var actor = await Actor(ct);
+        if (!(await equipment.GetIndexAsync(actor, ct)).ReturnAssignmentIds.Contains(id)) return Forbid();
+        if (ModelState.IsValid)
         {
-            return Challenge();
+            var result = await equipment.ReturnAsync(model, actor, ct);
+            if (result.Forbidden) return Forbid();
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = "Đã thu hồi thiết bị.";
+                return RedirectToAction(nameof(Index));
+            }
+            ModelState.AddModelError(string.Empty, result.Error!);
         }
-        var result = await equipmentService.ReturnAsync(id, userId, cancellationToken);
-        TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
-            result.Succeeded ? "Đã thu hồi thiết bị." : result.Error!;
-        return RedirectToAction(nameof(Index));
+        return View(model);
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SetMaintenance(
-        int id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Maintenance(int id, CancellationToken ct)
     {
-        var result = await equipmentService.SetStatusAsync(
-            id, EquipmentStatus.Maintenance, cancellationToken);
-        TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
-            result.Succeeded ? "Đã chuyển thiết bị sang bảo trì." : result.Error!;
-        return RedirectToAction(nameof(Index));
+        var actor = await Actor(ct);
+        if (!(await equipment.GetIndexAsync(actor, ct)).MaintenanceEquipmentIds.Contains(id)) return Forbid();
+        await LoadMaintenanceProjects(id, actor, ct);
+        return View(new EquipmentMaintenanceViewModel { EquipmentId = id });
     }
 
-    private async Task LoadOptionsAsync(CancellationToken cancellationToken)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Maintenance(int id, EquipmentMaintenanceViewModel model, CancellationToken ct)
     {
-        ViewBag.Equipment = await dbContext.Equipment
-            .Where(item => item.IsActive && item.Status == EquipmentStatus.Available)
-            .OrderBy(item => item.EquipmentCode).ToListAsync(cancellationToken);
-        ViewBag.Projects = await dbContext.Projects
-            .Where(project => !project.IsArchived)
-            .OrderBy(project => project.ProjectCode).ToListAsync(cancellationToken);
-        ViewBag.Tasks = await dbContext.Tasks
-            .Where(task => task.Status != TaskStatus.Cancelled)
-            .OrderBy(task => task.Title).ToListAsync(cancellationToken);
-        ViewBag.Users = await dbContext.Users
-            .Where(user => user.IsActive)
-            .OrderBy(user => user.FullName).ToListAsync(cancellationToken);
+        if (id != model.EquipmentId) return BadRequest();
+        var actor = await Actor(ct);
+        if (!(await equipment.GetIndexAsync(actor, ct)).MaintenanceEquipmentIds.Contains(id)) return Forbid();
+        if (ModelState.IsValid)
+        {
+            var result = await equipment.LogMaintenanceAsync(model, actor, ct);
+            if (result.Forbidden) return Forbid();
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = "Đã ghi nhận bảo trì thiết bị.";
+                return RedirectToAction(nameof(Index));
+            }
+            ModelState.AddModelError(string.Empty, result.Error!);
+        }
+        await LoadMaintenanceProjects(id, actor, ct);
+        return View(model);
+    }
+
+    public async Task<IActionResult> History(int id, CancellationToken ct)
+    {
+        var model = await equipment.GetHistoryAsync(id, await Actor(ct), ct);
+        return model is null ? NotFound() : View(model);
+    }
+
+    private async Task LoadOptions(EquipmentActorContext actor, CancellationToken ct)
+    {
+        var options = await equipment.GetOptionsAsync(actor, ct);
+        ViewBag.Equipment = options.Equipment;
+        ViewBag.Projects = options.Projects;
+        ViewBag.Tasks = options.Tasks;
+        ViewBag.Users = options.Users;
+    }
+
+    private async Task LoadMaintenanceProjects(int id, EquipmentActorContext actor, CancellationToken ct)
+    {
+        var history = await equipment.GetHistoryAsync(id, actor, ct);
+        ViewBag.Projects = history?.Assignments.Select(a => a.Project).DistinctBy(p => p.Id).ToList()
+            ?? [];
     }
 }

@@ -82,6 +82,14 @@ body {
   box-shadow: 0 .125rem .5rem rgba(15, 23, 42, .08);
 }
 
+.equipment-group-link {
+  transition: color .15s ease;
+}
+
+.equipment-group-link:hover {
+  color: #0a58ca;
+}
+
 .form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
   color: var(--bs-secondary-color);
   text-align: end;
@@ -89,4 +97,21 @@ body {
 
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
+}
+.material-audit-detail {
+    min-width: 16rem;
+    max-width: 32rem;
+}
+
+.material-audit-summary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+
+.material-audit-raw {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }

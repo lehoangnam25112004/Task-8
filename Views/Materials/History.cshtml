@@ -1,22 +1,63 @@
 @model ConstructionProjectManagement.ViewModels.MaterialHistoryViewModel
+@using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Lịch sử giao dịch và kiểm toán vật tư";
 }
 <h1 class="h3">@ViewData["Title"]</h1>
 <p>Giao dịch mới: xuất là số âm, tồn khởi tạo là số dương. Giao dịch cũ giữ nguyên quy ước số lượng lịch sử.</p>
-<table class="table" id="material-transactions"><thead><tr><th>Dự án</th><th>Phiếu</th><th>Vật tư</th><th>Loại</th><th>Số lượng</th><th>Trước</th><th>Sau</th><th>Người thực hiện</th><th>Thời điểm</th></tr></thead><tbody>
+<div class="mb-3" data-material-search>
+    <label for="transactions-search" class="form-label">Tìm lịch sử giao dịch</label>
+    <div class="input-group">
+        <input id="transactions-search" type="search" class="form-control" placeholder="Dự án, phiếu, vật tư, loại, số lượng, người thực hiện hoặc thời điểm" aria-controls="material-transaction-rows" />
+        <button type="button" class="btn btn-outline-secondary" data-clear-search>Xóa tìm kiếm giao dịch</button>
+    </div>
+    <div class="form-text" data-search-count aria-live="polite"></div>
+</div>
+<div class="table-responsive"><table class="table" id="material-transactions"><thead><tr><th>Dự án</th><th>Phiếu</th><th>Vật tư</th><th>Loại</th><th>Số lượng</th><th>Trước</th><th>Sau</th><th>Người thực hiện</th><th>Thời điểm</th></tr></thead><tbody id="material-transaction-rows">
 @foreach (var item in Model.Transactions)
 {
-    <tr><td>@item.Project.ProjectCode</td><td>@item.MaterialRequestId</td><td>@item.Material.MaterialCode</td>
-        <td>@(item.Type == ConstructionProjectManagement.Models.MaterialTransactionType.Issue ? "Xuất kho" : item.Type == ConstructionProjectManagement.Models.MaterialTransactionType.Receipt ? "Nhập tồn đầu" : "Điều chỉnh")</td>
-        <td>@item.Quantity</td><td>@(item.QuantityBefore?.ToString() ?? "Chưa có dữ liệu lịch sử")</td>
-        <td>@(item.QuantityAfter?.ToString() ?? "Chưa có dữ liệu lịch sử")</td><td>@item.PerformedBy.FullName</td><td>@item.CreatedAt</td></tr>
+    <tr data-search-row><td data-search-cell data-search-extra="@item.Project.Name">@item.Project.ProjectCode</td><td data-search-cell>@item.MaterialRequestId</td><td data-search-cell data-search-extra="@item.Material.Name">@item.Material.MaterialCode</td>
+        <td data-search-cell>@(item.Type == ConstructionProjectManagement.Models.MaterialTransactionType.Issue ? "Xuất kho" : item.Type == ConstructionProjectManagement.Models.MaterialTransactionType.Receipt ? "Nhập tồn đầu" : "Điều chỉnh")</td>
+        <td data-search-cell>@item.Quantity</td><td data-search-cell>@(item.QuantityBefore?.ToString() ?? "Chưa có dữ liệu lịch sử")</td>
+        <td data-search-cell>@(item.QuantityAfter?.ToString() ?? "Chưa có dữ liệu lịch sử")</td><td data-search-cell>@MaterialAuditPresentation.ActorName(item.PerformedBy.FullName, item.PerformedBy.UserName, item.PerformedBy.Email, item.PerformedById)</td><td data-search-cell>@item.CreatedAt</td></tr>
 }
-</tbody></table>
+<tr data-empty-row hidden="@(Model.Transactions.Count > 0)"><td colspan="9" class="text-center text-muted">Không có giao dịch phù hợp.</td></tr>
+</tbody></table></div>
 <h2 class="h5">Nhật ký kiểm toán</h2>
-<table class="table" id="material-audit"><thead><tr><th>Đối tượng</th><th>Thao tác</th><th>Người thực hiện</th><th>Thời điểm</th><th>Chi tiết trước/sau</th></tr></thead><tbody>
+<div class="mb-3" data-material-search>
+    <label for="audit-search" class="form-label">Tìm nhật ký kiểm toán</label>
+    <div class="input-group">
+        <input id="audit-search" type="search" class="form-control" placeholder="Đối tượng, thao tác, người thực hiện, thời điểm hoặc chi tiết" aria-controls="material-audit-rows" />
+        <button type="button" class="btn btn-outline-secondary" data-clear-search>Xóa tìm kiếm kiểm toán</button>
+    </div>
+    <div class="form-text" data-search-count aria-live="polite"></div>
+</div>
+<div class="table-responsive"><table class="table" id="material-audit"><thead><tr><th>Đối tượng</th><th>Thao tác</th><th>Người thực hiện</th><th>Thời điểm</th><th>Chi tiết trước/sau</th></tr></thead><tbody id="material-audit-rows">
 @foreach (var item in Model.AuditLogs)
 {
-    <tr><td>@item.EntityType #@item.EntityId</td><td>@item.Action</td><td>@item.PerformedByUserId</td><td>@item.PerformedAt</td><td><pre>@item.Detail</pre></td></tr>
+    var entityLabel = MaterialAuditPresentation.EntityLabel(item.EntityType);
+    var actionLabel = MaterialAuditPresentation.ActionLabel(item.Action);
+    var detail = MaterialAuditPresentation.FormatDetail(item.Detail, out var isJson);
+    var actor = Model.AuditActorNames.TryGetValue(item.PerformedByUserId, out var name) ? name : item.PerformedByUserId;
+    <tr data-search-row data-audit-id="@item.Id">
+        <td data-search-cell>@entityLabel #@item.EntityId @if (entityLabel != item.EntityType) { <span class="d-block text-muted small">@item.EntityType</span> }</td>
+        <td data-search-cell>@actionLabel @if (actionLabel != item.Action) { <span class="d-block text-muted small">@item.Action</span> }</td>
+        <td data-search-cell data-search-extra="@item.PerformedByUserId">@actor</td>
+        <td data-search-cell>@item.PerformedAt</td>
+        <td data-search-cell data-search-extra="@(detail + " " + item.Detail)" data-audit-raw="@item.Detail" class="material-audit-detail">
+            <div class="material-audit-summary">@MaterialAuditPresentation.Summarize(item.Action, item.Detail)</div>
+            <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#material-audit-modal">@(isJson ? "Xem JSON gốc" : "Xem nội dung gốc (không phải JSON)")</button>
+        </td>
+    </tr>
 }
-</tbody></table>
+<tr data-empty-row hidden="@(Model.AuditLogs.Count > 0)"><td colspan="5" class="text-center text-muted">Không có nhật ký kiểm toán phù hợp.</td></tr>
+</tbody></table></div>
+<div class="modal fade" id="material-audit-modal" tabindex="-1" aria-labelledby="material-audit-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="material-audit-modal-title">Nội dung kiểm toán gốc</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+        <div class="modal-body"><pre class="material-audit-raw"></pre></div>
+    </div></div>
+</div>
+@section Scripts {
+    <script src="~/js/material-search.js" asp-append-version="true"></script>
+}

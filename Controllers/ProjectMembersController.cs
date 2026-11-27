@@ -1,16 +1,21 @@
 using ConstructionProjectManagement.Models;
+using ConstructionProjectManagement.Data;
+using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace ConstructionProjectManagement.Controllers;
 
 [Authorize(Roles = "Admin,Project Director,Project Manager")]
 public class ProjectMembersController(
     IProjectService projectService,
-    UserManager<ApplicationUser> userManager) : Controller
+    UserManager<ApplicationUser> userManager,
+    ApplicationDbContext db,
+    IEquipmentService equipmentService) : Controller
 {
     public async Task<IActionResult> Index(int projectId, CancellationToken cancellationToken)
     {
@@ -69,6 +74,7 @@ public class ProjectMembersController(
             return authorization;
         }
 
+        var warning = await FindOpenEquipmentAsync(projectId, memberId, cancellationToken);
         var result = await projectService.EndRoleAsync(
             projectId,
             memberId,
@@ -76,6 +82,12 @@ public class ProjectMembersController(
             cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã kết thúc vai trò; lịch sử được giữ nguyên." : result.Error;
+        if (result.Succeeded && warning.HasOpen)
+        {
+            var project = await projectService.GetProjectMembersAsync(projectId, cancellationToken);
+            if (project?.Members.SingleOrDefault(member => member.Id == memberId)?.IsActive == false)
+                return await ShowEquipmentWarningAsync(projectId, warning.Visible, cancellationToken);
+        }
         return RedirectToAction(nameof(Index), new { projectId });
     }
 
@@ -92,12 +104,46 @@ public class ProjectMembersController(
             return authorization;
         }
 
+        var warning = await FindOpenEquipmentAsync(projectId, memberId, cancellationToken);
         var result = await projectService.EndMembershipAsync(
             projectId,
             memberId,
             cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã kết thúc toàn bộ phân công của thành viên." : result.Error;
+        if (result.Succeeded && warning.HasOpen)
+            return await ShowEquipmentWarningAsync(projectId, warning.Visible, cancellationToken);
+        return RedirectToAction(nameof(Index), new { projectId });
+    }
+
+    private async Task<(bool HasOpen, List<EquipmentAssignment>? Visible)> FindOpenEquipmentAsync(
+        int projectId, int memberId, CancellationToken ct)
+    {
+        var project = await projectService.GetProjectMembersAsync(projectId, ct);
+        var member = project?.Members.SingleOrDefault(item => item.Id == memberId);
+        if (member is null) return (false, []);
+        var user = await userManager.GetUserAsync(User);
+        var actor = user is null ? null : await EquipmentActorContext.LoadAsync(db, user.Id, ct);
+        if (actor is null || !actor.CanViewProject(projectId))
+            return (await db.EquipmentAssignments.AnyAsync(assignment =>
+                assignment.ProjectId == projectId && assignment.AssignedToId == member.UserId &&
+                assignment.ReturnedAt == null, ct), null);
+        var index = await equipmentService.GetIndexAsync(actor, ct);
+        var assignments = index.Assignments.Where(assignment =>
+            assignment.ProjectId == projectId && assignment.AssignedToId == member.UserId).ToList();
+        return (assignments.Count > 0, assignments);
+    }
+
+    private async Task<IActionResult> ShowEquipmentWarningAsync(
+        int projectId, List<EquipmentAssignment>? warnings, CancellationToken ct)
+    {
+        if (warnings is null) return View("EquipmentHandoverWarning", (int?)null);
+        var user = await userManager.GetUserAsync(User);
+        var actor = user is null ? null : await EquipmentActorContext.LoadAsync(db, user.Id, ct);
+        if (actor is null || !actor.CanViewProject(projectId))
+            return View("EquipmentHandoverWarning", (int?)warnings.Count);
+        TempData["EquipmentWarning"] = "Thiết bị chưa thu hồi: " +
+            string.Join(", ", warnings.Select(assignment => assignment.Equipment.EquipmentCode));
         return RedirectToAction(nameof(Index), new { projectId });
     }
 

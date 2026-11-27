@@ -8,6 +8,21 @@
     @if (Model.CanManage) { <a class="btn btn-primary" asp-action="Create">Tạo hồ sơ nhân viên</a> }
 </div>
 <partial name="_HrMessages" />
+@if (ViewBag.EquipmentWarnings is IReadOnlyCollection<ConstructionProjectManagement.Models.EquipmentAssignment> equipmentWarnings && equipmentWarnings.Count > 0)
+{
+    var returnIds = (IReadOnlySet<int>)ViewBag.EquipmentReturnIds;
+    <div class="alert alert-warning">
+        <strong>Thiết bị chưa thu hồi:</strong>
+        <ul class="mb-0">
+            @foreach (var assignment in equipmentWarnings)
+            {
+                <li>@assignment.Equipment.EquipmentCode — @assignment.Equipment.Name; dự án @assignment.Project.ProjectCode
+                    @if (returnIds.Contains(assignment.Id)) { <a asp-controller="Equipment" asp-action="Return" asp-route-id="@assignment.Id">Thu hồi</a> }
+                </li>
+            }
+        </ul>
+    </div>
+}
 <form method="get" class="row g-2 mb-3">
     <div class="col-md-4"><input name="keyword" value="@Model.Keyword" class="form-control" placeholder="Tên, mã nhân viên hoặc phòng ban" aria-label="Tìm nhân viên" /></div>
     <div class="col-md-2"><input name="departmentId" value="@Model.DepartmentId" type="number" min="1" class="form-control" placeholder="Mã phòng ban" aria-label="Mã phòng ban" /></div>

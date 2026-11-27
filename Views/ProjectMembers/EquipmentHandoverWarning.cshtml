@@ -1,0 +1,7 @@
+@model int?
+@{ ViewData["Title"] = "Cảnh báo bàn giao thiết bị"; }
+<div class="alert alert-warning">
+    Đã kết thúc phân công. Nhân sự còn thiết bị chưa thu hồi@(Model.HasValue ? $" ({Model.Value})" : "").
+    Bạn không có phạm vi thiết bị của dự án này; vui lòng liên hệ quản lý dự án hoặc quản trị viên để xử lý.
+</div>
+<a asp-controller="Projects" asp-action="Index">Danh sách dự án</a>
