@@ -29,7 +29,22 @@ public class MaterialRequest
 
     public DateTime? ApprovedAt { get; set; }
 
-    [MaxLength(1000)]
+    public string? RejectedById { get; set; }
+    public DateTime? RejectedAt { get; set; }
+    [MaxLength(500)]
+    public string? RejectionReason { get; set; }
+    public string? IssuedById { get; set; }
+    public DateTime? IssuedAt { get; set; }
+    [MaxLength(200)]
+    public string? ReceiverName { get; set; }
+    [MaxLength(500)]
+    public string? HandoverNote { get; set; }
+    [MaxLength(500)]
+    public string? DocumentReference { get; set; }
+    [MaxLength(36)]
+    public string ConcurrencyStamp { get; set; } = Guid.NewGuid().ToString();
+
+    [MaxLength(500)]
     public string? Notes { get; set; }
 
     public ICollection<MaterialRequestItem> Items { get; set; } = [];

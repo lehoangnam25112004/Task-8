@@ -193,6 +193,11 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
     [InlineData("missing", false)]
     public async Task MaterialRequest_RequiresTaskInSameProject(string selection, bool allowed)
     {
+        var role = new IdentityRole("Project Manager") { NormalizedName = "PROJECT MANAGER" };
+        _db.Roles.Add(role);
+        _db.UserRoles.Add(new IdentityUserRole<string> { UserId = _user.Id, RoleId = role.Id });
+        _project.ProjectManagerId = _user.Id;
+        await _db.SaveChangesAsync();
         var result = await new MaterialService(_db).CreateRequestAsync(
             new MaterialRequestCreateViewModel
             {

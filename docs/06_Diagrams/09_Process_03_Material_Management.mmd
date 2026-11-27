@@ -1,8 +1,15 @@
 flowchart TD
-    A["Xác định nhu cầu"] --> B["Tạo phiếu yêu cầu"]
-    B --> C["Chọn dự án/công việc"]
-    C --> D["Materials Staff kiểm tra tồn"]
-    D --> E{"Đủ tồn kho?"}
-    E -- "Không" --> F["Từ chối"]
-    E -- "Có" --> G["Duyệt và xuất vật tư"]
-    G --> H["Cập nhật tồn kho và lịch sử"]
+    A["Người lập active, có quyền/scope"] --> B["Chọn dự án mở, công việc cùng dự án"]
+    B --> C["Lập phiếu Pending nhiều dòng vật tư active, không trùng"]
+    C --> D["Người duyệt độc lập, có quyền/scope"]
+    D --> E{"Dự án mở và Pending?"}
+    E -- "Không" --> F["Từ chối thao tác, không ghi dữ liệu"]
+    E -- "Có" --> G{"Kết quả duyệt"}
+    G -- "Từ chối, có lý do" --> H["Rejected, lưu người/thời điểm/audit"]
+    G -- "Duyệt" --> I["Approved, ghi audit, chưa trừ tồn"]
+    I --> J["Người xuất có quyền/scope bắt đầu transaction"]
+    J --> K{"Dự án mở, Approved, stamp đúng và đủ tồn mọi dòng?"}
+    K -- "Không" --> L["Rollback, giữ nguyên phiếu/tồn; báo lỗi cụ thể"]
+    K -- "Có" --> M["Trừ tồn, ghi Issue âm và tồn trước/sau"]
+    M --> N["Issued, người/thời điểm/bàn giao, audit cùng transaction"]
+    N --> O["Commit; bảo toàn lịch sử, cấm xuất lại"]

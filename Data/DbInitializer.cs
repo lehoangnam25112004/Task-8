@@ -91,6 +91,12 @@ public static class DbInitializer
             throw new InvalidOperationException(
                 "Migration TASK-07 chưa được cho phép. Sao lưu và kiểm tra dữ liệu trước khi đặt CPMS_ALLOW_TASK07_MIGRATION=true.");
         }
+        if (pending.Any(migration => migration.EndsWith("_Task08MaterialsCompletion", StringComparison.Ordinal)) &&
+            !string.Equals(configuration["CPMS_ALLOW_TASK08_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Migration TASK-08 chưa được cho phép. Sao lưu và kiểm tra dữ liệu trước khi đặt CPMS_ALLOW_TASK08_MIGRATION=true.");
+        }
         await dbContext.Database.MigrateAsync(cancellationToken);
     }
 

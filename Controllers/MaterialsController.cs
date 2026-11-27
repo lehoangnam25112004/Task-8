@@ -1,221 +1,187 @@
+using System.Security.Claims;
 using ConstructionProjectManagement.Data;
 using ConstructionProjectManagement.Models;
+using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Task = System.Threading.Tasks.Task;
-using TaskStatus = ConstructionProjectManagement.Models.TaskStatus;
 
 namespace ConstructionProjectManagement.Controllers;
 
-[Authorize(Roles = "Admin,Project Director,Project Manager,Site Manager,Materials Staff")]
-public class MaterialsController(
-    ApplicationDbContext dbContext,
-    IMaterialService materialService,
-    UserManager<ApplicationUser> userManager) : Controller
+[Authorize]
+public class MaterialsController(ApplicationDbContext db, IMaterialService materials) : Controller
 {
-    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    private string ActorId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+
+    public override async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
-        var model = new MaterialIndexViewModel
+        try
         {
-            Materials = await dbContext.Materials
-                .AsNoTracking()
-                .OrderBy(material => material.MaterialCode)
-                .ToListAsync(cancellationToken),
-            Requests = await dbContext.MaterialRequests
-                .AsNoTracking()
-                .Include(request => request.Project)
-                .Include(request => request.RequestedBy)
-                .Include(request => request.Items)
-                    .ThenInclude(item => item.Material)
-                .OrderByDescending(request => request.RequestedAt)
-                .Take(100)
-                .ToListAsync(cancellationToken)
-        };
-        return View(model);
+            var access = await MaterialAccess.LoadAsync(db, ActorId, context.HttpContext.RequestAborted);
+            var action = context.ActionDescriptor.RouteValues["action"];
+            MaterialAccess.Require(action switch
+            {
+                nameof(Create) or nameof(Edit) => access.CanManageCatalog,
+                nameof(CreateRequest) => access.CanCreateRequests,
+                nameof(History) => access.CanReadHistory,
+                nameof(Index) => access.CanReadCatalog,
+                nameof(Approve) or nameof(Reject) => access.CanReviewAnyProject && access.CanReadRequests,
+                nameof(Issue) => access.HasIssueRole && access.CanReadRequests,
+                _ => access.CanReadRequests
+            });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            context.Result = Forbid();
+            return;
+        }
+        var executed = await next();
+        if (executed.Exception is UnauthorizedAccessException)
+        {
+            executed.ExceptionHandled = true;
+            executed.Result = Forbid();
+        }
     }
 
-    public IActionResult Create()
+    public async Task<IActionResult> Index(CancellationToken cancellationToken) =>
+        View(await materials.GetIndexAsync(ActorId, cancellationToken));
+
+    public async Task<IActionResult> Create(CancellationToken cancellationToken)
     {
+        await Options(cancellationToken);
         return View(new MaterialEditViewModel());
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(
-        MaterialEditViewModel model,
-        CancellationToken cancellationToken)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(MaterialEditViewModel model, CancellationToken cancellationToken)
     {
-        if (!ModelState.IsValid)
-        {
-            return View(model);
-        }
-
-        var result = await materialService.SaveMaterialAsync(model, cancellationToken);
-        if (!result.Succeeded)
-        {
-            ModelState.AddModelError(string.Empty, result.Error!);
-            return View(model);
-        }
-
-        TempData["SuccessMessage"] = "Đã lưu vật tư.";
-        return RedirectToAction(nameof(Index));
+        if (model.Id != 0) return BadRequest("Mã vật tư không hợp lệ khi tạo mới.");
+        return await SaveMaterial(model, cancellationToken);
     }
 
     public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
     {
-        var material = await dbContext.Materials.AsNoTracking()
-            .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
-        return material is null
-            ? NotFound()
-            : View(new MaterialEditViewModel
-            {
-                Id = material.Id,
-                MaterialCode = material.MaterialCode,
-                Name = material.Name,
-                Unit = material.Unit,
-                CurrentStock = material.CurrentStock,
-                IsActive = material.IsActive
-            });
+        var model = await materials.GetMaterialAsync(id, ActorId, cancellationToken);
+        return model is null ? NotFound() : View(model);
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(
-        int id,
-        MaterialEditViewModel model,
-        CancellationToken cancellationToken)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(int id, MaterialEditViewModel model, CancellationToken cancellationToken)
     {
-        if (id != model.Id)
-        {
-            return BadRequest();
-        }
+        if (id != model.Id) return BadRequest("Mã vật tư không khớp.");
+        return await SaveMaterial(model, cancellationToken);
+    }
 
-        if (!ModelState.IsValid)
+    private async Task<IActionResult> SaveMaterial(MaterialEditViewModel model, CancellationToken ct)
+    {
+        if (ModelState.IsValid)
         {
-            return View(model);
-        }
-
-        var result = await materialService.SaveMaterialAsync(model, cancellationToken);
-        if (!result.Succeeded)
-        {
+            var result = await materials.SaveMaterialAsync(model, ActorId, ct);
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = "Đã lưu vật tư và lịch sử thay đổi.";
+                return RedirectToAction(nameof(Index));
+            }
             ModelState.AddModelError(string.Empty, result.Error!);
-            return View(model);
         }
-
-        TempData["SuccessMessage"] = "Đã cập nhật vật tư.";
-        return RedirectToAction(nameof(Index));
+        if (model.Id == 0) await Options(ct);
+        return View(model.Id == 0 ? "Create" : "Edit", model);
     }
 
     public async Task<IActionResult> CreateRequest(CancellationToken cancellationToken)
     {
-        await LoadRequestOptionsAsync(cancellationToken);
-        return View(new MaterialRequestCreateViewModel
+        await Options(cancellationToken);
+        return View("Request", new MaterialRequestCreateViewModel { Items = [new()] });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateRequest(MaterialRequestCreateViewModel model, CancellationToken cancellationToken) =>
+        await SaveRequest(model, false, cancellationToken);
+
+    public async Task<IActionResult> Details(int id, CancellationToken cancellationToken)
+    {
+        var model = await materials.GetRequestAsync(id, ActorId, cancellationToken);
+        return model is null ? NotFound() : View(model);
+    }
+
+    public async Task<IActionResult> EditRequest(int id, CancellationToken cancellationToken)
+    {
+        var details = await materials.GetRequestAsync(id, ActorId, cancellationToken);
+        if (details is null) return NotFound();
+        if (!details.Row.CanEdit) return Forbid();
+        var request = details.Row.Request;
+        await Options(cancellationToken);
+        return View("Request", new MaterialRequestCreateViewModel
         {
-            Items = [new MaterialRequestLineViewModel()]
+            Id = request.Id, ProjectId = request.ProjectId, TaskId = request.TaskId,
+            Notes = request.Notes, ConcurrencyStamp = request.ConcurrencyStamp,
+            Items = request.Items.Select(item => new MaterialRequestLineViewModel
+                { MaterialId = item.MaterialId, QuantityRequested = item.QuantityRequested }).ToList()
         });
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateRequest(
-        MaterialRequestCreateViewModel model,
-        CancellationToken cancellationToken)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditRequest(int id, MaterialRequestCreateViewModel model, CancellationToken cancellationToken)
     {
+        if (id != model.Id) return BadRequest("Mã phiếu không khớp.");
+        var details = await materials.GetRequestAsync(id, ActorId, cancellationToken);
+        if (details is null) return NotFound();
+        if (!details.Row.CanEdit) return Forbid();
+        return await SaveRequest(model, true, cancellationToken);
+    }
+
+    private async Task<IActionResult> SaveRequest(MaterialRequestCreateViewModel model, bool editing, CancellationToken ct)
+    {
+        if (ModelState.IsValid)
+        {
+            var result = editing ? await materials.UpdateRequestAsync(model, ActorId, ct)
+                : await materials.CreateRequestAsync(model, ActorId, ct);
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = editing ? "Đã cập nhật phiếu yêu cầu vật tư." : "Đã tạo phiếu yêu cầu vật tư.";
+                return RedirectToAction(nameof(Index));
+            }
+            ModelState.AddModelError(string.Empty, result.Error!);
+        }
+        await Options(ct);
+        return View("Request", model);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Approve(int id, string concurrencyStamp, CancellationToken cancellationToken) =>
+        StatusResult(await materials.SetRequestStatusAsync(id, MaterialRequestStatus.Approved,
+            ActorId, concurrencyStamp, cancellationToken: cancellationToken));
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reject(int id, string concurrencyStamp, string? rejectionReason, CancellationToken cancellationToken) =>
+        StatusResult(await materials.SetRequestStatusAsync(id, MaterialRequestStatus.Rejected,
+            ActorId, concurrencyStamp, rejectionReason, cancellationToken));
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Issue(int id, MaterialIssueViewModel model, CancellationToken cancellationToken)
+    {
+        if (await materials.GetRequestAsync(id, ActorId, cancellationToken) is null) return NotFound();
         if (!ModelState.IsValid)
         {
-            await LoadRequestOptionsAsync(cancellationToken);
-            return View(model);
+            TempData["ErrorMessage"] = "Thông tin bàn giao không hợp lệ. Tên người nhận tối đa 200 ký tự; ghi chú và chứng từ tối đa 500 ký tự.";
+            return RedirectToAction(nameof(Details), new { id });
         }
-
-        var userId = userManager.GetUserId(User);
-        if (userId is null)
-        {
-            return Challenge();
-        }
-
-        var result = await materialService.CreateRequestAsync(model, userId, cancellationToken);
-        if (!result.Succeeded)
-        {
-            ModelState.AddModelError(string.Empty, result.Error!);
-            await LoadRequestOptionsAsync(cancellationToken);
-            return View(model);
-        }
-
-        TempData["SuccessMessage"] = "Đã tạo phiếu yêu cầu vật tư.";
-        return RedirectToAction(nameof(Index));
+        return StatusResult(await materials.IssueRequestAsync(id, ActorId, model, cancellationToken));
     }
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Approve(
-        int id,
-        CancellationToken cancellationToken)
-    {
-        return await ChangeStatusAsync(id, MaterialRequestStatus.Approved, cancellationToken);
-    }
+    public async Task<IActionResult> History(CancellationToken cancellationToken) =>
+        View(await materials.GetHistoryAsync(ActorId, cancellationToken));
 
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Reject(
-        int id,
-        CancellationToken cancellationToken)
+    private IActionResult StatusResult((bool Succeeded, string? Error) result)
     {
-        return await ChangeStatusAsync(id, MaterialRequestStatus.Rejected, cancellationToken);
-    }
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Issue(
-        int id,
-        CancellationToken cancellationToken)
-    {
-        var userId = userManager.GetUserId(User);
-        if (userId is null)
-        {
-            return Challenge();
-        }
-
-        var result = await materialService.IssueRequestAsync(id, userId, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
-            result.Succeeded ? "Đã xuất vật tư và cập nhật tồn kho." : result.Error!;
+            result.Succeeded ? "Đã xử lý phiếu vật tư và ghi lịch sử." : result.Error;
         return RedirectToAction(nameof(Index));
     }
 
-    private async Task<IActionResult> ChangeStatusAsync(
-        int id,
-        MaterialRequestStatus status,
-        CancellationToken cancellationToken)
-    {
-        var userId = userManager.GetUserId(User);
-        if (userId is null)
-        {
-            return Challenge();
-        }
-
-        var result = await materialService.SetRequestStatusAsync(
-            id, status, userId, cancellationToken);
-        TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
-            result.Succeeded ? "Đã cập nhật trạng thái phiếu." : result.Error!;
-        return RedirectToAction(nameof(Index));
-    }
-
-    private async Task LoadRequestOptionsAsync(CancellationToken cancellationToken)
-    {
-        ViewBag.Projects = await dbContext.Projects
-            .Where(project => !project.IsArchived)
-            .OrderBy(project => project.ProjectCode)
-            .ToListAsync(cancellationToken);
-        ViewBag.Tasks = await dbContext.Tasks
-            .Where(task => task.Status != TaskStatus.Cancelled)
-            .OrderBy(task => task.Title)
-            .ToListAsync(cancellationToken);
-        ViewBag.Materials = await dbContext.Materials
-            .Where(material => material.IsActive)
-            .OrderBy(material => material.MaterialCode)
-            .ToListAsync(cancellationToken);
-    }
+    private async Task Options(CancellationToken ct) =>
+        ViewBag.Options = await materials.GetOptionsAsync(ActorId, ct);
 }

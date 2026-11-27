@@ -1434,6 +1434,15 @@ namespace ConstructionProjectManagement.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<decimal>("CurrentStock")
                         .HasPrecision(18, 3)
                         .HasColumnType("TEXT");
@@ -1443,10 +1452,15 @@ namespace ConstructionProjectManagement.Migrations
 
                     b.Property<string>("MaterialCode")
                         .IsRequired()
-                        .HasMaxLength(30)
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NormalizedName")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("TEXT");
@@ -1456,12 +1470,63 @@ namespace ConstructionProjectManagement.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("MaterialCode")
                         .IsUnique();
 
-                    b.ToTable("Materials");
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("Materials", t =>
+                        {
+                            t.HasCheckConstraint("CK_Materials_Stock", "CAST(\"CurrentStock\" AS REAL) >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.MaterialAuditLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("EntityId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("PerformedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PerformedByUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PerformedByUserId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("MaterialAuditLogs");
                 });
 
             modelBuilder.Entity("ConstructionProjectManagement.Models.MaterialRequest", b =>
@@ -1476,12 +1541,46 @@ namespace ConstructionProjectManagement.Migrations
                     b.Property<string>("ApprovedById")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ConcurrencyStamp")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DocumentReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HandoverNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("IssuedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IssuedById")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Notes")
-                        .HasMaxLength(1000)
+                        .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("ProjectId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReceiverName")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RejectedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RejectedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("RequestedAt")
                         .HasColumnType("TEXT");
@@ -1500,7 +1599,11 @@ namespace ConstructionProjectManagement.Migrations
 
                     b.HasIndex("ApprovedById");
 
+                    b.HasIndex("IssuedById");
+
                     b.HasIndex("ProjectId");
+
+                    b.HasIndex("RejectedById");
 
                     b.HasIndex("RequestedById");
 
@@ -1536,7 +1639,10 @@ namespace ConstructionProjectManagement.Migrations
                     b.HasIndex("MaterialRequestId", "MaterialId")
                         .IsUnique();
 
-                    b.ToTable("MaterialRequestItems");
+                    b.ToTable("MaterialRequestItems", t =>
+                        {
+                            t.HasCheckConstraint("CK_MaterialRequestItems_Quantity", "CAST(\"QuantityRequested\" AS REAL) > 0 AND CAST(\"QuantityIssued\" AS REAL) >= 0 AND cpms_compare_material_quantities(\"QuantityIssued\", \"QuantityRequested\") <= 0");
+                        });
                 });
 
             modelBuilder.Entity("ConstructionProjectManagement.Models.MaterialTransaction", b =>
@@ -1566,6 +1672,14 @@ namespace ConstructionProjectManagement.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("QuantityAfter")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("QuantityBefore")
                         .HasPrecision(18, 3)
                         .HasColumnType("TEXT");
 
@@ -3148,6 +3262,20 @@ namespace ConstructionProjectManagement.Migrations
                     b.Navigation("Task");
                 });
 
+            modelBuilder.Entity("ConstructionProjectManagement.Models.MaterialAuditLog", b =>
+                {
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("PerformedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ConstructionProjectManagement.Models.MaterialRequest", b =>
                 {
                     b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", "ApprovedBy")
@@ -3155,11 +3283,21 @@ namespace ConstructionProjectManagement.Migrations
                         .HasForeignKey("ApprovedById")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("IssuedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionProjectManagement.Models.Project", "Project")
                         .WithMany()
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("RejectedById")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", "RequestedBy")
                         .WithMany()

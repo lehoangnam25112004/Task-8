@@ -1,0 +1,50 @@
+@model ConstructionProjectManagement.ViewModels.MaterialRequestDetailsViewModel
+@{
+    var row = Model.Row;
+    var request = row.Request;
+    ViewData["Title"] = $"Phiếu vật tư #{request.Id}";
+}
+<h1 class="h3">@ViewData["Title"]</h1>
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+<dl>
+    <dt>Dự án</dt><dd>@request.Project.ProjectCode - @request.Project.Name</dd>
+    <dt>Người lập</dt><dd>@request.RequestedBy.FullName</dd>
+    <dt>Ghi chú</dt><dd>@request.Notes</dd>
+    <dt>Trạng thái</dt><dd>@(request.Status switch { ConstructionProjectManagement.Models.MaterialRequestStatus.Pending => "Chờ duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Approved => "Đã duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Rejected => "Bị từ chối", _ => "Đã xuất" })</dd>
+    <dt>Lý do từ chối</dt><dd>@request.RejectionReason</dd>
+    <dt>Người duyệt / Thời điểm</dt><dd>@request.ApprovedById / @request.ApprovedAt</dd>
+    <dt>Người từ chối / Thời điểm</dt><dd>@request.RejectedById / @request.RejectedAt</dd>
+    <dt>Người xuất / Thời điểm</dt><dd>@request.IssuedById / @request.IssuedAt</dd>
+    <dt>Người nhận</dt><dd>@request.ReceiverName</dd>
+    <dt>Bàn giao / Chứng từ</dt><dd>@request.HandoverNote / @request.DocumentReference</dd>
+</dl>
+<table class="table"><thead><tr><th>Vật tư</th><th>Yêu cầu</th><th>Đã xuất</th></tr></thead><tbody>
+@foreach (var item in request.Items)
+{
+    <tr><td>@item.Material.MaterialCode - @item.Material.Name</td><td>@item.QuantityRequested @item.Material.Unit</td><td>@item.QuantityIssued</td></tr>
+}
+</tbody></table>
+@if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id">Sửa phiếu</a> }
+@if (row.CanReview)
+{
+    <form asp-action="Approve" method="post" class="my-3">
+        <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="concurrencyStamp" value="@request.ConcurrencyStamp" />
+        <button class="btn btn-success">Duyệt</button>
+    </form>
+    <form asp-action="Reject" method="post" class="my-3">
+        <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="concurrencyStamp" value="@request.ConcurrencyStamp" />
+        <label for="rejectionReason">Lý do từ chối</label><input id="rejectionReason" name="rejectionReason" required maxlength="500" class="form-control" />
+        <button class="btn btn-outline-danger">Từ chối</button>
+    </form>
+}
+@if (row.CanIssue)
+{
+    <form asp-action="Issue" method="post" class="my-3">
+        <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="ConcurrencyStamp" value="@request.ConcurrencyStamp" />
+        <label for="ReceiverName">Người nhận (tùy chọn)</label><input id="ReceiverName" name="ReceiverName" maxlength="200" class="form-control" />
+        <label for="HandoverNote">Ghi chú bàn giao</label><input id="HandoverNote" name="HandoverNote" maxlength="500" class="form-control" />
+        <label for="DocumentReference">Tham chiếu chứng từ</label><input id="DocumentReference" name="DocumentReference" maxlength="500" class="form-control" />
+        <button class="btn btn-primary">Xuất vật tư</button>
+    </form>
+}
+<a asp-action="Index">Về danh sách</a>

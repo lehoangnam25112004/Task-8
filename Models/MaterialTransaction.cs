@@ -25,6 +25,9 @@ public class MaterialTransaction
 
     public decimal Quantity { get; set; }
 
+    public decimal? QuantityBefore { get; set; }
+    public decimal? QuantityAfter { get; set; }
+
     public MaterialTransactionType Type { get; set; }
 
     public required string PerformedById { get; set; }

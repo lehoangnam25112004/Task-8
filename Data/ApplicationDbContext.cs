@@ -16,6 +16,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             connection.CreateFunction<string, string>("cpms_normalize_name", HrText.NormalizeName, isDeterministic: true);
             connection.CreateFunction<string, string>("cpms_normalize_employee_code",
                 value => value.Trim().ToUpperInvariant(), isDeterministic: true);
+            connection.CreateFunction<string, bool>("cpms_valid_material_quantity", value =>
+                decimal.TryParse(value, System.Globalization.NumberStyles.AllowLeadingSign |
+                    System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture,
+                    out var quantity) && MaterialQuantity.IsValid(quantity, true), isDeterministic: true);
+            connection.CreateFunction<decimal, decimal, int>("cpms_compare_material_quantities",
+                decimal.Compare, isDeterministic: true);
         }
     }
 
@@ -79,6 +85,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<MaterialRequestItem> MaterialRequestItems => Set<MaterialRequestItem>();
 
     public DbSet<MaterialTransaction> MaterialTransactions => Set<MaterialTransaction>();
+    public DbSet<MaterialAuditLog> MaterialAuditLogs => Set<MaterialAuditLog>();
 
     public DbSet<Equipment> Equipment => Set<Equipment>();
 
@@ -526,6 +533,27 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasIndex(material => material.MaterialCode)
             .IsUnique();
 
+        builder.Entity<Material>().HasIndex(material => material.NormalizedName).IsUnique();
+        builder.Entity<Material>().Property(material => material.ConcurrencyStamp).IsConcurrencyToken();
+        builder.Entity<Material>().ToTable(table => table.HasCheckConstraint(
+            "CK_Materials_Stock", "CAST(\"CurrentStock\" AS REAL) >= 0"));
+        builder.Entity<MaterialRequest>().Property(request => request.ConcurrencyStamp).IsConcurrencyToken();
+        builder.Entity<MaterialRequest>().HasOne<ApplicationUser>().WithMany()
+            .HasForeignKey(request => request.RejectedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<MaterialRequest>().HasOne<ApplicationUser>().WithMany()
+            .HasForeignKey(request => request.IssuedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<MaterialAuditLog>().HasOne<ApplicationUser>().WithMany()
+            .HasForeignKey(log => log.PerformedByUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<MaterialAuditLog>().HasOne<Project>().WithMany()
+            .HasForeignKey(log => log.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<MaterialTransaction>().Property(item => item.QuantityBefore).HasPrecision(18, 3);
+        builder.Entity<MaterialTransaction>().Property(item => item.QuantityAfter).HasPrecision(18, 3);
+        builder.Entity<MaterialRequestItem>().ToTable(table =>
+        {
+            table.HasCheckConstraint("CK_MaterialRequestItems_Quantity",
+                "CAST(\"QuantityRequested\" AS REAL) > 0 AND CAST(\"QuantityIssued\" AS REAL) >= 0 AND cpms_compare_material_quantities(\"QuantityIssued\", \"QuantityRequested\") <= 0");
+        });
+
         builder.Entity<Material>()
             .Property(material => material.CurrentStock)
             .HasPrecision(18, 3);
@@ -764,6 +792,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         NormalizeHrNames();
+        PrepareMaterialChanges();
         EnsureDocumentHistoryIsImmutable();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
@@ -773,8 +802,47 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         CancellationToken cancellationToken = default)
     {
         NormalizeHrNames();
+        PrepareMaterialChanges();
         EnsureDocumentHistoryIsImmutable();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void PrepareMaterialChanges()
+    {
+        foreach (var entry in ChangeTracker.Entries<MaterialTransaction>().Where(entry => entry.State == EntityState.Added))
+        {
+            var item = entry.Entity;
+            if (item.QuantityBefore is null || item.QuantityAfter is null ||
+                !MaterialQuantity.IsValid(item.QuantityBefore.Value, true) ||
+                !MaterialQuantity.IsValid(item.QuantityAfter.Value, true) ||
+                item.QuantityAfter - item.QuantityBefore != item.Quantity ||
+                item.Type == MaterialTransactionType.Issue && item.Quantity >= 0 ||
+                item.Type == MaterialTransactionType.Receipt && item.Quantity <= 0)
+                throw new InvalidOperationException("Giao dịch mới phải có tồn trước/sau và biến động có dấu hợp lệ.");
+        }
+        if (ChangeTracker.Entries<MaterialAuditLog>().Any(entry =>
+                entry.State is EntityState.Modified or EntityState.Deleted) ||
+            ChangeTracker.Entries<MaterialTransaction>().Any(entry =>
+                entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Không được sửa hoặc xóa lịch sử vật tư.");
+        if (ChangeTracker.Entries<MaterialRequest>().Any(entry => entry.State == EntityState.Deleted &&
+                entry.OriginalValues.GetValue<MaterialRequestStatus>(nameof(MaterialRequest.Status))
+                    is MaterialRequestStatus.Approved or MaterialRequestStatus.Issued))
+            throw new InvalidOperationException("Không được xóa phiếu vật tư đã duyệt hoặc đã xuất.");
+        foreach (var entry in ChangeTracker.Entries<Material>()
+                     .Where(entry => entry.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.MaterialCode = entry.Entity.MaterialCode.Trim().ToUpperInvariant();
+            entry.Entity.Name = entry.Entity.Name.Trim();
+            entry.Entity.NormalizedName = HrText.NormalizeName(entry.Entity.Name);
+            if (entry.State == EntityState.Modified)
+            {
+                entry.Entity.UpdatedAt = DateTime.UtcNow;
+                entry.Entity.ConcurrencyStamp = Guid.NewGuid().ToString();
+            }
+        }
+        foreach (var entry in ChangeTracker.Entries<MaterialRequest>().Where(entry => entry.State == EntityState.Modified))
+            entry.Entity.ConcurrencyStamp = Guid.NewGuid().ToString();
     }
 
     private void EnsureDocumentHistoryIsImmutable()

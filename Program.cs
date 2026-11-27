@@ -32,7 +32,8 @@ builder.Services.ConfigureApplicationCookie(options =>
     {
         if (context.Request.Path.StartsWithSegments("/Employees") ||
             context.Request.Path.StartsWithSegments("/Departments") ||
-            context.Request.Path.StartsWithSegments("/Teams"))
+            context.Request.Path.StartsWithSegments("/Teams") ||
+            context.Request.Path.StartsWithSegments("/Materials"))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
             context.Response.ContentType = "text/plain; charset=utf-8";

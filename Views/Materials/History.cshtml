@@ -1,0 +1,22 @@
+@model ConstructionProjectManagement.ViewModels.MaterialHistoryViewModel
+@{
+    ViewData["Title"] = "Lịch sử giao dịch và kiểm toán vật tư";
+}
+<h1 class="h3">@ViewData["Title"]</h1>
+<p>Giao dịch mới: xuất là số âm, tồn khởi tạo là số dương. Giao dịch cũ giữ nguyên quy ước số lượng lịch sử.</p>
+<table class="table" id="material-transactions"><thead><tr><th>Dự án</th><th>Phiếu</th><th>Vật tư</th><th>Loại</th><th>Số lượng</th><th>Trước</th><th>Sau</th><th>Người thực hiện</th><th>Thời điểm</th></tr></thead><tbody>
+@foreach (var item in Model.Transactions)
+{
+    <tr><td>@item.Project.ProjectCode</td><td>@item.MaterialRequestId</td><td>@item.Material.MaterialCode</td>
+        <td>@(item.Type == ConstructionProjectManagement.Models.MaterialTransactionType.Issue ? "Xuất kho" : item.Type == ConstructionProjectManagement.Models.MaterialTransactionType.Receipt ? "Nhập tồn đầu" : "Điều chỉnh")</td>
+        <td>@item.Quantity</td><td>@(item.QuantityBefore?.ToString() ?? "Chưa có dữ liệu lịch sử")</td>
+        <td>@(item.QuantityAfter?.ToString() ?? "Chưa có dữ liệu lịch sử")</td><td>@item.PerformedBy.FullName</td><td>@item.CreatedAt</td></tr>
+}
+</tbody></table>
+<h2 class="h5">Nhật ký kiểm toán</h2>
+<table class="table" id="material-audit"><thead><tr><th>Đối tượng</th><th>Thao tác</th><th>Người thực hiện</th><th>Thời điểm</th><th>Chi tiết trước/sau</th></tr></thead><tbody>
+@foreach (var item in Model.AuditLogs)
+{
+    <tr><td>@item.EntityType #@item.EntityId</td><td>@item.Action</td><td>@item.PerformedByUserId</td><td>@item.PerformedAt</td><td><pre>@item.Detail</pre></td></tr>
+}
+</tbody></table>

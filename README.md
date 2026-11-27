@@ -45,12 +45,13 @@ $fakeDb = 'D:\Task 3\task06-demo-moi\ConstructionProjectManagement.Task06FakeTes
 $env:TASK06_FAKE_PASSWORD = 'Demo06Test!' # chỉ dành cho tài khoản giả lập
 $env:CPMS_ALLOW_TASK06_MIGRATION = 'true'
 $env:CPMS_ALLOW_TASK07_MIGRATION = 'true' # chỉ database giả lập mới, đã sao lưu ở công cụ
+$env:CPMS_ALLOW_TASK08_MIGRATION = 'true' # chỉ database giả lập mới, đã sao lưu ở công cụ
 try {
     dotnet run --project 'tests\Task06FakeData\Task06FakeData.csproj' -- $fakeDb
     if ($LASTEXITCODE -ne 0) { throw 'Không tạo được database giả lập.' }
 }
 finally {
-    Remove-Item Env:\CPMS_ALLOW_TASK06_MIGRATION, Env:\CPMS_ALLOW_TASK07_MIGRATION, Env:\TASK06_FAKE_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:\CPMS_ALLOW_TASK06_MIGRATION, Env:\CPMS_ALLOW_TASK07_MIGRATION, Env:\CPMS_ALLOW_TASK08_MIGRATION, Env:\TASK06_FAKE_PASSWORD -ErrorAction SilentlyContinue
 }
 ```
 
@@ -61,6 +62,7 @@ Set-Location 'D:\Task 3\Task-2-main'
 $env:ConnectionStrings__DefaultConnection = 'Data Source=D:\Task 3\task06-demo-moi\ConstructionProjectManagement.Task06FakeTest.db;Pooling=False'
 $env:CPMS_ALLOW_TASK06_MIGRATION = 'false'
 $env:CPMS_ALLOW_TASK07_MIGRATION = 'false'
+$env:CPMS_ALLOW_TASK08_MIGRATION = 'false'
 $env:CPMS_SEED_SAMPLE_DATA = 'false'
 $env:CPMS_SEED_TASK02_TEST_DATA = 'false'
 $env:CPMS_REMOVE_TASK02_TEST_DATA = 'false'
@@ -72,6 +74,94 @@ dotnet run --project 'ConstructionProjectManagement.csproj' --no-launch-profile 
 Truy cập `http://127.0.0.1:51867/Progress`. Công cụ in danh sách tài khoản; mật khẩu là
 giá trị `TASK06_FAKE_PASSWORD` đã đặt lúc tạo. Sau khi dừng ứng dụng, xóa biến
 `ConnectionStrings__DefaultConnection` khỏi phiên PowerShell trước khi chạy ứng dụng ở môi trường khác.
+
+### TASK-08 — Quản lý vật tư
+
+Ba nguồn chuẩn v1.0, kết hợp các quyết định đã được người dùng chốt:
+
+- [Nghiệp vụ](../c_t_nghi_p_v_task_08_qu_n_l_v_t_t.md).
+- [Ma trận tám chức vụ](../ma_tr_n_ph_n_quy_n_v_s_d_ng_8_ch_c_v_task_08.md).
+- [Kiến trúc dữ liệu và kiểm thử](../ki_n_tr_c_d_li_u_h_th_ng_v_k_ho_ch_ki_m_th_task_08.md).
+
+Các quyết định làm rõ được chấp thuận ngày 25/11/2026:
+
+1. Tồn kho chung toàn hệ thống. PM/Site Manager/Supervising Engineer có membership active hoặc PM chính
+   (với role PM) được xem danh mục/tồn chung; phiếu/giao dịch/audit luôn lọc theo scope dự án.
+   Worker có membership active chỉ nhận mã/tên/đơn vị/trạng thái, không nhận số tồn hoặc phiếu.
+2. Materials Staff quản lý danh mục toàn cục, nhưng phiếu/duyệt/xuất chỉ trong dự án có membership active.
+3. PM chỉ duyệt dự án mình là PM chính hiện hành; membership đơn thuần chỉ cho lập/xem.
+4. Cấm người lập tự duyệt với mọi role, kể cả Admin/Project Director. Thao tác duyệt/từ chối dùng cùng
+   chính sách người kiểm tra độc lập. Người duyệt được xuất nếu có role xuất; PM đơn vai trò không được xuất.
+5. Tồn khởi tạo dương bắt buộc gắn dự án đang mở, đúng scope; ghi Receipt và audit cùng transaction.
+   Chưa bổ sung nghiệp vụ nhập/điều chỉnh về sau. Sửa danh mục không được ghi đè tồn, kể cả HTTP giả mạo.
+6. Chỉ người lập còn quyền/scope hoặc Admin/Project Director sửa phiếu Pending; giữ nguyên ProjectId,
+   cho sửa công việc/ghi chú/các dòng. Không thêm Draft/gửi lại/hủy. Không sửa phiếu đã xử lý.
+7. Người nhận, ghi chú bàn giao và tham chiếu chứng từ là văn bản tùy chọn; không tạo FK hoặc tự thay đổi
+   Employee/Team/Document/Contract.
+8. Supervising Engineer không xem giao dịch/audit.
+9. Giao dịch legacy giữ nguyên số lượng/dấu; tồn trước/sau chưa biết để null và hiển thị rõ trên UI.
+   Giao dịch mới bắt buộc có tồn trước/sau; Issue dùng số âm, Receipt tồn đầu dùng số dương.
+
+Tên cột/thuộc tính cũ `MaterialCode`, `CurrentStock`, `QuantityRequested`, `QuantityIssued`, `Quantity`,
+`RequestedById` được giữ để bảo toàn tích hợp; chúng tương ứng các khái niệm Code, QuantityOnHand,
+RequestedQuantity, IssuedQuantity, QuantityDelta, CreatedByUserId trong đặc tả. Mã chuẩn hóa Trim/UpperInvariant;
+tên so trùng Trim/Unicode FormC/UpperInvariant. Không bỏ dấu tiếng Việt hoặc tự gộp khoảng trắng bên trong tên.
+
+`MaterialService` xác thực actor/role Identity và scope ở mọi thao tác; không tin role từ client.
+Form tạo/sửa phiếu dùng nhiều dòng động, lọc công việc theo dự án. Chi tiết phiếu chứa nút xử lý đúng quyền.
+Lịch sử giao dịch/audit được bảo vệ bất biến, không xóa cứng phiếu đã duyệt/xuất.
+Xuất chỉ thực hiện khi Approved; kiểm lại dự án, tồn và concurrency, rollback toàn bộ nếu có lỗi.
+Xuất không tự đổi tiến độ, nhân sự, membership, nhật ký hay chi phí của module khác.
+
+#### An toàn migration TASK-08
+
+`Task08MaterialsCompletion` là migration mới, không sửa migration TASK-01..07. Startup dừng khi migration
+này còn pending mà chưa cho phép `CPMS_ALLOW_TASK08_MIGRATION=true`. Không bật cho DB chính khi kiểm thử.
+Việc triển khai code không tự cấp phép nâng cấp DB chính; không chạy ứng dụng mặc định vào DB cũ chưa nâng cấp.
+
+Trước nâng cấp thực tế: dừng ghi, xác nhận connection string, backup SQLite nhất quán có dữ liệu WAL,
+kiểm tra integrity/FK và thử trên bản sao độc lập. Kiểm tra mã/tên vật tư sau chuẩn hóa bị trùng, dữ liệu rỗng/
+quá dài, tồn âm/vượt decimal(18,3)/quá 3 số lẻ, dòng phiếu không hợp lệ, ghi chú >500 và công việc khác dự án. Migration dừng nếu vi phạm,
+không tự gộp/xóa/cắt dữ liệu. Chỉ bật cờ sau phê duyệt và tắt lại sau nâng cấp.
+So sánh lượng đã xuất với lượng yêu cầu dùng decimal chính xác, không ép sang SQLite REAL làm mất
+chênh lệch 0.001 ở biên lớn của decimal(18,3), cả trong preflight lẫn ràng buộc dữ liệu.
+
+Migration giữ ID/FK và lịch sử cũ; CreatedAt mới của vật tư legacy là mốc nâng cấp, không phải ngày tạo thật.
+Không suy diễn tồn trước/sau hay tạo audit hồi tố. Không tự chuyển dấu Quantity của giao dịch cũ.
+Rollback ưu tiên bản backup đã kiểm chứng: `Down` sẽ mất các trường/lịch sử mới, không phải cách phục hồi
+bảo toàn dữ liệu. SQL migration dùng hàm chuẩn hóa được DbContext đăng ký; không chạy bằng SQLite CLI tùy tiện.
+
+Kiểm thử dùng SQLite in-memory hoặc file mới có GUID, không dùng DB/backup hiện hữu. UI fixture chỉ khởi động
+server sau khi migration xong trên DB riêng, tắt cờ TASK-08 ở tiến trình ứng dụng và dọn đúng tài nguyên mình tạo.
+
+#### Seed TASK-08 liên kết DB hiện hành (chạy thủ công)
+
+`tests\Task08FakeData` hỗ trợ `inspect|apply <absolute-db> <verified-backup-db> <new-report.json>`.
+Không tự chạy seed lúc startup. Trước khi dùng: dừng ứng dụng ghi, tạo SQLite Backup API snapshot
+đã kiểm chứng và sao chép đúng DB/WAL/SHM nếu có, rồi chạy thử `apply` trên bản sao độc lập.
+`apply` yêu cầu `CPMS_SEED_TASK08_DATA=true`, mật khẩu tạm qua `TASK08_FAKE_PASSWORD`, và
+`CPMS_ALLOW_TASK08_MIGRATION=true` nếu migration TASK-08 còn pending. Không bỏ guard TASK-06/07;
+công cụ từ chối nếu còn migration khác pending. Chỉ đặt các biến cho tiến trình công cụ và xóa sau đó.
+
+Seed tạo tám tài khoản đơn vai trò `admin|director|manager|site|engineer|worker|materials|client.task08@example.invalid`,
+tám Employee `TASK08-*`, bốn vật tư `TASK08-CEMENT/STEEL/SAND/INACTIVE` và các phiếu `[TASK08] ...`.
+Không reset mật khẩu/quyền của tài khoản cũ hoặc tài khoản TASK08 đã thay đổi. Lần chạy lại cần đúng
+mật khẩu hiện hữu; marker hoàn tất làm seed chỉ đọc, không khôi phục fixture đã bị người dùng thao tác trên UI.
+
+Theo phương án A/A được chốt, PM mới làm PM chính của `TASK08-A`, `TASK08-COMPLETE`, `TASK08-CANCELLED`;
+hai dự án sau được tạo mở, lập phiếu rồi mới đóng qua nghiệp vụ. PM mới có vai trò dự án Phó PM
+tại `T05F26-A` để xem/lập nhưng không duyệt dự án cũ. Không đổi PM/membership/trạng thái của bản ghi cũ.
+Site Manager/SE chỉ có vai trò điều hành tại `TASK08-A`; Materials Staff/Worker/Client có các membership
+mới gắn Employee, JoinedAt/IsActive đúng vòng đời, không gán giả một trong bốn vai trò điều hành TASK-02.
+Vật tư tồn đầu và phiếu Pending/Approved/Rejected/Issued đều đi qua MaterialService; không ghi đè tồn
+hoặc bịa giao dịch. Phiếu `LINK-TASK07` tham chiếu công việc WBS có sẵn tại `T05F26-A` và văn bản bàn giao
+đối chiếu đội/nhật ký TASK07; không sửa task, đội, nhật ký, chứng từ hay chi phí cũ.
+
+Công cụ kiểm integrity/FK và so hash theo PK, **toàn bộ cột cũ của mọi bản ghi gốc**, trước/sau thao tác.
+Các cột mới của migration không bị nhầm là thay đổi dữ liệu cũ; không bỏ qua EmployeeId hay password hash.
+Báo cáo JSON không chứa mật khẩu. Không dùng `inspect` để thay thế preflight nghiệp vụ hoặc chạy thử bản sao.
+Sau khi test UI làm thay đổi fixture, seed không tạo lại phiếu đã xử lý; muốn bộ dữ liệu khác cần tên/phiên bản mới
+được phê duyệt thay vì xóa lịch sử. Rollback DB dùng snapshot trước triển khai, không chạy Down để giữ lịch sử mới.
 
 ### Ngày thực tế của công việc
 

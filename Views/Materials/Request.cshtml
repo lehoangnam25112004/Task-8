@@ -1,27 +1,67 @@
 @model ConstructionProjectManagement.ViewModels.MaterialRequestCreateViewModel
-@using ConstructionProjectManagement.Models
+@using ConstructionProjectManagement.ViewModels
 @{
-    ViewData["Title"] = "Yêu cầu vật tư";
-    var projects = (IReadOnlyCollection<Project>)ViewBag.Projects;
-    var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks;
-    var materials = (IReadOnlyCollection<Material>)ViewBag.Materials;
+    var options = (MaterialOptionsViewModel)ViewBag.Options;
+    ViewData["Title"] = Model.Id == 0 ? "Tạo phiếu yêu cầu vật tư" : "Sửa phiếu yêu cầu vật tư";
 }
-<h1 class="h3 mb-3">Tạo phiếu yêu cầu vật tư</h1>
-<form asp-action="CreateRequest" method="post" class="card card-body">
-    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-    <div class="row g-3 mb-3">
-        <div class="col-md-6"><label class="form-label">Dự án</label><select asp-for="ProjectId" class="form-select"><option value="">-- Chọn dự án --</option>@foreach (var project in projects) { <option value="@project.Id">@project.ProjectCode - @project.Name</option> }</select></div>
-        <div class="col-md-6"><label class="form-label">Công việc (tùy chọn)</label><select asp-for="TaskId" class="form-select"><option value="">-- Không chọn --</option>@foreach (var task in tasks) { <option value="@task.Id">@task.Title</option> }</select></div>
-        <div class="col-12"><label asp-for="Notes" class="form-label">Ghi chú</label><textarea asp-for="Notes" class="form-control"></textarea></div>
+<h1 class="h3">@ViewData["Title"]</h1>
+<form asp-action="@(Model.Id == 0 ? "CreateRequest" : "EditRequest")" asp-route-id="@(Model.Id == 0 ? null : Model.Id)" method="post" id="material-request-form">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input asp-for="Id" type="hidden" /><input asp-for="ConcurrencyStamp" type="hidden" />
+    <div class="mb-3">
+        <label asp-for="ProjectId">Dự án</label>
+        <select asp-for="ProjectId" class="form-select" disabled="@(Model.Id != 0)">
+            <option value="">-- Chọn dự án --</option>
+            @foreach (var project in options.Projects) { <option value="@project.Id">@project.ProjectCode - @project.Name</option> }
+        </select>
+        @if (Model.Id != 0) { <input name="ProjectId" type="hidden" value="@Model.ProjectId" /> }
+        <span asp-validation-for="ProjectId" class="text-danger"></span>
     </div>
-    <table class="table">
-        <thead><tr><th>Vật tư</th><th>Số lượng</th></tr></thead>
-        <tbody>
+    <div class="mb-3">
+        <label asp-for="TaskId">Công việc (tùy chọn)</label>
+        <select asp-for="TaskId" class="form-select">
+            <option value="">-- Không chọn --</option>
+            @foreach (var task in options.Tasks) { <option value="@task.Id" data-project-id="@task.ProjectId">@task.Title</option> }
+        </select>
+        <span asp-validation-for="TaskId" class="text-danger"></span>
+    </div>
+    <div class="mb-3"><label asp-for="Notes">Ghi chú</label><textarea asp-for="Notes" class="form-control"></textarea><span asp-validation-for="Notes" class="text-danger"></span></div>
+    <table class="table"><thead><tr><th>Vật tư</th><th>Số lượng</th><th></th></tr></thead>
+        <tbody id="material-lines">
         @for (var index = 0; index < Model.Items.Count; index++)
         {
-            <tr><td><select asp-for="Items[index].MaterialId" class="form-select"><option value="">-- Chọn vật tư --</option>@foreach (var material in materials) { <option value="@material.Id">@material.MaterialCode - @material.Name (@material.Unit)</option> }</select></td><td><input asp-for="Items[index].QuantityRequested" class="form-control" /></td></tr>
+            <tr>
+                <td><select asp-for="Items[index].MaterialId" class="form-select">
+                    <option value="">-- Chọn vật tư --</option>
+                    @foreach (var material in options.Materials) { <option value="@material.Id">@material.MaterialCode - @material.Name (@material.Unit)</option> }
+                    @if (Model.Id != 0 && !options.Materials.Any(item => item.Id == Model.Items[index].MaterialId))
+                    {
+                        <option value="@Model.Items[index].MaterialId">Vật tư #@Model.Items[index].MaterialId (ngừng hoạt động, giữ dòng cũ)</option>
+                    }
+                </select><span asp-validation-for="Items[index].MaterialId" class="text-danger"></span></td>
+                <td><input asp-for="Items[index].QuantityRequested" type="number" step="0.001" min="0.001" class="form-control" />
+                    <span asp-validation-for="Items[index].QuantityRequested" class="text-danger"></span></td>
+                <td><button type="button" class="btn btn-outline-danger remove-material-line">Xóa dòng</button></td>
+            </tr>
         }
         </tbody>
     </table>
-    <button class="btn btn-primary" type="submit">Tạo phiếu</button>
+    <template id="material-line-template">
+        <tr>
+            <td><select name="Items[__index__].MaterialId" class="form-select" required>
+                <option value="">-- Chọn vật tư --</option>
+                @foreach (var material in options.Materials) { <option value="@material.Id">@material.MaterialCode - @material.Name (@material.Unit)</option> }
+            </select><span data-valmsg-for="Items[__index__].MaterialId" class="text-danger"></span></td>
+            <td><input name="Items[__index__].QuantityRequested" type="number" step="0.001" min="0.001" required class="form-control" />
+                <input type="hidden" name="__Invariant" value="Items[__index__].QuantityRequested" />
+                <span data-valmsg-for="Items[__index__].QuantityRequested" class="text-danger"></span></td>
+            <td><button type="button" class="btn btn-outline-danger remove-material-line">Xóa dòng</button></td>
+        </tr>
+    </template>
+    <button type="button" class="btn btn-outline-secondary" id="add-material-line">Thêm dòng vật tư</button>
+    <button type="submit" class="btn btn-primary">Lưu phiếu</button>
 </form>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/material-request.js" asp-append-version="true"></script>
+}

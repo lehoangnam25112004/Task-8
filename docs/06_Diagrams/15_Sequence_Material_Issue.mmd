@@ -1,21 +1,27 @@
 sequenceDiagram
-    actor Staff as Materials Staff
+    actor Reviewer as Người duyệt độc lập
+    actor Issuer as Người xuất có quyền
     participant View as Materials View
     participant Controller as MaterialsController
     participant Service as MaterialService
-    participant Db as ApplicationDbContext
-    Staff->>View: Duyệt phiếu yêu cầu
-    View->>Controller: POST Approve
-    Controller->>Service: SetRequestStatus
-    Service->>Db: Lưu Approved
-    Staff->>View: Chọn xuất vật tư
-    View->>Controller: POST Issue
-    Controller->>Service: IssueRequest
-    Service->>Db: Đọc tồn kho
-    alt Đủ tồn kho
-        Service->>Db: Trừ tồn và lưu transaction
-        Db-->>Service: Issued
-    else Không đủ tồn kho
-        Service-->>Controller: Error
+    participant Db as SQLite / ApplicationDbContext
+    Reviewer->>View: Duyệt phiếu Pending
+    View->>Controller: POST Approve, token, stamp
+    Controller->>Service: SetRequestStatusAsync(actorUserId)
+    Service->>Db: Transaction; kiểm actor/role/scope, dự án, stamp, không tự duyệt
+    Service->>Db: Approved, người/thời điểm, audit; commit
+    Note over Service,Db: Chưa trừ tồn tại bước duyệt
+    Issuer->>View: Xuất phiếu Approved, thông tin bàn giao tùy chọn
+    View->>Controller: POST Issue, token, stamp
+    Controller->>Service: IssueRequestAsync(actorUserId)
+    Service->>Db: Bắt đầu transaction; đọc lại quyền/scope/dự án/phiếu/tồn
+    alt Hợp lệ và đủ tồn mọi dòng
+        Service->>Db: Trừ tồn, Issue âm, tồn trước/sau, số lượng đã xuất
+        Service->>Db: Issued, người/thời điểm/bàn giao và audit
+        Service->>Db: Commit
+        Service-->>Controller: Thành công
+    else Thiếu tồn, xung đột hoặc lỗi ghi
+        Service->>Db: Rollback toàn bộ
+        Service-->>Controller: Lỗi nghiệp vụ/xung đột rõ ràng
     end
-    Controller-->>View: Kết quả
+    Controller-->>View: Thông báo tiếng Việt

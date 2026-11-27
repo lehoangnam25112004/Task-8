@@ -43,7 +43,7 @@
                 {
                     <a class="nav-link" asp-controller="Teams" asp-action="Index">Đội thi công</a>
                 }
-                <a class="nav-link" asp-controller="Materials" asp-action="Index">Quản lý vật tư</a>
+                @await Component.InvokeAsync("MaterialNavigation")
                 <a class="nav-link" asp-controller="Equipment" asp-action="Index">Quản lý thiết bị</a>
                 <a class="nav-link" asp-controller="ConstructionLogs" asp-action="Index">Nhật ký thi công</a>
                 <a class="nav-link" asp-controller="Quality" asp-action="Index">Sự cố, RFI và nghiệm thu</a>

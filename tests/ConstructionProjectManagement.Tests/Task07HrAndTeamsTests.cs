@@ -594,7 +594,7 @@ public sealed class Task07MigrationTests
             DbInitializer.ApplyMigrationsAsync(db, new ConfigurationBuilder().Build()));
         Assert.Contains("CPMS_ALLOW_TASK07_MIGRATION", denied.Message);
         var allowed = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            { ["CPMS_ALLOW_TASK07_MIGRATION"] = "true" }).Build();
+            { ["CPMS_ALLOW_TASK07_MIGRATION"] = "true", ["CPMS_ALLOW_TASK08_MIGRATION"] = "true" }).Build();
         await DbInitializer.ApplyMigrationsAsync(db, allowed);
         Assert.Equal(6, await db.Departments.CountAsync());
         await DbInitializer.ApplyMigrationsAsync(db, allowed);
