@@ -58,6 +58,8 @@ builder.Services.AddScoped<IDepartmentService, DepartmentService>();
 builder.Services.AddScoped<ITeamService, TeamService>();
 builder.Services.AddScoped<IMaterialService, MaterialService>();
 builder.Services.AddScoped<IEquipmentService, EquipmentService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IConstructionLogAccessService, ConstructionLogAccessService>();
 builder.Services.AddScoped<IConstructionLogService, ConstructionLogService>();
 builder.Services.AddScoped<IQualityService, QualityService>();
 builder.Services.AddScoped<ICompletionService, CompletionService>();

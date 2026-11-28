@@ -1,8 +1,11 @@
 @model ConstructionProjectManagement.ViewModels.ConstructionLogEditViewModel
 @{ ViewData["Title"] = "Tạo nhật ký thi công"; }
 <h1 class="h3 mb-3">Tạo nhật ký thi công</h1>
-<form asp-action="Create" method="post" enctype="multipart/form-data" class="card card-body">
-    <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+<form asp-action="Create" method="post" enctype="multipart/form-data">
+    <div asp-validation-summary="All" class="alert alert-danger"></div>
     <partial name="_Form" model="Model" />
-    <button class="btn btn-primary" type="submit">Lưu nhật ký</button>
+    <div class="d-flex gap-2 mb-4">
+        <button class="btn btn-primary" type="submit">Lưu bản nháp</button>
+        <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a>
+    </div>
 </form>

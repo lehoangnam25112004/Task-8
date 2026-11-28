@@ -1,0 +1,229 @@
+@model ConstructionProjectManagement.ViewModels.ConstructionLogDetailsViewModel
+@using ConstructionProjectManagement.Models
+@{
+    var log = Model.Log;
+    ViewData["Title"] = log.LogCode ?? $"Nhật ký #{log.Id}";
+    var (statusLabel, statusClass) = log.Status switch
+    {
+        ConstructionLogStatus.Draft => ("Nháp", "text-bg-secondary"),
+        ConstructionLogStatus.Submitted => ("Chờ kiểm tra", "text-bg-primary"),
+        ConstructionLogStatus.RevisionRequired => ("Cần chỉnh sửa", "text-bg-warning"),
+        ConstructionLogStatus.Confirmed => ("Đã xác nhận", "text-bg-success"),
+        _ => ("Đã khóa", "text-bg-dark")
+    };
+}
+<style>
+    @@page { size: A4; margin: 12mm; }
+    @@media print {
+        .no-print, nav, footer { display: none !important; }
+        body { background: white !important; }
+        .card { border: 0 !important; }
+        tr, img { break-inside: avoid; }
+        .table-responsive { overflow: visible !important; }
+        main { max-width: 100% !important; }
+    }
+</style>
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+    <div>
+        <div class="text-body-secondary">Nhật ký thi công</div>
+        <h1 class="h3 mb-1">@(log.LogCode ?? $"Nhật ký #{log.Id}")</h1>
+        <div>@log.Project.ProjectCode - @log.Project.Name</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2 no-print">
+        <span class="badge @statusClass align-self-center">@statusLabel</span>
+        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@log.Id" class="btn btn-outline-primary">Sửa nhật ký</a> }
+        @if (Model.CanPrint) { <button type="button" class="btn btn-outline-secondary" onclick="window.print()">In / Xuất PDF</button> }
+        <a asp-action="Index" class="btn btn-light">Quay lại</a>
+    </div>
+</div>
+@if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success no-print">@success</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger no-print">@error</div> }
+@if (log.IsLateEntry)
+{
+    <div class="alert alert-warning"><strong>Lập nhật ký muộn:</strong> @log.LateReason</div>
+}
+
+<section class="card mb-3">
+    <div class="card-header fw-semibold">Thông tin nhật ký</div>
+    <div class="card-body row g-3">
+        <div class="col-md-3"><strong>Ngày thi công</strong><div>@log.LogDate.ToString("dd/MM/yyyy")</div></div>
+        <div class="col-md-3"><strong>Ca</strong><div>@(string.IsNullOrWhiteSpace(log.ShiftName) ? "Ca ngày" : log.ShiftName)</div></div>
+        <div class="col-md-3"><strong>Khu vực</strong><div>@(log.SiteArea ?? "—")</div></div>
+        <div class="col-md-3"><strong>Thời tiết</strong><div>@(log.WeatherCondition ?? log.Weather ?? "—")</div></div>
+        <div class="col-md-4"><strong>Người lập</strong><div>@(log.CreatedBy.FullName ?? log.CreatedBy.Email ?? log.CreatedBy.UserName)</div></div>
+        <div class="col-md-4"><strong>Ngày tạo</strong><div>@log.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div></div>
+        <div class="col-md-4"><strong>Phiên bản</strong><div>@log.RowVersion</div></div>
+        @if (!string.IsNullOrWhiteSpace(log.WorkPerformed)) { <div class="col-12"><strong>Tóm tắt công việc cũ</strong><div class="text-break">@log.WorkPerformed</div></div> }
+        @if (!string.IsNullOrWhiteSpace(log.Workforce)) { <div class="col-md-6"><strong>Nhân lực (ghi chú cũ)</strong><div class="text-break">@log.Workforce</div></div> }
+        @if (!string.IsNullOrWhiteSpace(log.MaterialsUsed)) { <div class="col-md-6"><strong>Vật tư (ghi chú cũ)</strong><div class="text-break">@log.MaterialsUsed</div></div> }
+        @if (!string.IsNullOrWhiteSpace(log.EquipmentUsed)) { <div class="col-md-6"><strong>Thiết bị (ghi chú cũ)</strong><div class="text-break">@log.EquipmentUsed</div></div> }
+        @if (log.Equipment is not null) { <div class="col-md-6"><strong>Thiết bị liên kết legacy</strong><div>@log.Equipment.EquipmentCode - @log.Equipment.Name</div></div> }
+        @if (!string.IsNullOrWhiteSpace(log.Issues)) { <div class="col-12 text-danger"><strong>Vướng mắc / sự cố</strong><div class="text-break">@log.Issues</div></div> }
+    </div>
+</section>
+
+<div class="d-flex flex-wrap gap-2 mb-3 no-print">
+    @if (Model.CanSubmit)
+    {
+        <form asp-action="Workflow" method="post">
+            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Submit" />
+            <button type="submit" class="btn btn-primary" onclick="return confirm('Gửi nhật ký để kiểm tra?')">Gửi kiểm tra</button>
+        </form>
+    }
+    @if (Model.CanRequestRevision)
+    {
+        <form asp-action="Workflow" method="post" class="d-flex gap-2 align-items-start">
+            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.RequestRevision" />
+            <input name="reason" class="form-control" maxlength="1000" required placeholder="Lý do yêu cầu chỉnh sửa" />
+            <button type="submit" class="btn btn-outline-warning text-nowrap">Yêu cầu chỉnh sửa</button>
+        </form>
+    }
+    @if (Model.CanConfirm)
+    {
+        <form asp-action="Workflow" method="post">
+            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Confirm" />
+            <button type="submit" class="btn btn-success" onclick="return confirm('Xác nhận nhật ký tại hiện trường?')">Xác nhận hiện trường</button>
+        </form>
+    }
+    @if (Model.CanApproveLock)
+    {
+        <form asp-action="Workflow" method="post">
+            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.ApproveLock" />
+            <button type="submit" class="btn btn-dark" onclick="return confirm('Phê duyệt và khóa hồ sơ?')">Phê duyệt &amp; khóa</button>
+        </form>
+    }
+    @if (Model.CanReopen)
+    {
+        <form asp-action="Workflow" method="post" class="d-flex gap-2 align-items-start">
+            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Reopen" />
+            <input name="reason" class="form-control" maxlength="1000" required placeholder="Lý do mở lại hồ sơ" />
+            <button type="submit" class="btn btn-outline-danger text-nowrap">Mở lại</button>
+        </form>
+    }
+</div>
+
+<section class="card mb-3">
+    <div class="card-header fw-semibold">Công việc thi công</div>
+    @if (log.Activities.Count == 0) { <div class="card-body text-body-secondary">Chưa có dòng công việc chuẩn hóa.</div> }
+    else
+    {
+        <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+            <thead><tr><th>Task / WBS</th><th>Nội dung</th><th>Vị trí</th><th>Thời gian</th><th>Khối lượng TT</th><th>Trạng thái</th></tr></thead>
+            <tbody>@foreach (var row in log.Activities)
+            {
+                <tr><td>@(row.Task?.Title ?? row.WorkItem?.WbsCode ?? "—")</td><td>@row.ActivityDescription</td><td>@row.LocationDetail</td>
+                    <td>@row.StartTime?.ToString(@"hh\:mm") – @row.EndTime?.ToString(@"hh\:mm")</td>
+                    <td>@row.ActualQuantity @row.Unit</td><td>@row.ExecutionStatus</td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>
+
+<section class="card mb-3">
+    <div class="card-header fw-semibold">Nhân lực &amp; tổ đội</div>
+    @if (log.Workforces.Count == 0) { <div class="card-body text-body-secondary">Chưa có chi tiết nhân lực.</div> }
+    else
+    {
+        <div class="table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>Tổ / nhân sự</th><th>Chức danh</th><th>Có mặt</th><th>Vắng</th><th>Ghi chú</th></tr></thead>
+            <tbody>@foreach (var row in log.Workforces)
+            {
+                <tr><td>@(row.EmployeeNameSnapshot ?? row.ConstructionTeam?.Name ?? row.Employee?.User.FullName ?? "—")</td>
+                    <td>@row.RoleOrTrade</td><td>@row.Headcount</td><td>@row.AbsentCount</td><td>@row.Notes</td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>
+
+<section class="card mb-3">
+    <div class="card-header fw-semibold">Thiết bị thi công</div>
+    @if (log.Equipments.Count == 0) { <div class="card-body text-body-secondary">Chưa có chi tiết thiết bị.</div> }
+    else
+    {
+        <div class="table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>Thiết bị</th><th>Giờ hoạt động</th><th>Giờ dừng</th><th>Tình trạng</th><th>Lý do dừng</th></tr></thead>
+            <tbody>@foreach (var row in log.Equipments)
+            {
+                <tr><td>@row.Equipment.EquipmentCode - @row.Equipment.Name</td><td>@row.OperatingHours</td>
+                    <td>@row.DowntimeHours</td><td>@row.ConditionStatus</td><td>@row.StopReason</td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>
+
+<section class="card mb-3">
+    <div class="card-header fw-semibold">Vật tư ghi nhận (không làm thay đổi tồn kho)</div>
+    @if (log.Materials.Count == 0) { <div class="card-body text-body-secondary">Chưa có chi tiết vật tư.</div> }
+    else
+    {
+        <div class="table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>Vật tư</th><th>Số lượng</th><th>Đơn vị</th><th>Loại ghi nhận</th><th>Ghi chú</th></tr></thead>
+            <tbody>@foreach (var row in log.Materials)
+            {
+                <tr><td>@(row.Material is null ? row.MaterialNameSnapshot : $"{row.Material.MaterialCode} - {row.Material.Name}")</td>
+                    <td>@row.QuantityUsed</td><td>@row.Unit</td><td>@row.UsageType</td><td>@row.Notes</td></tr>
+            }</tbody>
+        </table></div>
+    }
+</section>
+
+<section class="card mb-3">
+    <div class="card-header fw-semibold">Ảnh &amp; tài liệu minh chứng</div>
+    <div class="card-body">
+        @if (log.Attachments.Count == 0 && string.IsNullOrWhiteSpace(log.AttachmentStorageName))
+        {
+            <span class="text-body-secondary">Chưa có tệp minh chứng.</span>
+        }
+        else
+        {
+            <div class="row g-3">
+                @if (!string.IsNullOrWhiteSpace(log.AttachmentStorageName))
+                {
+                    <div class="col-sm-6 col-lg-3"><a asp-action="Attachment" asp-route-id="@log.Id" target="_blank" rel="noopener">
+                        <span class="d-block border rounded p-3">@log.AttachmentFileName</span></a>
+                        <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-download="true">Tải xuống</a></div>
+                }
+                @foreach (var item in log.Attachments)
+                {
+                    <div class="col-sm-6 col-lg-3">
+                        @if (item.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-attachmentId="@item.Id" target="_blank" rel="noopener">
+                                <img src="@Url.Action("Attachment", new { id = log.Id, attachmentId = item.Id })" class="img-fluid rounded border" alt="@item.FileName" />
+                            </a>
+                        }
+                        else
+                        {
+                            <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-attachmentId="@item.Id" class="d-block border rounded p-3">@item.FileName</a>
+                        }
+                        <div class="small text-body-secondary">@item.Caption</div>
+                        <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-attachmentId="@item.Id" asp-route-download="true">Tải xuống</a>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+<section class="card mb-4">
+    <div class="card-header fw-semibold">Lịch sử kiểm toán</div>
+    @if (log.Histories.Count == 0) { <div class="card-body text-body-secondary">Chưa có lịch sử.</div> }
+    else
+    {
+        <div class="list-group list-group-flush">
+            @foreach (var item in log.Histories.OrderByDescending(history => history.OccurredAt))
+            {
+                <div class="list-group-item">
+                    <div class="d-flex flex-wrap justify-content-between gap-2"><strong>@item.SummaryVietnamese</strong>
+                        <span class="small text-body-secondary">@item.OccurredAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @item.ActorNameSnapshot</span></div>
+                    @if (!string.IsNullOrWhiteSpace(item.Reason)) { <div class="small mt-1">Lý do: @item.Reason</div> }
+                    @if (!string.IsNullOrWhiteSpace(item.SnapshotJson))
+                    {
+                        <details class="small mt-2"><summary>Xem dữ liệu đối chiếu kỹ thuật</summary><pre class="mt-2 mb-0 text-break">@item.SnapshotJson</pre></details>
+                    }
+                </div>
+            }
+        </div>
+    }
+</section>

@@ -1,13 +1,152 @@
-@model ConstructionProjectManagement.ViewModels.ConstructionLogIndexViewModel
+@model ConstructionProjectManagement.ViewModels.ConstructionLogPageViewModel
+@using ConstructionProjectManagement.Models
 @{
     ViewData["Title"] = "Nhật ký thi công";
-    var showAllEquipment = (bool)ViewBag.ShowAllEquipment;
-    var equipmentProjectIds = (IReadOnlySet<int>)ViewBag.EquipmentProjectIds;
 }
-<div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3">Nhật ký thi công</h1><a asp-action="Create" class="btn btn-primary">Tạo nhật ký</a></div>
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Nhật ký thi công</h1>
+    @if (Model.CanCreate) { <a asp-action="Create" class="btn btn-primary">Tạo nhật ký</a> }
+</div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
-<form method="get" class="mb-3"><select name="projectId" class="form-select" onchange="this.form.submit()"><option value="">-- Tất cả dự án --</option>@foreach (var project in Model.Projects) { <option value="@project.Id">@project.ProjectCode - @project.Name</option> }</select></form>
-@foreach (var log in Model.Logs)
+@if (TempData["WarningMessage"] is string warning) { <div class="alert alert-warning">@warning</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+
+<form method="get" class="card card-body mb-3">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label asp-for="Filter.ProjectId" class="form-label">Dự án</label>
+            <select asp-for="Filter.ProjectId" class="form-select">
+                <option value="">Tất cả dự án</option>
+                @foreach (var project in Model.Projects)
+                {
+                    <option value="@project.Id">@project.ProjectCode - @project.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label asp-for="Filter.FromDate" class="form-label">Từ ngày</label>
+            <input asp-for="Filter.FromDate" class="form-control" />
+        </div>
+        <div class="col-md-2">
+            <label asp-for="Filter.ToDate" class="form-label">Đến ngày</label>
+            <input asp-for="Filter.ToDate" class="form-control" />
+        </div>
+        <div class="col-md-2">
+            <label asp-for="Filter.Status" class="form-label">Trạng thái</label>
+            <select asp-for="Filter.Status" class="form-select">
+                <option value="">Tất cả</option>
+                <option value="0">Nháp</option>
+                <option value="1">Chờ kiểm tra</option>
+                <option value="2">Cần chỉnh sửa</option>
+                <option value="3">Đã xác nhận</option>
+                <option value="4">Đã khóa</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label asp-for="Filter.ShiftName" class="form-label">Ca làm việc</label>
+            <select asp-for="Filter.ShiftName" class="form-select">
+                <option value="">Tất cả</option>
+                <option>Ca ngày</option>
+                <option>Ca đêm</option>
+                <option>Tăng ca</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="Filter.Search" class="form-label">Tìm nhanh</label>
+            <input asp-for="Filter.Search" class="form-control" placeholder="Mã, khu vực, công việc, người lập" />
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <input type="hidden" name="Filter.Page" value="1" />
+            <button type="submit" class="btn btn-primary">Lọc</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Xóa lọc</a>
+        </div>
+    </div>
+</form>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <span class="text-body-secondary">Tìm thấy <strong>@Model.TotalCount</strong> nhật ký</span>
+    @if (Model.TotalPages > 1)
+    {
+        <span class="small text-body-secondary">Trang @Model.Filter.Page / @Model.TotalPages</span>
+    }
+</div>
+
+@if (Model.Logs.Count == 0)
 {
-    <article class="card mb-3"><div class="card-header d-flex justify-content-between"><strong>@log.Project.ProjectCode - @log.LogDate.ToString("dd/MM/yyyy")</strong><span>@log.CreatedBy.FullName</span></div><div class="card-body"><p><strong>Thời tiết:</strong> @log.Weather</p><p><strong>Công việc:</strong> @log.WorkPerformed</p><p><strong>Nhân lực:</strong> @log.Workforce</p>@if (!string.IsNullOrWhiteSpace(log.MaterialsUsed)) { <p><strong>Vật tư:</strong> @log.MaterialsUsed</p> }@if (!string.IsNullOrWhiteSpace(log.EquipmentUsed)) { <p><strong>Thiết bị:</strong> @log.EquipmentUsed</p> }@if (log.Equipment is not null && (showAllEquipment || equipmentProjectIds.Contains(log.ProjectId))) { <p><strong>Thiết bị liên kết:</strong> @log.Equipment.EquipmentCode - @log.Equipment.Name</p> }@if (!string.IsNullOrWhiteSpace(log.Issues)) { <p class="text-danger"><strong>Vấn đề:</strong> @log.Issues</p> }<a asp-action="Edit" asp-route-id="@log.Id">Sửa</a></div></article>
+    <div class="alert alert-info mb-0">Không có nhật ký phù hợp với điều kiện lọc.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Mã nhật ký</th>
+                    <th>Dự án</th>
+                    <th>Ngày &amp; ca</th>
+                    <th>Khu vực / thời tiết</th>
+                    <th>Nguồn lực</th>
+                    <th>Người lập</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var log in Model.Logs)
+            {
+                var (label, badge) = log.Status switch
+                {
+                    ConstructionLogStatus.Draft => ("Nháp", "text-bg-secondary"),
+                    ConstructionLogStatus.Submitted => ("Chờ kiểm tra", "text-bg-primary"),
+                    ConstructionLogStatus.RevisionRequired => ("Cần chỉnh sửa", "text-bg-warning"),
+                    ConstructionLogStatus.Confirmed => ("Đã xác nhận", "text-bg-success"),
+                    _ => ("Đã khóa", "text-bg-dark")
+                };
+                <tr>
+                    <td class="text-nowrap fw-semibold">@(log.LogCode ?? $"#{log.Id}")</td>
+                    <td>@log.Project.ProjectCode - @log.Project.Name</td>
+                    <td class="text-nowrap">@log.LogDate.ToString("dd/MM/yyyy")<br /><span class="small text-body-secondary">@(string.IsNullOrWhiteSpace(log.ShiftName) ? "Ca ngày" : log.ShiftName)</span></td>
+                    <td>@(log.SiteArea ?? "—")<br /><span class="small text-body-secondary">@(log.WeatherCondition ?? log.Weather ?? "—")</span></td>
+                    <td class="text-nowrap">
+                        @log.Activities.Count việc · @log.Workforces.Sum(row => row.Headcount) người<br />
+                        @log.Equipments.Count thiết bị · @log.Materials.Count vật tư · @log.Attachments.Count tệp
+                    </td>
+                    <td>@(log.CreatedBy.FullName ?? log.CreatedBy.Email ?? log.CreatedBy.UserName)</td>
+                    <td><span class="badge @badge">@label</span>@if (log.IsLateEntry) { <span class="badge text-bg-warning ms-1">Lập muộn</span> }</td>
+                    <td class="text-end text-nowrap">
+                        <a asp-action="Details" asp-route-id="@log.Id" class="btn btn-sm btn-outline-primary">Chi tiết</a>
+                        @if (Model.EditableLogIds.Contains(log.Id))
+                        {
+                            <a asp-action="Edit" asp-route-id="@log.Id" class="btn btn-sm btn-outline-secondary">Sửa</a>
+                        }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="Phân trang nhật ký">
+        <ul class="pagination justify-content-center">
+            <li class="page-item @(Model.Filter.Page <= 1 ? "disabled" : "")">
+                <a class="page-link" asp-action="Index" asp-route-Filter.ProjectId="@Model.Filter.ProjectId"
+                   asp-route-Filter.FromDate="@Model.Filter.FromDate?.ToString("yyyy-MM-dd")"
+                   asp-route-Filter.ToDate="@Model.Filter.ToDate?.ToString("yyyy-MM-dd")"
+                   asp-route-Filter.Status="@Model.Filter.Status" asp-route-Filter.ShiftName="@Model.Filter.ShiftName"
+                   asp-route-Filter.Search="@Model.Filter.Search" asp-route-Filter.Page="@(Model.Filter.Page - 1)">Trước</a>
+            </li>
+            <li class="page-item disabled"><span class="page-link">@Model.Filter.Page / @Model.TotalPages</span></li>
+            <li class="page-item @(Model.Filter.Page >= Model.TotalPages ? "disabled" : "")">
+                <a class="page-link" asp-action="Index" asp-route-Filter.ProjectId="@Model.Filter.ProjectId"
+                   asp-route-Filter.FromDate="@Model.Filter.FromDate?.ToString("yyyy-MM-dd")"
+                   asp-route-Filter.ToDate="@Model.Filter.ToDate?.ToString("yyyy-MM-dd")"
+                   asp-route-Filter.Status="@Model.Filter.Status" asp-route-Filter.ShiftName="@Model.Filter.ShiftName"
+                   asp-route-Filter.Search="@Model.Filter.Search" asp-route-Filter.Page="@(Model.Filter.Page + 1)">Sau</a>
+            </li>
+        </ul>
+    </nav>
 }

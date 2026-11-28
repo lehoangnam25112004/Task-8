@@ -96,6 +96,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<EquipmentAuditLog> EquipmentAuditLogs => Set<EquipmentAuditLog>();
 
     public DbSet<ConstructionLog> ConstructionLogs => Set<ConstructionLog>();
+    public DbSet<ConstructionLogActivity> ConstructionLogActivities => Set<ConstructionLogActivity>();
+    public DbSet<ConstructionLogWorkforce> ConstructionLogWorkforces => Set<ConstructionLogWorkforce>();
+    public DbSet<ConstructionLogEquipment> ConstructionLogEquipments => Set<ConstructionLogEquipment>();
+    public DbSet<ConstructionLogMaterial> ConstructionLogMaterials => Set<ConstructionLogMaterial>();
+    public DbSet<ConstructionLogAttachment> ConstructionLogAttachments => Set<ConstructionLogAttachment>();
+    public DbSet<ConstructionLogHistory> ConstructionLogHistories => Set<ConstructionLogHistory>();
 
     public DbSet<Incident> Incidents => Set<Incident>();
 
@@ -691,6 +697,14 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
 
         builder.Entity<ConstructionLog>()
             .HasIndex(log => new { log.ProjectId, log.LogDate });
+        builder.Entity<ConstructionLog>()
+            .HasIndex(log => log.LogCode)
+            .IsUnique()
+            .HasFilter("[LogCode] IS NOT NULL");
+        builder.Entity<ConstructionLog>()
+            .Property(log => log.RowVersion)
+            .HasDefaultValue(1)
+            .IsConcurrencyToken();
 
         builder.Entity<ConstructionLog>()
             .HasOne(log => log.Equipment).WithMany()
@@ -707,6 +721,82 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .WithMany()
             .HasForeignKey(log => log.CreatedById)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<ConstructionLog>()
+            .HasOne<ApplicationUser>().WithMany()
+            .HasForeignKey(log => log.UpdatedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ConstructionLog>()
+            .HasOne<ApplicationUser>().WithMany()
+            .HasForeignKey(log => log.ConfirmedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<ConstructionLog>()
+            .HasOne<ApplicationUser>().WithMany()
+            .HasForeignKey(log => log.ApprovedById).OnDelete(DeleteBehavior.Restrict);
+
+        builder.Entity<ConstructionLogActivity>(entity =>
+        {
+            entity.HasOne(item => item.ConstructionLog).WithMany(log => log.Activities)
+                .HasForeignKey(item => item.ConstructionLogId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.Task).WithMany().HasForeignKey(item => item.TaskId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.WorkItem).WithMany().HasForeignKey(item => item.WorkItemId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ConstructionLogWorkforce>(entity =>
+        {
+            entity.HasOne(item => item.ConstructionLog).WithMany(log => log.Workforces)
+                .HasForeignKey(item => item.ConstructionLogId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.ConstructionTeam).WithMany().HasForeignKey(item => item.ConstructionTeamId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.Employee).WithMany().HasForeignKey(item => item.EmployeeId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ConstructionLogEquipment>(entity =>
+        {
+            entity.HasOne(item => item.ConstructionLog).WithMany(log => log.Equipments)
+                .HasForeignKey(item => item.ConstructionLogId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.Equipment).WithMany().HasForeignKey(item => item.EquipmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.EquipmentAssignment).WithMany().HasForeignKey(item => item.EquipmentAssignmentId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ConstructionLogMaterial>(entity =>
+        {
+            entity.HasOne(item => item.ConstructionLog).WithMany(log => log.Materials)
+                .HasForeignKey(item => item.ConstructionLogId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.Material).WithMany().HasForeignKey(item => item.MaterialId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.MaterialTransaction).WithMany().HasForeignKey(item => item.MaterialTransactionId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ConstructionLogAttachment>(entity =>
+        {
+            entity.HasOne(item => item.ConstructionLog).WithMany(log => log.Attachments)
+                .HasForeignKey(item => item.ConstructionLogId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.ProjectDocument).WithMany().HasForeignKey(item => item.ProjectDocumentId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.UploadedBy).WithMany().HasForeignKey(item => item.UploadedById)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ConstructionLogHistory>(entity =>
+        {
+            entity.HasOne(item => item.ConstructionLog).WithMany(log => log.Histories)
+                .HasForeignKey(item => item.ConstructionLogId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(item => item.Actor).WithMany().HasForeignKey(item => item.ActorId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(item => new { item.ConstructionLogId, item.OccurredAt });
+        });
+        builder.Entity<ConstructionLogActivity>(entity =>
+        {
+            entity.Property(item => item.PlannedQuantity).HasPrecision(18, 2);
+            entity.Property(item => item.ActualQuantity).HasPrecision(18, 2);
+        });
+        builder.Entity<ConstructionLogEquipment>(entity =>
+        {
+            entity.Property(item => item.OperatingHours).HasPrecision(5, 2);
+            entity.Property(item => item.DowntimeHours).HasPrecision(5, 2);
+        });
+        builder.Entity<ConstructionLogMaterial>()
+            .Property(item => item.QuantityUsed).HasPrecision(18, 2);
 
         builder.Entity<Incident>()
             .HasOne(item => item.Project).WithMany()
@@ -861,6 +951,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         NormalizeHrNames();
         PrepareMaterialChanges();
         EnsureDocumentHistoryIsImmutable();
+        EnsureConstructionLogHistoryIsImmutable();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -871,6 +962,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         NormalizeHrNames();
         PrepareMaterialChanges();
         EnsureDocumentHistoryIsImmutable();
+        EnsureConstructionLogHistoryIsImmutable();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
@@ -922,7 +1014,13 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         {
             throw new InvalidOperationException("Không được sửa hoặc xóa lịch sử tài liệu.");
         }
+    }
 
+    private void EnsureConstructionLogHistoryIsImmutable()
+    {
+        if (ChangeTracker.Entries<ConstructionLogHistory>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Không được sửa hoặc xóa lịch sử nhật ký thi công.");
     }
 
     private void NormalizeHrNames()

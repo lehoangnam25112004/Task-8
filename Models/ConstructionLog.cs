@@ -21,4 +21,26 @@ public class ConstructionLog
     [MaxLength(260)] public string? AttachmentFileName { get; set; }
     [MaxLength(500)] public string? AttachmentStorageName { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    [MaxLength(50)] public string? LogCode { get; set; }
+    [MaxLength(200)] public string? SiteArea { get; set; }
+    [MaxLength(50)] public string ShiftName { get; set; } = "Ca ngày";
+    [MaxLength(50)] public string? WeatherCondition { get; set; }
+    public ConstructionLogStatus Status { get; set; } = ConstructionLogStatus.Draft;
+    public bool IsLateEntry { get; set; }
+    [MaxLength(500)] public string? LateReason { get; set; }
+    public string? UpdatedById { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? ConfirmedById { get; set; }
+    public DateTime? ConfirmedAt { get; set; }
+    public string? ApprovedById { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public int RowVersion { get; set; } = 1;
+
+    public ICollection<ConstructionLogActivity> Activities { get; set; } = [];
+    public ICollection<ConstructionLogWorkforce> Workforces { get; set; } = [];
+    public ICollection<ConstructionLogEquipment> Equipments { get; set; } = [];
+    public ICollection<ConstructionLogMaterial> Materials { get; set; } = [];
+    public ICollection<ConstructionLogAttachment> Attachments { get; set; } = [];
+    public ICollection<ConstructionLogHistory> Histories { get; set; } = [];
 }

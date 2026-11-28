@@ -96,12 +96,24 @@ namespace ConstructionProjectManagement.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApprovedById")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("AttachmentFileName")
                         .HasMaxLength(260)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("AttachmentStorageName")
                         .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConfirmedById")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")
@@ -118,8 +130,19 @@ namespace ConstructionProjectManagement.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsLateEntry")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Issues")
                         .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LateReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LogCode")
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("LogDate")
@@ -132,8 +155,36 @@ namespace ConstructionProjectManagement.Migrations
                     b.Property<int>("ProjectId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("ShiftName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SiteArea")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedById")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Weather")
                         .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("WeatherCondition")
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("WorkPerformed")
@@ -146,13 +197,334 @@ namespace ConstructionProjectManagement.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ApprovedById");
+
+                    b.HasIndex("ConfirmedById");
+
                     b.HasIndex("CreatedById");
 
                     b.HasIndex("EquipmentId");
 
+                    b.HasIndex("LogCode")
+                        .IsUnique()
+                        .HasFilter("[LogCode] IS NOT NULL");
+
+                    b.HasIndex("UpdatedById");
+
                     b.HasIndex("ProjectId", "LogDate");
 
                     b.ToTable("ConstructionLogs");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogActivity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActivityDescription")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("ActualQuantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConstructionLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<TimeSpan?>("EndTime")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExecutionStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LocationDetail")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal?>("PlannedQuantity")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<TimeSpan?>("StartTime")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TaskId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("WorkItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConstructionLogId");
+
+                    b.HasIndex("TaskId");
+
+                    b.HasIndex("WorkItemId");
+
+                    b.ToTable("ConstructionLogActivities");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Caption")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CapturedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConstructionLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(260)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("FileSize")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ProjectDocumentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StorageName")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UploadedById")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConstructionLogId");
+
+                    b.HasIndex("ProjectDocumentId");
+
+                    b.HasIndex("UploadedById");
+
+                    b.ToTable("ConstructionLogAttachments");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogEquipment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ConditionStatus")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConstructionLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("DowntimeHours")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("EquipmentAssignmentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("EquipmentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EquipmentNameSnapshot")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("OperatingHours")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StopReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConstructionLogId");
+
+                    b.HasIndex("EquipmentAssignmentId");
+
+                    b.HasIndex("EquipmentId");
+
+                    b.ToTable("ConstructionLogEquipments");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ConstructionLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("FromStatus")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SnapshotJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SummaryVietnamese")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ToStatus")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("ConstructionLogId", "OccurredAt");
+
+                    b.ToTable("ConstructionLogHistories");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogMaterial", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ConstructionLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MaterialId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MaterialNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MaterialTransactionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("QuantityUsed")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UsageType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConstructionLogId");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("MaterialTransactionId");
+
+                    b.ToTable("ConstructionLogMaterials");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogWorkforce", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AbsentCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ConstructionLogId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ConstructionTeamId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EmployeeId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("EmployeeNameSnapshot")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Headcount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RoleOrTrade")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConstructionLogId");
+
+                    b.HasIndex("ConstructionTeamId");
+
+                    b.HasIndex("EmployeeId");
+
+                    b.ToTable("ConstructionLogWorkforces");
                 });
 
             modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionTeam", b =>
@@ -2933,6 +3305,16 @@ namespace ConstructionProjectManagement.Migrations
 
             modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLog", b =>
                 {
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ConfirmedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", "CreatedBy")
                         .WithMany()
                         .HasForeignKey("CreatedById")
@@ -2950,11 +3332,162 @@ namespace ConstructionProjectManagement.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedById")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("CreatedBy");
 
                     b.Navigation("Equipment");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogActivity", b =>
+                {
+                    b.HasOne("ConstructionProjectManagement.Models.ConstructionLog", "ConstructionLog")
+                        .WithMany("Activities")
+                        .HasForeignKey("ConstructionLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.Task", "Task")
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionProjectManagement.Models.WorkItem", "WorkItem")
+                        .WithMany()
+                        .HasForeignKey("WorkItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ConstructionLog");
+
+                    b.Navigation("Task");
+
+                    b.Navigation("WorkItem");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogAttachment", b =>
+                {
+                    b.HasOne("ConstructionProjectManagement.Models.ConstructionLog", "ConstructionLog")
+                        .WithMany("Attachments")
+                        .HasForeignKey("ConstructionLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.ProjectDocument", "ProjectDocument")
+                        .WithMany()
+                        .HasForeignKey("ProjectDocumentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", "UploadedBy")
+                        .WithMany()
+                        .HasForeignKey("UploadedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ConstructionLog");
+
+                    b.Navigation("ProjectDocument");
+
+                    b.Navigation("UploadedBy");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogEquipment", b =>
+                {
+                    b.HasOne("ConstructionProjectManagement.Models.ConstructionLog", "ConstructionLog")
+                        .WithMany("Equipments")
+                        .HasForeignKey("ConstructionLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.EquipmentAssignment", "EquipmentAssignment")
+                        .WithMany()
+                        .HasForeignKey("EquipmentAssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionProjectManagement.Models.Equipment", "Equipment")
+                        .WithMany()
+                        .HasForeignKey("EquipmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ConstructionLog");
+
+                    b.Navigation("Equipment");
+
+                    b.Navigation("EquipmentAssignment");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogHistory", b =>
+                {
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.ConstructionLog", "ConstructionLog")
+                        .WithMany("Histories")
+                        .HasForeignKey("ConstructionLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Actor");
+
+                    b.Navigation("ConstructionLog");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogMaterial", b =>
+                {
+                    b.HasOne("ConstructionProjectManagement.Models.ConstructionLog", "ConstructionLog")
+                        .WithMany("Materials")
+                        .HasForeignKey("ConstructionLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.Material", "Material")
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionProjectManagement.Models.MaterialTransaction", "MaterialTransaction")
+                        .WithMany()
+                        .HasForeignKey("MaterialTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ConstructionLog");
+
+                    b.Navigation("Material");
+
+                    b.Navigation("MaterialTransaction");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLogWorkforce", b =>
+                {
+                    b.HasOne("ConstructionProjectManagement.Models.ConstructionLog", "ConstructionLog")
+                        .WithMany("Workforces")
+                        .HasForeignKey("ConstructionLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.ConstructionTeam", "ConstructionTeam")
+                        .WithMany()
+                        .HasForeignKey("ConstructionTeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionProjectManagement.Models.Employee", "Employee")
+                        .WithMany()
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("ConstructionLog");
+
+                    b.Navigation("ConstructionTeam");
+
+                    b.Navigation("Employee");
                 });
 
             modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionTeam", b =>
@@ -4009,6 +4542,21 @@ namespace ConstructionProjectManagement.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionLog", b =>
+                {
+                    b.Navigation("Activities");
+
+                    b.Navigation("Attachments");
+
+                    b.Navigation("Equipments");
+
+                    b.Navigation("Histories");
+
+                    b.Navigation("Materials");
+
+                    b.Navigation("Workforces");
                 });
 
             modelBuilder.Entity("ConstructionProjectManagement.Models.ConstructionTeam", b =>

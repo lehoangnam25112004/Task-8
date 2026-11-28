@@ -1,38 +1,469 @@
 @model ConstructionProjectManagement.ViewModels.ConstructionLogEditViewModel
 @using ConstructionProjectManagement.Models
+@using ConstructionProjectManagement.ViewModels
 @{
     var projects = (IReadOnlyCollection<Project>)ViewBag.Projects;
-    var equipmentOptions = (IReadOnlyCollection<ConstructionProjectManagement.ViewModels.ConstructionLogEquipmentOption>)ViewBag.EquipmentOptions;
+    var tasks = (IReadOnlyCollection<ConstructionLogSelectOption>)ViewBag.TaskOptions;
+    var workItems = (IReadOnlyCollection<ConstructionLogSelectOption>)ViewBag.WorkItemOptions;
+    var teams = (IReadOnlyCollection<ConstructionLogSelectOption>)ViewBag.TeamOptions;
+    var employees = (IReadOnlyCollection<ConstructionLogSelectOption>)ViewBag.EmployeeOptions;
+    var equipmentOptions = (IReadOnlyCollection<ConstructionLogEquipmentOption>)ViewBag.EquipmentOptions;
+    var materials = (IReadOnlyCollection<ConstructionLogSelectOption>)ViewBag.MaterialOptions;
+    var documents = (IReadOnlyCollection<ConstructionLogSelectOption>)ViewBag.DocumentOptions;
+    var materialsOnly = (bool)ViewBag.MaterialsOnly;
+    var workerOnly = (bool)ViewBag.WorkerOnly;
 }
-<div class="row g-3">
-    <div class="col-md-6"><label asp-for="ProjectId" class="form-label">Dự án</label><select asp-for="ProjectId" class="form-select"><option value="">-- Chọn dự án --</option>@foreach (var project in projects) { <option value="@project.Id">@project.ProjectCode - @project.Name</option> }</select></div>
-    <div class="col-md-6"><label asp-for="LogDate" class="form-label">Ngày nhật ký</label><input asp-for="LogDate" class="form-control" /></div>
-    <div class="col-md-6"><label asp-for="Weather" class="form-label">Thời tiết</label><input asp-for="Weather" class="form-control" /></div>
-    <div class="col-12"><label asp-for="Workforce" class="form-label">Nhân lực</label><textarea asp-for="Workforce" class="form-control"></textarea></div>
-    <div class="col-12"><label asp-for="WorkPerformed" class="form-label">Công việc đã thực hiện</label><textarea asp-for="WorkPerformed" class="form-control"></textarea></div>
-    <div class="col-md-6"><label asp-for="MaterialsUsed" class="form-label">Vật tư sử dụng</label><textarea asp-for="MaterialsUsed" class="form-control"></textarea></div>
-    <div class="col-md-6"><label asp-for="EquipmentUsed" class="form-label">Thiết bị sử dụng</label><textarea asp-for="EquipmentUsed" class="form-control"></textarea></div>
-    <div class="col-md-6"><label asp-for="EquipmentId" class="form-label">Thiết bị liên kết</label><select asp-for="EquipmentId" class="form-select"><option value="">-- Không chọn --</option>@foreach (var item in equipmentOptions) { <option value="@item.EquipmentId" data-project="@item.ProjectId">@item.Code - @item.Name</option> }</select></div>
-    <div class="col-12"><label asp-for="Issues" class="form-label">Vấn đề phát sinh</label><textarea asp-for="Issues" class="form-control"></textarea></div>
-    <div class="col-12"><label asp-for="Attachment" class="form-label">Ảnh đính kèm (JPG/PNG, tối đa 10 MB)</label><input asp-for="Attachment" type="file" accept=".jpg,.jpeg,.png" class="form-control" /></div>
-</div>
+
+<input asp-for="Id" type="hidden" />
+<input asp-for="RowVersion" type="hidden" />
+<section class="card mb-3">
+    <div class="card-header fw-semibold">Thông tin chung &amp; thời tiết</div>
+    <div class="card-body row g-3">
+        <div class="col-md-6">
+            <label asp-for="ProjectId" class="form-label">Dự án</label>
+            @if (Model.Id > 0)
+            {
+                <input asp-for="ProjectId" type="hidden" />
+                <input class="form-control" value="@projects.FirstOrDefault(project => project.Id == Model.ProjectId)?.ProjectCode - @projects.FirstOrDefault(project => project.Id == Model.ProjectId)?.Name" readonly />
+            }
+            else
+            {
+                <select asp-for="ProjectId" class="form-select" id="ProjectId">
+                    @foreach (var project in projects)
+                    {
+                        <option value="@project.Id">@project.ProjectCode - @project.Name</option>
+                    }
+                </select>
+            }
+            <span asp-validation-for="ProjectId" class="text-danger"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="LogDate" class="form-label">Ngày thi công</label>
+            @if (Model.Id > 0 && (materialsOnly || workerOnly))
+            {
+                <input asp-for="LogDate" type="hidden" />
+                <input class="form-control" value="@Model.LogDate.ToString("yyyy-MM-dd")" readonly />
+            }
+            else
+            {
+                <input asp-for="LogDate" class="form-control" type="date" />
+            }
+            <span asp-validation-for="LogDate" class="text-danger"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="ShiftName" class="form-label">Ca làm việc</label>
+            @if (Model.Id > 0 && (materialsOnly || workerOnly))
+            {
+                <input asp-for="ShiftName" type="hidden" />
+                <input class="form-control" value="@Model.ShiftName" readonly />
+            }
+            else
+            {
+                <select asp-for="ShiftName" class="form-select">
+                    @if (!string.IsNullOrWhiteSpace(Model.ShiftName) && !new[] { "Ca ngày", "Ca đêm", "Tăng ca" }.Contains(Model.ShiftName)) { <option>@Model.ShiftName</option> }
+                    <option>Ca ngày</option><option>Ca đêm</option><option>Tăng ca</option>
+                </select>
+            }
+        </div>
+        @if (!materialsOnly)
+        {
+            @if (Model.Id == 0 || !workerOnly)
+            {
+                <div class="col-md-4">
+                    <label asp-for="SiteArea" class="form-label">Khu vực / hạng mục</label>
+                    <input asp-for="SiteArea" class="form-control" maxlength="200" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="WeatherCondition" class="form-label">Loại thời tiết</label>
+                    <select asp-for="WeatherCondition" class="form-select">
+                        @if (!string.IsNullOrWhiteSpace(Model.WeatherCondition) && !new[] { "Nắng", "Râm mát", "Mưa nhẹ", "Mưa lớn ngừng thi công", "Gió mạnh" }.Contains(Model.WeatherCondition)) { <option>@Model.WeatherCondition</option> }
+                        <option value="">-- Chọn loại --</option><option>Nắng</option><option>Râm mát</option>
+                        <option>Mưa nhẹ</option><option>Mưa lớn ngừng thi công</option><option>Gió mạnh</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="Weather" class="form-label">Mô tả thời tiết</label>
+                    <input asp-for="Weather" class="form-control" maxlength="100" />
+                    <span asp-validation-for="Weather" class="text-danger"></span>
+                </div>
+            }
+            else
+            {
+                <input asp-for="SiteArea" type="hidden" />
+                <input asp-for="WeatherCondition" type="hidden" />
+                <input asp-for="Weather" type="hidden" />
+                <div class="col-md-4"><strong>Khu vực</strong><div>@Model.SiteArea</div></div>
+                <div class="col-md-4"><strong>Loại thời tiết</strong><div>@Model.WeatherCondition</div></div>
+                <div class="col-md-4"><strong>Thời tiết</strong><div>@Model.Weather</div></div>
+            }
+            <div class="col-md-6">
+                <label asp-for="WorkPerformed" class="form-label">Tóm tắt công việc</label>
+                <textarea asp-for="WorkPerformed" class="form-control" rows="2"></textarea>
+                <span asp-validation-for="WorkPerformed" class="text-danger"></span>
+            </div>
+            @if (Model.Id == 0 || !workerOnly)
+            {
+                <div class="col-md-6">
+                    <label asp-for="Issues" class="form-label">Vướng mắc / sự cố hiện trường</label>
+                    <textarea asp-for="Issues" class="form-control" rows="2"></textarea>
+                </div>
+            }
+            <div class="col-md-6">
+                <label asp-for="Workforce" class="form-label">Nhân lực (ghi chú cũ)</label>
+                <textarea asp-for="Workforce" class="form-control" rows="2"></textarea>
+            </div>
+            @if (!workerOnly)
+            {
+                <div class="col-md-6">
+                    <label asp-for="EquipmentUsed" class="form-label">Thiết bị (ghi chú cũ)</label>
+                    <textarea asp-for="EquipmentUsed" class="form-control" rows="2"></textarea>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="MaterialsUsed" class="form-label">Vật tư (ghi chú cũ)</label>
+                    <textarea asp-for="MaterialsUsed" class="form-control" rows="2"></textarea>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="EquipmentId" class="form-label">Thiết bị liên kết cũ</label>
+                    <select asp-for="EquipmentId" class="form-select" data-project-filter>
+                        <option value="">-- Không thay đổi / không chọn --</option>
+                        @foreach (var item in equipmentOptions)
+                        {
+                            <option value="@item.EquipmentId" data-project="@item.ProjectId">@item.Code - @item.Name</option>
+                        }
+                    </select>
+                </div>
+            }
+            <div class="col-md-6" data-late-reason>
+                <label asp-for="LateReason" class="form-label">Lý do lập muộn (bắt buộc sau ngưỡng 24 giờ)</label>
+                <input asp-for="LateReason" class="form-control" maxlength="500" />
+            </div>
+        }
+        else
+        {
+            <input asp-for="Weather" type="hidden" />
+            <input asp-for="WorkPerformed" type="hidden" />
+            <input asp-for="LateReason" type="hidden" />
+            <div class="col-md-6">
+                <label asp-for="MaterialsUsed" class="form-label">Vật tư (ghi chú cũ)</label>
+                <textarea asp-for="MaterialsUsed" class="form-control" rows="2"></textarea>
+            </div>
+        }
+    </div>
+</section>
+
+@if (!materialsOnly)
+{
+    <section class="card mb-3" data-repeater="activities">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>Chi tiết công việc thi công</strong>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>+ Thêm công việc</button>
+        </div>
+        <div class="card-body vstack gap-3" data-rows>
+        @for (var i = 0; i < Math.Max(1, Model.Activities.Count); i++)
+        {
+            var row = i < Model.Activities.Count ? Model.Activities[i] : new ConstructionLogActivityInputViewModel();
+            <div class="border rounded p-3" data-row>
+                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label">Task</label><select name="Activities[@i].TaskId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in tasks) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.TaskId == option.Id)">@option.Label</option> }</select></div>
+                    <div class="col-md-6"><label class="form-label">WBS</label><select name="Activities[@i].WorkItemId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in workItems) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.WorkItemId == option.Id)">@option.Label</option> }</select></div>
+                    <div class="col-md-8"><label class="form-label">Nội dung công việc</label><input name="Activities[@i].ActivityDescription" value="@row.ActivityDescription" class="form-control" maxlength="1000" /></div>
+                    <div class="col-md-4"><label class="form-label">Vị trí</label><input name="Activities[@i].LocationDetail" value="@row.LocationDetail" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-2"><label class="form-label">Bắt đầu</label><input name="Activities[@i].StartTime" value="@row.StartTime?.ToString(@"hh\:mm")" type="time" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Kết thúc</label><input name="Activities[@i].EndTime" value="@row.EndTime?.ToString(@"hh\:mm")" type="time" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Khối lượng KH</label><input name="Activities[@i].PlannedQuantity" value="@row.PlannedQuantity" type="number" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Khối lượng TT</label><input name="Activities[@i].ActualQuantity" value="@row.ActualQuantity" type="number" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Đơn vị</label><input name="Activities[@i].Unit" value="@row.Unit" class="form-control" maxlength="50" /></div>
+                    <div class="col-md-2"><label class="form-label">Trạng thái</label><select name="Activities[@i].ExecutionStatus" class="form-select">@if (!string.IsNullOrWhiteSpace(row.ExecutionStatus) && !new[] { "Completed", "InProgress", "Paused" }.Contains(row.ExecutionStatus)) { <option selected>@row.ExecutionStatus</option> }<option value="Completed" selected="@(row.ExecutionStatus == "Completed")">Hoàn thành</option><option value="InProgress" selected="@(row.ExecutionStatus == "InProgress")">Đang làm</option><option value="Paused" selected="@(row.ExecutionStatus == "Paused")">Tạm dừng</option></select></div>
+                    <div class="col-12"><label class="form-label">Ghi chú</label><input name="Activities[@i].Notes" value="@row.Notes" class="form-control" maxlength="500" /></div>
+                </div>
+            </div>
+        }
+        </div>
+        <template data-row-template>
+            <div class="border rounded p-3" data-row>
+                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label">Task</label><select name="Activities[__index__].TaskId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in tasks) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
+                    <div class="col-md-6"><label class="form-label">WBS</label><select name="Activities[__index__].WorkItemId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in workItems) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
+                    <div class="col-md-8"><label class="form-label">Nội dung công việc</label><input name="Activities[__index__].ActivityDescription" class="form-control" maxlength="1000" /></div>
+                    <div class="col-md-4"><label class="form-label">Vị trí</label><input name="Activities[__index__].LocationDetail" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-2"><label class="form-label">Bắt đầu</label><input name="Activities[__index__].StartTime" type="time" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Kết thúc</label><input name="Activities[__index__].EndTime" type="time" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Khối lượng KH</label><input name="Activities[__index__].PlannedQuantity" type="number" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Khối lượng TT</label><input name="Activities[__index__].ActualQuantity" type="number" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Đơn vị</label><input name="Activities[__index__].Unit" class="form-control" maxlength="50" /></div>
+                    <div class="col-md-2"><label class="form-label">Trạng thái</label><select name="Activities[__index__].ExecutionStatus" class="form-select"><option value="Completed">Hoàn thành</option><option value="InProgress" selected>Đang làm</option><option value="Paused">Tạm dừng</option></select></div>
+                    <div class="col-12"><label class="form-label">Ghi chú</label><input name="Activities[__index__].Notes" class="form-control" maxlength="500" /></div>
+                </div>
+            </div>
+        </template>
+    </section>
+
+    <section class="card mb-3" data-repeater="workforces">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>Nhân lực &amp; tổ đội</strong>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>+ Thêm tổ / nhóm</button>
+        </div>
+        <div class="card-body vstack gap-3" data-rows>
+        @for (var i = 0; i < Math.Max(1, Model.Workforces.Count); i++)
+        {
+            var row = i < Model.Workforces.Count ? Model.Workforces[i] : new ConstructionLogWorkforceInputViewModel();
+            <div class="border rounded p-3" data-row>
+                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="row g-2">
+                    <div class="col-md-4"><label class="form-label">Tổ đội</label><select name="Workforces[@i].ConstructionTeamId" class="form-select" data-project-filter><option value="">-- Chọn tổ --</option>@foreach (var option in teams) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.ConstructionTeamId == option.Id)">@option.Label</option> }</select></div>
+                    <div class="col-md-4"><label class="form-label">Nhân sự</label><select name="Workforces[@i].EmployeeId" class="form-select" data-project-filter><option value="">-- Chọn nhân sự --</option>@foreach (var option in employees) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.EmployeeId == option.Id)">@option.Label</option> }</select></div>
+                    <div class="col-md-4"><label class="form-label">Tên snapshot (nếu ngoài danh mục)</label><input name="Workforces[@i].EmployeeNameSnapshot" value="@row.EmployeeNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-4"><label class="form-label">Chức danh / tay nghề</label><input name="Workforces[@i].RoleOrTrade" value="@row.RoleOrTrade" class="form-control" maxlength="100" /></div>
+                    <div class="col-md-2"><label class="form-label">Có mặt</label><input name="Workforces[@i].Headcount" value="@row.Headcount" type="number" min="1" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Vắng mặt</label><input name="Workforces[@i].AbsentCount" value="@row.AbsentCount" type="number" min="0" class="form-control" /></div>
+                    <div class="col-md-4"><label class="form-label">Ghi chú</label><input name="Workforces[@i].Notes" value="@row.Notes" class="form-control" maxlength="300" /></div>
+                </div>
+            </div>
+        }
+        </div>
+        <template data-row-template>
+            <div class="border rounded p-3" data-row>
+                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="row g-2">
+                    <div class="col-md-4"><label class="form-label">Tổ đội</label><select name="Workforces[__index__].ConstructionTeamId" class="form-select" data-project-filter><option value="">-- Chọn tổ --</option>@foreach (var option in teams) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
+                    <div class="col-md-4"><label class="form-label">Nhân sự</label><select name="Workforces[__index__].EmployeeId" class="form-select" data-project-filter><option value="">-- Chọn nhân sự --</option>@foreach (var option in employees) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
+                    <div class="col-md-4"><label class="form-label">Tên snapshot</label><input name="Workforces[__index__].EmployeeNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-4"><label class="form-label">Chức danh / tay nghề</label><input name="Workforces[__index__].RoleOrTrade" class="form-control" maxlength="100" /></div>
+                    <div class="col-md-2"><label class="form-label">Có mặt</label><input name="Workforces[__index__].Headcount" value="1" type="number" min="1" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Vắng mặt</label><input name="Workforces[__index__].AbsentCount" value="0" type="number" min="0" class="form-control" /></div>
+                    <div class="col-md-4"><label class="form-label">Ghi chú</label><input name="Workforces[__index__].Notes" class="form-control" maxlength="300" /></div>
+                </div>
+            </div>
+        </template>
+    </section>
+}
+
+@if (!workerOnly)
+{
+    <section class="card mb-3" data-repeater="equipments">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>Thiết bị thi công</strong>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>+ Thêm thiết bị</button>
+        </div>
+        <div class="card-body vstack gap-3" data-rows>
+        @for (var i = 0; i < Math.Max(1, Model.Equipments.Count); i++)
+        {
+            var row = i < Model.Equipments.Count ? Model.Equipments[i] : new ConstructionLogEquipmentInputViewModel();
+            <div class="border rounded p-3" data-row>
+                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label">Phiếu bàn giao / thiết bị</label><select name="Equipments[@i].EquipmentAssignmentId" class="form-select" data-equipment-assignment data-project-filter><option value="">-- Chọn thiết bị --</option>@foreach (var item in equipmentOptions) { <option value="@item.AssignmentId" data-equipment="@item.EquipmentId" data-project="@item.ProjectId" selected="@(row.EquipmentAssignmentId == item.AssignmentId)">@item.Code - @item.Name</option> }</select><input name="Equipments[@i].EquipmentId" type="hidden" value="@row.EquipmentId" data-equipment-id /></div>
+                    <div class="col-md-2"><label class="form-label">Giờ chạy</label><input name="Equipments[@i].OperatingHours" value="@row.OperatingHours" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Giờ dừng</label><input name="Equipments[@i].DowntimeHours" value="@row.DowntimeHours" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Tình trạng</label><select name="Equipments[@i].ConditionStatus" class="form-select">@if (!string.IsNullOrWhiteSpace(row.ConditionStatus) && !new[] { "Hoạt động tốt", "Giảm công suất", "Hỏng dừng ca" }.Contains(row.ConditionStatus)) { <option selected>@row.ConditionStatus</option> }<option selected="@(row.ConditionStatus == "Hoạt động tốt")">Hoạt động tốt</option><option selected="@(row.ConditionStatus == "Giảm công suất")">Giảm công suất</option><option selected="@(row.ConditionStatus == "Hỏng dừng ca")">Hỏng dừng ca</option></select></div>
+                    <div class="col-md-8"><label class="form-label">Tên snapshot</label><input name="Equipments[@i].EquipmentNameSnapshot" value="@row.EquipmentNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-4"><label class="form-label">Lý do dừng</label><input name="Equipments[@i].StopReason" value="@row.StopReason" class="form-control" maxlength="500" /></div>
+                </div>
+            </div>
+        }
+        </div>
+        <template data-row-template>
+            <div class="border rounded p-3" data-row>
+                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="row g-2">
+                    <div class="col-md-6"><label class="form-label">Phiếu bàn giao / thiết bị</label><select name="Equipments[__index__].EquipmentAssignmentId" class="form-select" data-equipment-assignment data-project-filter><option value="">-- Chọn thiết bị --</option>@foreach (var item in equipmentOptions) { <option value="@item.AssignmentId" data-equipment="@item.EquipmentId" data-project="@item.ProjectId">@item.Code - @item.Name</option> }</select><input name="Equipments[__index__].EquipmentId" type="hidden" value="0" data-equipment-id /></div>
+                    <div class="col-md-2"><label class="form-label">Giờ chạy</label><input name="Equipments[__index__].OperatingHours" value="0" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Giờ dừng</label><input name="Equipments[__index__].DowntimeHours" value="0" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Tình trạng</label><select name="Equipments[__index__].ConditionStatus" class="form-select"><option>Hoạt động tốt</option><option>Giảm công suất</option><option>Hỏng dừng ca</option></select></div>
+                    <div class="col-md-8"><label class="form-label">Tên snapshot</label><input name="Equipments[__index__].EquipmentNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-4"><label class="form-label">Lý do dừng</label><input name="Equipments[__index__].StopReason" class="form-control" maxlength="500" /></div>
+                </div>
+            </div>
+        </template>
+    </section>
+}
+
+@if (!workerOnly)
+{
+    <section class="card mb-3" data-repeater="materials">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong>Vật tư sử dụng (ghi nhận, không trừ kho)</strong>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>+ Thêm vật tư</button>
+        </div>
+        <div class="card-body vstack gap-3" data-rows>
+        @for (var i = 0; i < Math.Max(1, Model.Materials.Count); i++)
+        {
+            var row = i < Model.Materials.Count ? Model.Materials[i] : new ConstructionLogMaterialInputViewModel();
+            <div class="border rounded p-3" data-row>
+                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="row g-2">
+                    <div class="col-md-5"><label class="form-label">Vật tư</label><select name="Materials[@i].MaterialId" class="form-select" data-material data-project-filter><option value="">-- Ghi vật tư tự do --</option>@foreach (var item in materials) { <option value="@item.Id" data-project="@item.ProjectId" data-unit="@item.Unit" selected="@(row.MaterialId == item.Id)">@item.Label</option> }</select></div>
+                    <div class="col-md-3"><label class="form-label">Tên snapshot</label><input name="Materials[@i].MaterialNameSnapshot" value="@row.MaterialNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-2"><label class="form-label">Số lượng</label><input name="Materials[@i].QuantityUsed" value="@row.QuantityUsed" type="number" min="0" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Đơn vị</label><input name="Materials[@i].Unit" value="@row.Unit" class="form-control" maxlength="50" /></div>
+                    <div class="col-md-4"><label class="form-label">Loại ghi nhận</label><select name="Materials[@i].UsageType" class="form-select">@if (!string.IsNullOrWhiteSpace(row.UsageType) && !new[] { "Tiêu thụ thi công", "Tiếp nhận tại bãi", "Hao hụt / Không đạt" }.Contains(row.UsageType)) { <option selected>@row.UsageType</option> }<option selected="@(row.UsageType == "Tiêu thụ thi công")">Tiêu thụ thi công</option><option selected="@(row.UsageType == "Tiếp nhận tại bãi")">Tiếp nhận tại bãi</option><option selected="@(row.UsageType == "Hao hụt / Không đạt")">Hao hụt / Không đạt</option></select></div>
+                    <div class="col-md-8"><label class="form-label">Ghi chú</label><input name="Materials[@i].Notes" value="@row.Notes" class="form-control" maxlength="500" /></div>
+                </div>
+            </div>
+        }
+        </div>
+        <template data-row-template>
+            <div class="border rounded p-3" data-row>
+                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="row g-2">
+                    <div class="col-md-5"><label class="form-label">Vật tư</label><select name="Materials[__index__].MaterialId" class="form-select" data-material data-project-filter><option value="">-- Ghi vật tư tự do --</option>@foreach (var item in materials) { <option value="@item.Id" data-project="@item.ProjectId" data-unit="@item.Unit">@item.Label</option> }</select></div>
+                    <div class="col-md-3"><label class="form-label">Tên snapshot</label><input name="Materials[__index__].MaterialNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-2"><label class="form-label">Số lượng</label><input name="Materials[__index__].QuantityUsed" value="0" type="number" min="0" step="0.01" class="form-control" /></div>
+                    <div class="col-md-2"><label class="form-label">Đơn vị</label><input name="Materials[__index__].Unit" class="form-control" maxlength="50" /></div>
+                    <div class="col-md-4"><label class="form-label">Loại ghi nhận</label><select name="Materials[__index__].UsageType" class="form-select"><option>Tiêu thụ thi công</option><option>Tiếp nhận tại bãi</option><option>Hao hụt / Không đạt</option></select></div>
+                    <div class="col-md-8"><label class="form-label">Ghi chú</label><input name="Materials[__index__].Notes" class="form-control" maxlength="500" /></div>
+                </div>
+            </div>
+        </template>
+    </section>
+}
+
+@if (!materialsOnly)
+{
+    <section class="card mb-3">
+        <div class="card-header fw-semibold">Ảnh &amp; tài liệu minh chứng</div>
+        <div class="card-body">
+            <label asp-for="EvidenceFiles" class="form-label">Tệp JPG, PNG, WEBP hoặc PDF (tối đa 10 MB mỗi tệp)</label>
+            <input asp-for="EvidenceFiles" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control" data-evidence-files />
+            <div class="mt-2 vstack gap-2" data-evidence-captions></div>
+            <div class="form-text">Tệp được lưu riêng ngoài webroot và chỉ tải/xem sau khi kiểm tra quyền nhật ký.</div>
+            <label for="ProjectDocumentIds" class="form-label mt-3">Liên kết tài liệu dự án hiện hành</label>
+            <select id="ProjectDocumentIds" name="ProjectDocumentIds" multiple class="form-select" data-project-filter>
+                @foreach (var document in documents)
+                {
+                    <option value="@document.Id" data-project="@document.ProjectId" selected="@Model.ProjectDocumentIds.Contains(document.Id)">@document.Label</option>
+                }
+            </select>
+            <div class="form-text">Giữ Ctrl để chọn nhiều tài liệu; quyền xem được kiểm tra theo nhật ký và tài liệu.</div>
+            @if (Model.Id > 0 && ViewBag.ExistingLegacyAttachment is string legacyName)
+            {
+                <div class="form-check mt-3">
+                    <input asp-for="RemoveLegacyAttachment" class="form-check-input" />
+                    <label asp-for="RemoveLegacyAttachment" class="form-check-label">Gỡ liên kết minh chứng cũ: @legacyName (giữ tệp gốc)</label>
+                </div>
+            }
+            @if (Model.Id > 0 && ViewBag.ExistingAttachments is IReadOnlyCollection<ConstructionLogAttachment> existingAttachments &&
+                existingAttachments.Count > 0)
+            {
+                <ul class="mt-3 mb-0">
+                    @foreach (var attachment in existingAttachments)
+                    {
+                        <li><a asp-controller="ConstructionLogs" asp-action="Attachment" asp-route-id="@Model.Id"
+                               asp-route-attachmentId="@attachment.Id">@attachment.FileName</a>
+                            <label class="ms-2"><input type="checkbox" name="RemovedAttachmentIds" value="@attachment.Id" checked="@Model.RemovedAttachmentIds.Contains(attachment.Id)" /> Gỡ liên kết (giữ tệp gốc)</label></li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+}
+
 <script>
     (() => {
         const project = document.getElementById('ProjectId');
-        const equipment = document.getElementById('EquipmentId');
-        function filterEquipment() {
-            const previous = equipment.value;
-            let matching = false;
-            for (const option of equipment.options) {
-                if (!option.value) continue;
-                const unavailable = option.dataset.project !== project.value;
-                option.hidden = unavailable;
-                option.disabled = unavailable;
-                if (!unavailable && option.value === previous) matching = true;
+        const refreshProjectOptions = () => {
+            const projectId = project ? project.value : '@Model.ProjectId';
+            document.querySelectorAll('[data-project-filter]').forEach(select => {
+                for (const option of select.options) {
+                    if (!option.value || !option.dataset.project) continue;
+                    const unavailable = option.dataset.project !== projectId;
+                    option.hidden = unavailable;
+                    option.disabled = unavailable;
+                }
+                for (const option of Array.from(select.selectedOptions)) {
+                    if (option.disabled) option.selected = false;
+                }
+            });
+        };
+        document.querySelectorAll('[data-repeater]').forEach(repeater => {
+            const rows = repeater.querySelector('[data-rows]');
+            const template = repeater.querySelector('template[data-row-template]');
+            const reindex = () => {
+                rows.querySelectorAll('[data-row]').forEach((row, index) => {
+                    row.querySelectorAll('[name]').forEach(input => {
+                        input.name = input.name.replace(/\[\d+\]/, `[${index}]`);
+                    });
+                });
+            };
+            repeater.querySelector('[data-add-row]').addEventListener('click', () => {
+                const index = rows.querySelectorAll('[data-row]').length;
+                const html = template.innerHTML.replace(/__index__/g, String(index));
+                rows.insertAdjacentHTML('beforeend', html);
+                refreshProjectOptions();
+            });
+            repeater.addEventListener('click', event => {
+                const remove = event.target.closest('[data-remove-row]');
+                if (!remove) return;
+                const row = remove.closest('[data-row]');
+                if (rows.querySelectorAll('[data-row]').length > 1)
+                    row.remove();
+                else
+                    row.outerHTML = template.innerHTML.replace(/__index__/g, '0');
+                reindex();
+                refreshProjectOptions();
+            });
+        });
+        document.addEventListener('change', event => {
+            if (event.target.matches('[data-project-filter]') && event.target.hasAttribute('data-equipment-assignment')) {
+                const selected = event.target.selectedOptions[0];
+                const id = event.target.closest('[data-row]').querySelector('[data-equipment-id]');
+                id.value = selected && selected.dataset.equipment ? selected.dataset.equipment : '0';
             }
-            equipment.value = matching ? previous : '';
-        }
-        project.addEventListener('change', filterEquipment);
-        filterEquipment();
+            if (event.target.matches('[data-material]')) {
+                const row = event.target.closest('[data-row]');
+                const option = event.target.selectedOptions[0];
+                if (option && option.value) {
+                    row.querySelector('[name$=".MaterialNameSnapshot"]').value = option.textContent.trim();
+                    row.querySelector('[name$=".Unit"]').value = option.dataset.unit || '';
+                }
+            }
+            if (event.target.matches('[data-evidence-files]')) {
+                const container = document.querySelector('[data-evidence-captions]');
+                container.replaceChildren();
+                Array.from(event.target.files).forEach((file, index) => {
+                    const row = document.createElement('div');
+                    row.className = 'd-flex gap-2 align-items-end';
+                    const label = document.createElement('label');
+                    label.className = 'form-label small flex-grow-1';
+                    label.textContent = `Mô tả: ${file.name}`;
+                    const input = document.createElement('input');
+                    input.name = `EvidenceCaptions[${index}]`;
+                    input.maxLength = 300;
+                    input.className = 'form-control';
+                    label.append(input);
+                    const remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'btn btn-sm btn-outline-danger';
+                    remove.textContent = 'Xóa';
+                    remove.addEventListener('click', () => {
+                        const position = Array.from(container.children).indexOf(row);
+                        const files = new DataTransfer();
+                        Array.from(event.target.files).forEach((item, i) => {
+                            if (i !== position) files.items.add(item);
+                        });
+                        event.target.files = files.files;
+                        row.remove();
+                        Array.from(container.children).forEach((item, i) => {
+                            item.querySelector('input').name = `EvidenceCaptions[${i}]`;
+                        });
+                    });
+                    row.append(label, remove);
+                    container.append(row);
+                });
+            }
+        });
+        const lateReason = document.querySelector('[data-late-reason]');
+        const logDate = document.getElementById('LogDate');
+        const updateLateReasonVisibility = () => {
+            if (!lateReason || !logDate || !logDate.value) return;
+            const threshold = Date.parse(`${logDate.value}T00:00:00+07:00`) + 48 * 60 * 60 * 1000 - 1;
+            lateReason.hidden = Date.now() <= threshold && !lateReason.querySelector('input').value;
+        };
+        if (logDate) logDate.addEventListener('change', updateLateReasonVisibility);
+        updateLateReasonVisibility();
+        if (project) project.addEventListener('change', refreshProjectOptions);
+        refreshProjectOptions();
     })();
 </script>
