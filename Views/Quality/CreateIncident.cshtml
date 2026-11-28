@@ -3,12 +3,18 @@
 @{ ViewData["Title"] = "Tạo sự cố"; var projects = (IReadOnlyCollection<Project>)ViewBag.Projects; var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks; var users = (IReadOnlyCollection<ApplicationUser>)ViewBag.Users; }
 <h1 class="h3 mb-3">Tạo sự cố</h1>
 <form asp-action="CreateIncident" method="post" class="card card-body">
-<div asp-validation-summary="ModelOnly" class="text-danger"></div>
+<div asp-validation-summary="All" class="text-danger"></div>
 <div class="row g-3">
 <div class="col-md-6"><label class="form-label">Dự án</label><select asp-for="ProjectId" class="form-select"><option value="">-- Chọn --</option>@foreach(var item in projects){<option value="@item.Id">@item.ProjectCode - @item.Name</option>}</select></div>
 <div class="col-md-6"><label class="form-label">Công việc</label><select asp-for="TaskId" class="form-select"><option value="">-- Không chọn --</option>@foreach(var item in tasks){<option value="@item.Id">@item.Title</option>}</select></div>
 <div class="col-md-6"><label asp-for="Title" class="form-label">Tiêu đề</label><input asp-for="Title" class="form-control" /></div>
+<div class="col-md-6"><label asp-for="LocationArea" class="form-label">Vị trí / khu vực</label><input asp-for="LocationArea" class="form-control" /></div>
+<div class="col-md-3"><label asp-for="Category" class="form-label">Phân loại</label><select asp-for="Category" asp-items="Html.GetEnumSelectList<IncidentCategory>()" class="form-select"></select></div>
+<div class="col-md-3"><label asp-for="Severity" class="form-label">Mức độ ảnh hưởng</label><select asp-for="Severity" asp-items="Html.GetEnumSelectList<IncidentSeverity>()" class="form-select"></select></div>
+<div class="col-md-3"><label asp-for="OccurredAt" class="form-label">Thời điểm xảy ra (UTC+07)</label><input asp-for="OccurredAt" type="datetime-local" value="@(Model.OccurredAt?.Kind == DateTimeKind.Unspecified ? Model.OccurredAt.Value.ToString("yyyy-MM-ddTHH:mm") : ConstructionProjectManagement.Helpers.QualityTime.Input(Model.OccurredAt))" class="form-control" /></div>
+<div class="col-md-3"><label asp-for="DueAt" class="form-label">Hạn xử lý (UTC+07)</label><input asp-for="DueAt" type="datetime-local" class="form-control" /></div>
 <div class="col-md-3"><label asp-for="Priority" class="form-label">Mức độ</label><select asp-for="Priority" asp-items="Html.GetEnumSelectList<IncidentPriority>()" class="form-select"></select></div>
 <div class="col-md-3"><label asp-for="AssignedToId" class="form-label">Người xử lý</label><select asp-for="AssignedToId" class="form-select"><option value="">-- Chưa phân công --</option>@foreach(var item in users){<option value="@item.Id">@item.FullName</option>}</select></div>
 <div class="col-12"><label asp-for="Description" class="form-label">Mô tả</label><textarea asp-for="Description" class="form-control"></textarea></div>
+<div class="col-12 form-check"><input asp-for="IsInternal" class="form-check-input" /><label asp-for="IsInternal" class="form-check-label">Hồ sơ nội bộ (không hiển thị cho đại diện khách hàng đơn vai trò)</label></div>
 </div><button class="btn btn-primary mt-3">Lưu</button></form>

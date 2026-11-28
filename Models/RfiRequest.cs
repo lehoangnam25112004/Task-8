@@ -20,4 +20,16 @@ public class RfiRequest
     public ApplicationUser? RespondedBy { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? RespondedAt { get; set; }
+    [MaxLength(50)] public string? RfiCode { get; set; }
+    public string? AssignedToId { get; set; }
+    public ApplicationUser? AssignedTo { get; set; }
+    public bool IsMaterialsRelated { get; set; }
+    public DateTime? DueAt { get; set; }
+    public DateTime? ClosedAt { get; set; }
+    public string? ClosedById { get; set; }
+    public ApplicationUser? ClosedBy { get; set; }
+    [ConcurrencyCheck] public Guid RowVersion { get; set; } = Guid.NewGuid();
+    public ICollection<RfiResponse> Responses { get; set; } = [];
+    public ICollection<RfiHistory> History { get; set; } = [];
+    public ICollection<RfiTaskLink> TaskLinks { get; set; } = [];
 }

@@ -118,6 +118,14 @@ public static class DbInitializer
                 throw new InvalidOperationException(
                     $"Không thể áp dụng migration TASK-09 vì mã thiết bị bị trùng sau chuẩn hóa: {string.Join(", ", duplicateCodes)}.");
         }
+        if (pending.Any(migration => migration.EndsWith("_Task11QualityCompletion", StringComparison.Ordinal)) &&
+            !string.Equals(configuration["CPMS_ALLOW_TASK11_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                "Migration TASK-11 chưa được cho phép. Sao lưu và kiểm chứng trên DB riêng trước khi đặt CPMS_ALLOW_TASK11_MIGRATION=true.");
+        if (pending.Any(migration => migration.EndsWith("_Task12CostHandoverReporting", StringComparison.Ordinal)) &&
+            !string.Equals(configuration["CPMS_ALLOW_TASK12_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                "Migration TASK-12 chưa được cho phép. Sao lưu và kiểm chứng trên DB TASK-12 riêng trước khi đặt CPMS_ALLOW_TASK12_MIGRATION=true.");
         await dbContext.Database.MigrateAsync(cancellationToken);
     }
 

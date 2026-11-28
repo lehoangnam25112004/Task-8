@@ -1,0 +1,33 @@
+@model ConstructionProjectManagement.ViewModels.QualityDetailsViewModel
+@using ConstructionProjectManagement.Models
+@using ConstructionProjectManagement.Helpers
+<h2 class="h5 mt-4">Đầu việc khắc phục / Punch List</h2>
+<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>Đầu việc</th><th>Người nhận / hạn</th><th>Trạng thái / lịch sử</th><th>Thao tác</th></tr></thead><tbody>
+@foreach(var item in Model.PunchItems)
+{
+    <tr><td class="text-break">@item.Description<small class="d-block">@item.Resolution</small></td>
+        <td>@(item.AssignedTo?.FullName ?? item.AssignedTo?.UserName)<small class="d-block">@QualityTime.Display(item.DueDate)</small></td>
+        <td>@item.Status.DisplayName()<details><summary>Lịch sử</summary>@foreach(var history in item.History.OrderBy(log => log.ChangedAt).ThenBy(log => log.Id)){<p>@QualityTime.Display(history.ChangedAt) · @history.ActorDisplayName · @history.FromStatus.DisplayName() → @history.ToStatus.DisplayName()<br />@history.Note</p>}</details></td>
+        <td>
+        @if (Model.CanManagePunch && item.Status is PunchListStatus.Open or PunchListStatus.InProgress or PunchListStatus.Resolved)
+        {
+            <form asp-action="SavePunchItem" method="post" class="mb-2"><partial name="_RecordToken" model="Model" /><input type="hidden" name="ItemId" value="@item.Id" /><input type="hidden" name="Status" value="InProgress" />
+                <select name="AssignedToId" class="form-select form-select-sm" required>@foreach(var user in Model.Users){<option value="@user.Id" selected="@(item.AssignedToId == user.Id)">@(user.FullName ?? user.UserName)</option>}</select>
+                <label class="form-label">Hạn (UTC+07)</label><input name="DueDate" type="datetime-local" value="@QualityTime.Input(item.DueDate)" class="form-control form-control-sm" required /><input name="Note" maxlength="4000" class="form-control form-control-sm" placeholder="Ghi chú chuyển giao" /><button class="btn btn-sm btn-outline-primary">Phân công / chuyển giao</button>
+            </form>
+        }
+        @if (item.Status == PunchListStatus.InProgress && Model.Access.CanWrite(Model.Incident?.ProjectId ?? Model.Inspection!.ProjectId) && (Model.Access.IsManager || item.AssignedToId == Model.Access.UserId && (Model.Access.Roles.Contains("Worker") || Model.Access.Roles.Contains("Materials Staff") && (Model.Incident?.Category == IncidentCategory.Materials || Model.Inspection?.IsMaterialsRelated == true))) && Model.Incident?.Status != IncidentStatus.Closed && Model.Inspection?.AcceptedAt is null)
+        {
+            <form asp-action="SavePunchItem" method="post"><partial name="_RecordToken" model="Model" /><input type="hidden" name="ItemId" value="@item.Id" /><input type="hidden" name="Status" value="Resolved" /><input name="Note" maxlength="4000" class="form-control form-control-sm" placeholder="Nội dung khắc phục" required /><button class="btn btn-sm btn-outline-success">Báo khắc phục</button></form>
+        }
+        @if (Model.CanManagePunch && item.Status == PunchListStatus.Resolved && item.AssignedToId != Model.Access.UserId)
+        {
+            <form asp-action="SavePunchItem" method="post"><partial name="_RecordToken" model="Model" /><input type="hidden" name="ItemId" value="@item.Id" /><input type="hidden" name="Status" value="Verified" /><input name="Note" maxlength="4000" class="form-control form-control-sm" placeholder="Nội dung xác minh độc lập" required /><button class="btn btn-sm btn-success">Xác minh</button></form>
+        }
+        </td></tr>
+}
+</tbody></table></div>
+@if(Model.CanManagePunch)
+{
+    <form asp-action="SavePunchItem" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><input type="hidden" name="Status" value="Open" /><label class="form-label">Đầu việc khắc phục mới</label><textarea name="Description" maxlength="4000" class="form-control mb-2" required></textarea><button class="btn btn-outline-primary">Thêm đầu việc</button></form>
+}

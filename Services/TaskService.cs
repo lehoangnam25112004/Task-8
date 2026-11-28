@@ -132,19 +132,19 @@ public sealed class TaskService(
         };
         var createInspection = proposedStatus == TaskStatusModel.PendingInspection &&
             existing.Status != TaskStatusModel.PendingInspection;
-        if (createInspection && await dbContext.InspectionRequests.AnyAsync(
-            item => item.TaskId == existing.Id && item.Result == InspectionResult.Pending, cancellationToken))
-            return (false, "Công việc đã có yêu cầu nghiệm thu đang chờ xử lý.");
+        if (createInspection)
+        {
+            var inspectionError = await InspectionWorkflow.ValidateNewAsync(dbContext, existing,
+                task.RequiresInspection, cancellationToken);
+            if (inspectionError is not null) return (false, inspectionError);
+        }
         validationError = await new TaskLifecycle(dbContext).ValidateChangeAsync(validationTask, proposedStatus,
             task.PercentComplete, assigneeIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Count(),
             delayReason, task.CancelReason, inspectionRequested: createInspection, cancellationToken: cancellationToken);
         if (validationError is not null) return (false, validationError);
 
         if (createInspection)
-            dbContext.InspectionRequests.Add(new InspectionRequest
-            {
-                ProjectId = existing.ProjectId, TaskId = existing.Id, RequestedById = userId
-            });
+            await InspectionWorkflow.StageAsync(dbContext, existing, userId, cancellationToken);
         var audit = new TaskAuditService(dbContext);
         void Change(string action, string field, string? before, string? after)
         {

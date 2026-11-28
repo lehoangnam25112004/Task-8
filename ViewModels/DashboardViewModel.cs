@@ -10,5 +10,8 @@ public sealed class DashboardViewModel
     public int OverdueTaskCount { get; init; }
     public int PendingMaterialRequestCount { get; init; }
     public int PendingInspectionCount { get; init; }
+    public int OpenIncidentCount { get; init; }
+    public int OpenRfiCount { get; init; }
+    public int OverdueQualityCount { get; init; }
     public decimal TotalExpense { get; init; }
 }

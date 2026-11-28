@@ -1,0 +1,87 @@
+@model ConstructionProjectManagement.ViewModels.QualityDetailsViewModel
+@using ConstructionProjectManagement.Models
+@using ConstructionProjectManagement.Helpers
+@{ ViewData["Title"] = "Chi tiết hồ sơ Quality"; }
+<div class="d-flex justify-content-between align-items-center"><h1 class="h3">Chi tiết hồ sơ Quality</h1><a asp-action="Index" class="btn btn-outline-secondary">Danh sách</a></div>
+@if(TempData["ErrorMessage"] is string error){<div class="alert alert-danger">@error</div>}
+@if(TempData["SuccessMessage"] is string success){<div class="alert alert-success">@success</div>}
+@if(Model.Incident is Incident incident)
+{
+    <h2 class="h4">@incident.Title</h2><p>@(incident.IncidentCode ?? $"#{incident.Id}") · @incident.Project.ProjectCode · <strong>@incident.Status.DisplayName()</strong></p>
+    <p>@incident.Category.DisplayName() / @incident.Severity.DisplayName() / @incident.Priority.DisplayName() · @incident.LocationArea</p>
+    <p>Xảy ra: @QualityTime.Display(incident.OccurredAt) · Hạn: @QualityTime.Display(incident.DueAt)</p>
+    <p>Người lập: @(incident.ReportedBy.FullName ?? incident.ReportedBy.UserName) · Người xử lý: @(incident.AssignedTo?.FullName ?? incident.AssignedTo?.UserName)</p>
+    @if(incident.Task is not null){<p>Công việc: <a asp-controller="Tasks" asp-action="Details" asp-route-id="@incident.TaskId">@incident.Task.Title</a></p>}
+    <p class="text-break" style="white-space: pre-wrap">@incident.Description</p>
+    <p>Nguyên nhân: @incident.RootCause</p><p>Khắc phục: @incident.Resolution · @QualityTime.Display(incident.ResolvedAt)</p>
+    @if(Model.Access.CanManage(incident.ProjectId) && incident.Status is IncidentStatus.Open or IncidentStatus.InProgress)
+    {
+        <form asp-action="UpdateIncident" method="post" class="card card-body mb-2"><partial name="_RecordToken" model="Model" /><input type="hidden" name="Action" value="Assign" />
+            <label class="form-label">Người xử lý</label><select name="AssignedToId" class="form-select mb-2" required>@foreach(var user in Model.Users){<option value="@user.Id" selected="@(user.Id == incident.AssignedToId)">@(user.FullName ?? user.UserName)</option>}</select>
+            <label class="form-label">Hạn xử lý (UTC+07)</label><input name="DueAt" type="datetime-local" value="@QualityTime.Input(incident.DueAt)" class="form-control mb-2" required />
+            <textarea name="RootCause" maxlength="4000" class="form-control mb-2" placeholder="Điều tra nguyên nhân">@incident.RootCause</textarea><input name="Note" maxlength="4000" class="form-control mb-2" placeholder="Nội dung phân công / chuyển giao" /><button class="btn btn-primary">Phân công xử lý</button>
+        </form>
+    }
+    @if(Model.Access.CanResolve(incident) && incident.Status == IncidentStatus.InProgress)
+    {
+        <form asp-action="UpdateIncident" method="post" class="card card-body mb-2"><partial name="_RecordToken" model="Model" /><input type="hidden" name="Action" value="Resolve" /><textarea name="RootCause" maxlength="4000" class="form-control mb-2" placeholder="Nguyên nhân gốc (bắt buộc khi ảnh hưởng cao/nghiêm trọng)">@incident.RootCause</textarea><textarea name="Note" maxlength="4000" class="form-control mb-2" placeholder="Phương án khắc phục (cần liên kết minh chứng)" required></textarea><button class="btn btn-success">Báo hoàn tất khắc phục</button></form>
+    }
+    @if(Model.Access.CanManage(incident.ProjectId) && (incident.Status == IncidentStatus.Closed || incident.Status == IncidentStatus.Resolved && incident.AssignedToId != Model.Access.UserId))
+    {
+        <form asp-action="UpdateIncident" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><input type="hidden" name="Action" value="@(incident.Status == IncidentStatus.Closed ? "Reopen" : "Close")" /><textarea name="Note" maxlength="4000" class="form-control mb-2" placeholder="Nội dung xác minh / lý do mở lại ngoại lệ" required></textarea><button class="btn btn-outline-danger">@(incident.Status == IncidentStatus.Closed ? "Mở lại có lý do" : "Xác minh và đóng")</button></form>
+    }
+    <h2 class="h5 mt-4">Lịch sử sự cố</h2>
+    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Thời điểm</th><th>Người thực hiện</th><th>Thay đổi</th><th>Nội dung</th></tr></thead><tbody>@foreach(var log in incident.History.OrderByDescending(item => item.ChangedAt).ThenByDescending(item => item.Id)){<tr><td>@QualityTime.Display(log.ChangedAt)</td><td>@log.ActorDisplayName</td><td>@log.FromStatus.DisplayName() → @log.ToStatus.DisplayName()</td><td class="text-break">@log.Note</td></tr>}</tbody></table></div>
+}
+@if(Model.Rfi is RfiRequest rfi)
+{
+    <h2 class="h4">@rfi.Subject</h2><p>@(rfi.RfiCode ?? $"#{rfi.Id}") · @rfi.Project.ProjectCode · <strong>@rfi.Status.DisplayName()</strong></p><p class="text-break" style="white-space: pre-wrap">@rfi.Question</p>
+    <p>Người trả lời: @(rfi.AssignedTo?.FullName ?? rfi.AssignedTo?.UserName) · Hạn: @QualityTime.Display(rfi.DueAt) · Đóng: @QualityTime.Display(rfi.ClosedAt)</p>
+    @if(rfi.TaskId.HasValue){<a asp-controller="Tasks" asp-action="Details" asp-route-id="@rfi.TaskId">Công việc chính #@rfi.TaskId</a>}
+    <ul>@foreach(var link in rfi.TaskLinks){<li><a asp-controller="Tasks" asp-action="Details" asp-route-id="@link.TaskId">@link.Task.Title</a> @link.Note</li>}</ul>
+    @if(Model.Access.CanRespond(rfi)){<a asp-action="RespondRfi" asp-route-id="@rfi.Id" class="btn btn-primary">Phản hồi phiên bản mới</a>}
+    @if(Model.Access.CanManage(rfi.ProjectId) && rfi.Status != RfiStatus.Closed)
+    {
+        <form asp-action="UpdateRfi" method="post" class="card card-body mt-2"><partial name="_RecordToken" model="Model" /><input type="hidden" name="Action" value="Assign" /><label class="form-label">Giao người trả lời</label><select name="AssignedToId" class="form-select mb-2" required>@foreach(var user in Model.Users){<option value="@user.Id" selected="@(user.Id == rfi.AssignedToId)">@(user.FullName ?? user.UserName)</option>}</select><label class="form-label">Hạn (UTC+07)</label><input name="DueAt" type="datetime-local" value="@QualityTime.Input(rfi.DueAt)" class="form-control mb-2" required /><input name="Note" maxlength="4000" class="form-control mb-2" placeholder="Ghi chú" /><button class="btn btn-outline-primary">Phân công phản hồi</button></form>
+    }
+    <h2 class="h5 mt-4">Các phiên bản phản hồi</h2>
+    @foreach(var response in rfi.Responses.OrderByDescending(item => item.RevisionNo))
+    {
+        <section class="card card-body mb-2"><h3 class="h6">Phiên bản @response.RevisionNo · @response.ActorDisplayName · @QualityTime.Display(response.RespondedAt) @(response.IsAccepted ? "· Đã chấp nhận" : "") @(response.IsLegacy ? "· Dữ liệu legacy" : "")</h3><p class="text-break" style="white-space: pre-wrap">@response.ResponseText</p></section>
+    }
+    @if(Model.Access.CanCloseRfi(rfi) && rfi.Status == RfiStatus.Answered)
+    {
+        <form asp-action="UpdateRfi" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><input type="hidden" name="ResponseId" value="@rfi.Responses.OrderByDescending(item => item.RevisionNo).FirstOrDefault()?.Id" /><textarea name="Note" maxlength="4000" class="form-control mb-2" placeholder="Nội dung làm rõ / lý do ngoại lệ"></textarea><div class="d-inline-flex gap-1"><button name="Action" value="Close" class="btn btn-success">Chấp nhận phản hồi mới nhất và đóng</button><button name="Action" value="Clarify" class="btn btn-outline-primary">Yêu cầu làm rõ thêm</button></div></form>
+    }
+    <h2 class="h5 mt-4">Lịch sử RFI</h2>
+    @foreach(var log in rfi.History.OrderByDescending(item => item.ChangedAt).ThenByDescending(item => item.Id)){<p>@QualityTime.Display(log.ChangedAt) · @log.ActorDisplayName · @log.FromStatus.DisplayName() → @log.ToStatus.DisplayName()<br />@log.Note</p>}
+}
+@if(Model.Inspection is InspectionRequest inspection)
+{
+    <h2 class="h4">Kiểm tra: @inspection.Task.Title</h2><p>@(inspection.InspectionCode ?? $"#{inspection.Id}") · @inspection.Project.ProjectCode · <strong>@inspection.Result.DisplayName()</strong></p>
+    <p>WBS: @inspection.Task.WorkItem?.Name · Vị trí: @inspection.LocationArea · Lịch: @QualityTime.Display(inspection.ScheduledAt)</p>
+    <p>Người yêu cầu: @(inspection.RequestedBy.FullName ?? inspection.RequestedBy.UserName) · @QualityTime.Display(inspection.RequestedAt)</p>
+    <p class="text-break">@inspection.ChecklistSummary</p><p>Kết quả: @inspection.ResultNotes</p><p>Khắc phục: @inspection.CorrectiveAction</p>
+    @if(!Model.IsLatest){<div class="alert alert-info">Yêu cầu cũ: kết quả không thay đổi trạng thái hoặc tiến độ hiện hành của công việc.</div>}
+    @if(Model.Access.CanRecord(inspection))
+    {
+        <form asp-action="RecordInspection" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><select name="Result" class="form-select mb-2"><option value="Passed">Đạt</option><option value="Failed">Không đạt</option></select><input name="Notes" maxlength="4000" class="form-control mb-2" placeholder="Kết quả kiểm tra" /><input name="CorrectiveAction" maxlength="4000" class="form-control mb-2" placeholder="Khắc phục nếu không đạt" /><input name="NewPercentComplete" type="number" min="0" max="99.99" step="any" class="form-control mb-2" placeholder="% mới dưới 100 nếu không đạt" /><input name="DelayReason" maxlength="500" class="form-control mb-2" placeholder="Lý do chậm nếu quá hạn" /><button class="btn btn-primary">Lưu kết quả kiểm tra</button></form>
+    }
+    <h2 class="h5 mt-4">Nghiệm thu chính thức</h2><p>Người được giao: @(inspection.AssignedAcceptanceTo?.FullName ?? inspection.AssignedAcceptanceTo?.UserName) · Người xác nhận: @(inspection.AcceptedBy?.FullName ?? inspection.AcceptedBy?.UserName) · @QualityTime.Display(inspection.AcceptedAt)</p><p>@inspection.AcceptanceNote</p>
+    @if(Model.Access.CanManage(inspection.ProjectId) && !inspection.AcceptedAt.HasValue)
+    {
+        <form asp-action="AssignAcceptance" method="post" class="card card-body mb-2"><partial name="_RecordToken" model="Model" /><label class="form-label">Giao / chuyển giao người nghiệm thu độc lập</label><select name="AssignedAcceptanceToId" class="form-select mb-2" required>@foreach(var user in Model.Users.Where(user => user.Id != inspection.RequestedById)){<option value="@user.Id" selected="@(user.Id == inspection.AssignedAcceptanceToId)">@(user.FullName ?? user.UserName)</option>}</select><button class="btn btn-outline-primary">Giao người nghiệm thu</button></form>
+    }
+    @if(Model.Access.CanPrint(inspection) && inspection.Result == InspectionResult.Passed && Model.IsLatest)
+    {
+        @if(inspection.AcceptedAt.HasValue){<a asp-action="Print" asp-route-id="@inspection.Id" class="btn btn-outline-primary" target="_blank" rel="noopener">In / Xuất PDF biên bản A4</a>}
+        else if(Model.Access.CanAccept(inspection))
+        {
+            <form asp-action="AcceptInspection" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><label class="form-label">Biên bản đã phê duyệt và liên kết</label><select name="DocumentVersionId" class="form-select mb-2" required><option value="">-- Chọn biên bản --</option>@foreach(var link in Model.Documents.Where(item => item.DocumentVersion.ApprovalStatus == DocumentApprovalStatus.Approved)){<option value="@link.DocumentVersionId">@link.ProjectDocument.DocumentCode / v@link.DocumentVersion.VersionNumber</option>}</select><textarea name="Note" maxlength="4000" class="form-control mb-2" placeholder="Nội dung nghiệm thu / lý do ngoại lệ với Admin"></textarea><button class="btn btn-success">Xác nhận nghiệm thu chính thức</button></form>
+        }
+    }
+    <h2 class="h5 mt-4">Lịch sử kiểm tra / nghiệm thu</h2>
+    <div class="table-responsive"><table class="table table-sm"><thead><tr><th>Thời điểm</th><th>Người thực hiện</th><th>Kết quả</th><th>Nội dung</th></tr></thead><tbody>@foreach(var log in inspection.History.OrderByDescending(item => item.InspectedAt).ThenByDescending(item => item.Id)){<tr><td>@QualityTime.Display(log.InspectedAt)</td><td>@(log.ActorDisplayName ?? log.InspectedBy.FullName ?? log.InspectedBy.UserName ?? log.InspectedById)</td><td>@log.FromResult?.DisplayName() → @(log.ToResult ?? log.Result).DisplayName()</td><td class="text-break">@(log.SummaryVietnamese ?? log.Notes)<small class="d-block">@log.CorrectiveActionSnapshot</small></td></tr>}</tbody></table></div>
+}
+<partial name="_Evidence" model="Model" />
+@if(Model.Rfi is null){<partial name="_PunchList" model="Model" />}

@@ -1,4 +1,8 @@
 @model ConstructionProjectManagement.ViewModels.RfiRespondViewModel
 @{ ViewData["Title"] = "Phản hồi RFI"; }
 <h1 class="h3 mb-3">Phản hồi RFI</h1>
-<form asp-action="RespondRfi" method="post" class="card card-body"><div asp-validation-summary="ModelOnly" class="text-danger"></div><label asp-for="Response" class="form-label">Phản hồi</label><textarea asp-for="Response" class="form-control mb-3"></textarea><button class="btn btn-primary">Lưu phản hồi</button></form>
+@if (ViewBag.Rfi is ConstructionProjectManagement.Models.RfiRequest rfi)
+{
+    <h2 class="h5">@rfi.Subject</h2><p class="text-break" style="white-space: pre-wrap">@rfi.Question</p>
+}
+<form asp-action="RespondRfi" method="post" class="card card-body"><input asp-for="RowVersion" type="hidden" /><div asp-validation-summary="All" class="text-danger"></div><label asp-for="Response" class="form-label">Phản hồi (phát hành phiên bản mới)</label><textarea asp-for="Response" class="form-control mb-3"></textarea><button class="btn btn-primary">Lưu phản hồi</button></form>

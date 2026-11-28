@@ -126,7 +126,8 @@ public sealed class Task08MigrationTests
             DbInitializer.ApplyMigrationsAsync(db, new ConfigurationBuilder().Build()));
         Assert.Contains("CPMS_ALLOW_TASK08_MIGRATION", error.Message);
         var allowed = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            { ["CPMS_ALLOW_TASK08_MIGRATION"] = "true", ["CPMS_ALLOW_TASK09_MIGRATION"] = "true" }).Build();
+            { ["CPMS_ALLOW_TASK08_MIGRATION"] = "true", ["CPMS_ALLOW_TASK09_MIGRATION"] = "true",
+              ["CPMS_ALLOW_TASK11_MIGRATION"] = "true" }).Build();
         await DbInitializer.ApplyMigrationsAsync(db, allowed);
         await DbInitializer.ApplyMigrationsAsync(db, allowed);
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());

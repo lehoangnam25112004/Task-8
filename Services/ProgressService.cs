@@ -90,19 +90,19 @@ public sealed class ProgressService(ApplicationDbContext dbContext) : IProgressS
             task.Status != TaskStatusModel.PendingInspection;
         if (createInspection && !access.CanWriteQuality(task.ProjectId))
             return (false, "Chỉ người có quyền nghiệm thu mới được gửi yêu cầu nghiệm thu.");
-        if (createInspection && await dbContext.InspectionRequests.AnyAsync(
-            item => item.TaskId == task.Id && item.Result == InspectionResult.Pending, cancellationToken))
-            return (false, "Công việc đã có yêu cầu nghiệm thu đang chờ xử lý.");
+        if (createInspection)
+        {
+            var inspectionError = await InspectionWorkflow.ValidateNewAsync(dbContext, task,
+                task.RequiresInspection, cancellationToken);
+            if (inspectionError is not null) return (false, inspectionError);
+        }
         var error = await lifecycle.ValidateChangeAsync(task, status, percentComplete, task.Assignments.Count,
             delayReason, reason, inspectionRequested: createInspection, reopen: reopen, cancellationToken: cancellationToken);
         if (error is not null) return (false, error);
 
         if (createInspection)
         {
-            dbContext.InspectionRequests.Add(new InspectionRequest
-            {
-                ProjectId = task.ProjectId, TaskId = task.Id, RequestedById = userId
-            });
+            await InspectionWorkflow.StageAsync(dbContext, task, userId, cancellationToken);
         }
         if (status == TaskStatusModel.Cancelled) task.CancelReason = reason?.Trim();
         if (status == TaskStatusModel.Cancelled || reopen)

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.Sqlite;
 using ConstructionProjectManagement.Services;
+using ConstructionProjectManagement.Helpers;
 using TaskEntity = ConstructionProjectManagement.Models.Task;
 
 namespace ConstructionProjectManagement.Data;
@@ -22,6 +23,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                     out var quantity) && MaterialQuantity.IsValid(quantity, true), isDeterministic: true);
             connection.CreateFunction<decimal, decimal, int>("cpms_compare_material_quantities",
                 decimal.Compare, isDeterministic: true);
+            connection.CreateFunction<string, long, bool>("cpms_valid_task12_amount",
+                (value, allowZero) => Task12Rules.ValidAmountText(value, allowZero != 0), isDeterministic: true);
         }
     }
 
@@ -110,10 +113,29 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<InspectionRequest> InspectionRequests => Set<InspectionRequest>();
 
     public DbSet<InspectionHistory> InspectionHistories => Set<InspectionHistory>();
+    public DbSet<IncidentHistory> IncidentHistories => Set<IncidentHistory>();
+    public DbSet<RfiResponse> RfiResponses => Set<RfiResponse>();
+    public DbSet<RfiHistory> RfiHistories => Set<RfiHistory>();
+    public DbSet<RfiTaskLink> RfiTaskLinks => Set<RfiTaskLink>();
+    public DbSet<QualityDocumentLink> QualityDocumentLinks => Set<QualityDocumentLink>();
+    public DbSet<PunchListItem> PunchListItems => Set<PunchListItem>();
+    public DbSet<PunchListHistory> PunchListHistories => Set<PunchListHistory>();
 
     public DbSet<ProjectExpense> ProjectExpenses => Set<ProjectExpense>();
 
     public DbSet<ProjectHandover> ProjectHandovers => Set<ProjectHandover>();
+
+    public DbSet<ProjectBudgetVersion> ProjectBudgetVersions => Set<ProjectBudgetVersion>();
+    public DbSet<ProjectBudgetAllocation> ProjectBudgetAllocations => Set<ProjectBudgetAllocation>();
+    public DbSet<ExpenseDocumentLink> ExpenseDocumentLinks => Set<ExpenseDocumentLink>();
+    public DbSet<ExpenseHistory> ExpenseHistories => Set<ExpenseHistory>();
+    public DbSet<ChecklistTemplateVersion> ChecklistTemplateVersions => Set<ChecklistTemplateVersion>();
+    public DbSet<HandoverItem> HandoverItems => Set<HandoverItem>();
+    public DbSet<HandoverChecklistItem> HandoverChecklistItems => Set<HandoverChecklistItem>();
+    public DbSet<HandoverDocumentLink> HandoverDocumentLinks => Set<HandoverDocumentLink>();
+    public DbSet<HandoverInspectionLink> HandoverInspectionLinks => Set<HandoverInspectionLink>();
+    public DbSet<HandoverHistory> HandoverHistories => Set<HandoverHistory>();
+    public DbSet<ReportSnapshot> ReportSnapshots => Set<ReportSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -844,12 +866,72 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .HasOne(item => item.InspectedBy).WithMany()
             .HasForeignKey(item => item.InspectedById).OnDelete(DeleteBehavior.Restrict);
 
+        builder.Entity<Incident>().HasIndex(item => item.ProjectId);
+        builder.Entity<RfiRequest>().HasIndex(item => item.ProjectId);
+        builder.Entity<InspectionRequest>().HasIndex(item => item.ProjectId);
+        builder.Entity<Incident>().HasIndex(item => new { item.ProjectId, item.IncidentCode }).IsUnique();
+        builder.Entity<RfiRequest>().HasIndex(item => new { item.ProjectId, item.RfiCode }).IsUnique();
+        builder.Entity<InspectionRequest>().HasIndex(item => new { item.ProjectId, item.InspectionCode }).IsUnique();
+        builder.Entity<RfiRequest>().HasOne(item => item.AssignedTo).WithMany()
+            .HasForeignKey(item => item.AssignedToId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RfiRequest>().HasOne(item => item.ClosedBy).WithMany()
+            .HasForeignKey(item => item.ClosedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<InspectionRequest>().HasOne(item => item.AssignedAcceptanceTo).WithMany()
+            .HasForeignKey(item => item.AssignedAcceptanceToId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<InspectionRequest>().HasOne(item => item.AcceptedBy).WithMany()
+            .HasForeignKey(item => item.AcceptedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<InspectionRequest>().HasOne(item => item.AcceptanceDocumentVersion).WithMany()
+            .HasForeignKey(item => item.AcceptanceDocumentVersionId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<IncidentHistory>().HasOne(item => item.Incident).WithMany(item => item.History)
+            .HasForeignKey(item => item.IncidentId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<IncidentHistory>().HasOne(item => item.ChangedBy).WithMany()
+            .HasForeignKey(item => item.ChangedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RfiHistory>().HasOne(item => item.RfiRequest).WithMany(item => item.History)
+            .HasForeignKey(item => item.RfiRequestId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RfiHistory>().HasOne(item => item.ChangedBy).WithMany()
+            .HasForeignKey(item => item.ChangedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RfiResponse>().HasOne(item => item.RfiRequest).WithMany(item => item.Responses)
+            .HasForeignKey(item => item.RfiRequestId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RfiResponse>().HasOne(item => item.RespondedBy).WithMany()
+            .HasForeignKey(item => item.RespondedById).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RfiResponse>().HasIndex(item => new { item.RfiRequestId, item.RevisionNo }).IsUnique();
+        builder.Entity<RfiTaskLink>().HasOne(item => item.RfiRequest).WithMany(item => item.TaskLinks)
+            .HasForeignKey(item => item.RfiRequestId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RfiTaskLink>().HasOne(item => item.Task).WithMany()
+            .HasForeignKey(item => item.TaskId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<RfiTaskLink>().HasIndex(item => new { item.RfiRequestId, item.TaskId }).IsUnique();
+        builder.Entity<QualityDocumentLink>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_QualityDocumentLink_Parent",
+                "(IncidentId IS NOT NULL) + (RfiRequestId IS NOT NULL) + (InspectionRequestId IS NOT NULL) = 1"));
+            entity.HasOne(item => item.Incident).WithMany().HasForeignKey(item => item.IncidentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.RfiRequest).WithMany().HasForeignKey(item => item.RfiRequestId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.InspectionRequest).WithMany().HasForeignKey(item => item.InspectionRequestId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.ProjectDocument).WithMany().HasForeignKey(item => item.ProjectDocumentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.DocumentVersion).WithMany().HasForeignKey(item => item.DocumentVersionId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.LinkedBy).WithMany().HasForeignKey(item => item.LinkedById).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<PunchListItem>(entity =>
+        {
+            entity.ToTable(table => table.HasCheckConstraint("CK_PunchListItem_Parent",
+                "(IncidentId IS NOT NULL) + (InspectionRequestId IS NOT NULL) = 1"));
+            entity.HasOne(item => item.Incident).WithMany().HasForeignKey(item => item.IncidentId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.InspectionRequest).WithMany().HasForeignKey(item => item.InspectionRequestId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.AssignedTo).WithMany().HasForeignKey(item => item.AssignedToId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(item => item.VerifiedBy).WithMany().HasForeignKey(item => item.VerifiedById).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<PunchListHistory>().HasOne(item => item.PunchListItem).WithMany(item => item.History)
+            .HasForeignKey(item => item.PunchListItemId).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<PunchListHistory>().HasOne(item => item.ChangedBy).WithMany()
+            .HasForeignKey(item => item.ChangedById).OnDelete(DeleteBehavior.Restrict);
+
         builder.Entity<EquipmentAssignment>()
             .HasOne(assignment => assignment.Project)
             .WithMany()
             .HasForeignKey(assignment => assignment.ProjectId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        Task12ModelConfiguration.Configure(builder);
         builder.Entity<ProjectExpense>()
             .Property(expense => expense.Amount).HasPrecision(18, 2);
         builder.Entity<ProjectExpense>()
@@ -952,6 +1034,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         PrepareMaterialChanges();
         EnsureDocumentHistoryIsImmutable();
         EnsureConstructionLogHistoryIsImmutable();
+        PrepareQualityChanges();
+        PrepareTask12Changes();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -963,7 +1047,110 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         PrepareMaterialChanges();
         EnsureDocumentHistoryIsImmutable();
         EnsureConstructionLogHistoryIsImmutable();
+        PrepareQualityChanges();
+        PrepareTask12Changes();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void PrepareTask12Changes()
+    {
+        EnsureAppendOnly<Task12AuditLog>();
+        EnsureAppendOnly<ExpenseHistory>();
+        EnsureAppendOnly<HandoverHistory>();
+        EnsureAppendOnly<ExpenseDocumentLink>();
+        EnsureAppendOnly<HandoverDocumentLink>();
+        EnsureAppendOnly<HandoverInspectionLink>();
+        EnsureAppendOnly<ChecklistTemplateVersion>();
+        foreach (var entry in ChangeTracker.Entries<ProjectExpense>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted &&
+                entry.OriginalValues.GetValue<ExpenseStatus?>(nameof(ProjectExpense.Status)) is null or ExpenseStatus.Confirmed)
+                throw new InvalidOperationException("Chi phí legacy hoặc đã xác nhận không được sửa/xóa; hãy lập bản điều chỉnh.");
+            if (entry.State == EntityState.Modified) entry.Entity.RowVersion = Guid.NewGuid();
+        }
+        foreach (var entry in ChangeTracker.Entries<ProjectHandover>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted &&
+                entry.OriginalValues.GetValue<HandoverStatus?>(nameof(ProjectHandover.Status)) is null or HandoverStatus.Accepted)
+                throw new InvalidOperationException("Bàn giao legacy hoặc đã tiếp nhận không được sửa/xóa; hãy lập biên bản bổ sung.");
+            if (entry.State == EntityState.Modified) entry.Entity.RowVersion = Guid.NewGuid();
+        }
+        foreach (var entry in ChangeTracker.Entries<ProjectBudgetVersion>())
+        {
+            var originalStatus = entry.OriginalValues.GetValue<BudgetVersionStatus>(nameof(ProjectBudgetVersion.Status));
+            if (entry.State == EntityState.Deleted ||
+                entry.State == EntityState.Modified &&
+                originalStatus != BudgetVersionStatus.Draft &&
+                (originalStatus != BudgetVersionStatus.Approved || entry.Entity.Status != BudgetVersionStatus.Superseded ||
+                 entry.Properties.Any(x => x.IsModified && x.Metadata.Name is not (nameof(ProjectBudgetVersion.Status) or nameof(ProjectBudgetVersion.RowVersion)))))
+                throw new InvalidOperationException("Không được ghi đè dự toán đã phê duyệt.");
+            if (entry.State == EntityState.Modified) entry.Entity.RowVersion = Guid.NewGuid();
+        }
+        foreach (var entry in ChangeTracker.Entries<ReportSnapshot>())
+        {
+            if (entry.State == EntityState.Deleted ||
+                entry.State == EntityState.Modified && (entry.OriginalValues.GetValue<DateTime?>(nameof(ReportSnapshot.PublishedToClientAt)).HasValue ||
+                entry.Properties.Any(x => x.IsModified && x.Metadata.Name is not
+                    (nameof(ReportSnapshot.PublishedToClientById) or nameof(ReportSnapshot.PublishedToClientAt) or nameof(ReportSnapshot.PublicationReason) or nameof(ReportSnapshot.RowVersion)))))
+                throw new InvalidOperationException("Không được sửa/xóa nội dung báo cáo đã chốt.");
+            if (entry.State == EntityState.Modified) entry.Entity.RowVersion = Guid.NewGuid();
+        }
+        foreach (var entry in ChangeTracker.Entries<ProjectBudgetAllocation>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            if (ProjectBudgetVersions.AsNoTracking().Any(x =>
+                (x.Id == entry.Entity.BudgetVersionId || x.Id == entry.OriginalValues.GetValue<int>(nameof(ProjectBudgetAllocation.BudgetVersionId))) &&
+                x.Status != BudgetVersionStatus.Draft))
+                throw new InvalidOperationException("Không được sửa phân bổ của dự toán đã phê duyệt.");
+        foreach (var entry in ChangeTracker.Entries<ExpenseDocumentLink>().Where(x => x.State == EntityState.Added))
+            if (ProjectExpenses.AsNoTracking().Any(x => x.Id == entry.Entity.ProjectExpenseId &&
+                (x.Status == null || x.Status == ExpenseStatus.Confirmed)))
+                throw new InvalidOperationException("Không được thêm chứng từ vào chi phí legacy/đã xác nhận.");
+        foreach (var entry in ChangeTracker.Entries<HandoverDocumentLink>().Where(x => x.State == EntityState.Added))
+            if (ProjectHandovers.AsNoTracking().Any(x => x.Id == entry.Entity.ProjectHandoverId &&
+                (x.Status == null || x.Status == HandoverStatus.Accepted)))
+                throw new InvalidOperationException("Không được thêm hồ sơ vào bàn giao legacy/đã tiếp nhận.");
+        foreach (var entry in ChangeTracker.Entries<HandoverInspectionLink>().Where(x => x.State == EntityState.Added))
+            if (ProjectHandovers.AsNoTracking().Any(x => x.Id == entry.Entity.ProjectHandoverId &&
+                (x.Status == null || x.Status == HandoverStatus.Accepted)))
+                throw new InvalidOperationException("Không được thêm nghiệm thu vào bàn giao legacy/đã tiếp nhận.");
+        foreach (var entry in ChangeTracker.Entries<HandoverItem>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            if (ProjectHandovers.AsNoTracking().Any(x =>
+                (x.Id == entry.Entity.ProjectHandoverId || x.Id == entry.OriginalValues.GetValue<int>(nameof(HandoverItem.ProjectHandoverId))) &&
+                (x.Status == null || x.Status == HandoverStatus.Accepted)))
+                throw new InvalidOperationException("Không được sửa phạm vi bàn giao đã tiếp nhận.");
+        foreach (var entry in ChangeTracker.Entries<HandoverChecklistItem>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            if (ProjectHandovers.AsNoTracking().Any(x =>
+                (x.Id == entry.Entity.ProjectHandoverId || x.Id == entry.OriginalValues.GetValue<int>(nameof(HandoverChecklistItem.ProjectHandoverId))) &&
+                (x.Status == null || x.Status == HandoverStatus.Accepted)))
+                throw new InvalidOperationException("Không được sửa checklist bàn giao đã tiếp nhận.");
+    }
+
+    private void EnsureAppendOnly<T>() where T : class
+    {
+        if (ChangeTracker.Entries<T>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Không được sửa/xóa lịch sử, phiên bản mẫu hoặc liên kết TASK-12.");
+    }
+
+    private void PrepareQualityChanges()
+    {
+        if (ChangeTracker.Entries<IncidentHistory>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted) ||
+            ChangeTracker.Entries<RfiHistory>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted) ||
+            ChangeTracker.Entries<InspectionHistory>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted) ||
+            ChangeTracker.Entries<PunchListHistory>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted) ||
+            ChangeTracker.Entries<QualityDocumentLink>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Không được sửa hoặc xóa lịch sử và liên kết minh chứng Quality.");
+        foreach (var entry in ChangeTracker.Entries<RfiResponse>())
+        {
+            if (entry.State == EntityState.Deleted ||
+                entry.State == EntityState.Modified && entry.Properties.Any(property =>
+                    property.IsModified && property.Metadata.Name != nameof(RfiResponse.IsAccepted)))
+                throw new InvalidOperationException("Không được sửa hoặc xóa nội dung phiên bản phản hồi RFI.");
+        }
+        foreach (var entry in ChangeTracker.Entries<Incident>().Where(entry => entry.State == EntityState.Modified))
+            entry.Entity.RowVersion = Guid.NewGuid();
+        foreach (var entry in ChangeTracker.Entries<RfiRequest>().Where(entry => entry.State == EntityState.Modified))
+            entry.Entity.RowVersion = Guid.NewGuid();
+        foreach (var entry in ChangeTracker.Entries<InspectionRequest>().Where(entry => entry.State == EntityState.Modified))
+            entry.Entity.RowVersion = Guid.NewGuid();
     }
 
     private void PrepareMaterialChanges()

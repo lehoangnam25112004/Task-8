@@ -29,6 +29,7 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
     private Material _material = null!;
     private Equipment _equipment = null!;
     private ApplicationUser _user = null!;
+    private ApplicationUser _requester = null!;
 
     public async Task InitializeAsync()
     {
@@ -39,11 +40,12 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         _project = new Project { ProjectCode = "P1", Name = "Dự án 1" };
         var otherProject = new Project { ProjectCode = "P2", Name = "Dự án 2" };
         _user = new ApplicationUser { Id = "user", UserName = "user", IsActive = true };
+        _requester = new ApplicationUser { Id = "independent-requester", UserName = "independent-requester", IsActive = true };
         _ownTask = new TaskEntity { Project = _project, Title = "Công việc 1", PlannedEndDate = DateTime.UtcNow.AddDays(10) };
         _otherTask = new TaskEntity { Project = otherProject, Title = "Công việc 2", PlannedEndDate = DateTime.UtcNow.AddDays(10) };
         _material = new Material { MaterialCode = "M1", Name = "Vật tư", Unit = "cái" };
         _equipment = new Equipment { EquipmentCode = "E1", Name = "Thiết bị" };
-        _db.AddRange(_project, otherProject, _user, _ownTask, _otherTask, _material, _equipment);
+        _db.AddRange(_project, otherProject, _user, _requester, _ownTask, _otherTask, _material, _equipment);
         await _db.SaveChangesAsync();
     }
 
@@ -729,12 +731,12 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         _ownTask.Status = TaskStatus.Completed;
         _ownTask.PercentComplete = 100;
         _ownTask.ActualEndDate = DateTime.UtcNow;
-        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _user.Id };
+        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _requester.Id };
         _db.InspectionRequests.Add(inspection);
         await _db.SaveChangesAsync();
         var end = _ownTask.ActualEndDate;
         var result = await new QualityService(_db).RecordInspectionAsync(
-            inspection.Id, new InspectionResultViewModel { Result = InspectionResult.Passed }, _user.Id, ["Admin"]);
+            inspection.Id, new InspectionResultViewModel { Result = InspectionResult.Passed, RowVersion = inspection.RowVersion }, _user.Id, ["Admin"]);
         Assert.True(result.Succeeded, result.Error);
         Assert.Equal(TaskStatus.Completed, _ownTask.Status);
         Assert.Equal(end, _ownTask.ActualEndDate);
@@ -1048,13 +1050,15 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         Assert.True((await progress.UpdateAsync(_ownTask.Id, 40, TaskStatus.InProgress, null, _user.Id, roles,
             concurrencyStamp: _ownTask.ConcurrencyStamp)).Succeeded);
         var quality = new QualityService(_db);
+        _db.ProjectMembers.Add(new ProjectMember { ProjectId = _project.Id, UserId = _requester.Id, IsActive = true });
+        await _db.SaveChangesAsync();
         Assert.True((await quality.CreateInspectionAsync(
-            new InspectionCreateViewModel { TaskId = _ownTask.Id }, _user.Id, roles)).Succeeded);
+            new InspectionCreateViewModel { TaskId = _ownTask.Id }, _requester.Id, roles)).Succeeded);
         var inspection = await _db.InspectionRequests.SingleAsync();
         Assert.False((await progress.UpdateAsync(_ownTask.Id, 100, TaskStatus.Completed, null, _user.Id, roles,
             concurrencyStamp: _ownTask.ConcurrencyStamp)).Succeeded);
         Assert.True((await quality.RecordInspectionAsync(inspection.Id,
-            new InspectionResultViewModel { Result = InspectionResult.Passed }, _user.Id, roles)).Succeeded);
+            new InspectionResultViewModel { Result = InspectionResult.Passed, RowVersion = inspection.RowVersion }, _user.Id, roles)).Succeeded);
         Assert.Equal(100, _ownTask.PercentComplete);
         Assert.NotNull(_ownTask.ActualEndDate);
         Assert.False((await quality.CreateInspectionAsync(
@@ -1081,11 +1085,11 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         _ownTask.Status = TaskStatus.Completed;
         _ownTask.PercentComplete = 100;
         _ownTask.ActualEndDate = DateTime.UtcNow;
-        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _user.Id };
+        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _requester.Id };
         _db.InspectionRequests.Add(inspection);
         await _db.SaveChangesAsync();
         var service = new QualityService(_db);
-        var model = new InspectionResultViewModel { Result = InspectionResult.Failed, CorrectiveAction = "Sửa" };
+        var model = new InspectionResultViewModel { Result = InspectionResult.Failed, CorrectiveAction = "Sửa", RowVersion = inspection.RowVersion };
         Assert.False((await service.RecordInspectionAsync(inspection.Id, model, _user.Id, ["Admin"])).Succeeded);
         model.NewPercentComplete = 100;
         Assert.False((await service.RecordInspectionAsync(inspection.Id, model, _user.Id, ["Admin"])).Succeeded);
@@ -1113,7 +1117,7 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         _ownTask.ActualEndDate = end;
         var old = new InspectionRequest
         {
-            ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _user.Id,
+            ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _requester.Id,
             RequestedAt = DateTime.UtcNow.AddMinutes(-1)
         };
         var latest = new InspectionRequest
@@ -1124,7 +1128,7 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         _db.InspectionRequests.AddRange(old, latest);
         await _db.SaveChangesAsync();
         var recorded = await new QualityService(_db).RecordInspectionAsync(old.Id,
-            new InspectionResultViewModel { Result = result, CorrectiveAction = "Sửa" }, _user.Id, ["Admin"]);
+            new InspectionResultViewModel { Result = result, CorrectiveAction = "Sửa", RowVersion = old.RowVersion }, _user.Id, ["Admin"]);
         Assert.True(recorded.Succeeded, recorded.Error);
         Assert.Equal(result, old.Result);
         Assert.Equal(TaskStatus.Completed, _ownTask.Status);
@@ -1192,11 +1196,11 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         _ownTask.RequiresInspection = true;
         _ownTask.Status = TaskStatus.PendingInspection;
         _ownTask.PercentComplete = 100;
-        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _user.Id };
+        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _requester.Id };
         _db.InspectionRequests.Add(inspection);
         await _db.SaveChangesAsync();
         var result = await new QualityService(_db).RecordInspectionAsync(
-            inspection.Id, new InspectionResultViewModel { Result = InspectionResult.Passed }, _user.Id, [role]);
+            inspection.Id, new InspectionResultViewModel { Result = InspectionResult.Passed, RowVersion = inspection.RowVersion }, _user.Id, [role]);
         Assert.Equal(allowed, result.Succeeded);
         Assert.Equal(allowed ? InspectionResult.Passed : InspectionResult.Pending, inspection.Result);
     }
@@ -1210,11 +1214,11 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         _project.Status = status;
         _project.IsArchived = archived;
         _ownTask.RequiresInspection = true;
-        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _user.Id };
+        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _requester.Id };
         _db.InspectionRequests.Add(inspection);
         await _db.SaveChangesAsync();
         var result = await new QualityService(_db).RecordInspectionAsync(
-            inspection.Id, new InspectionResultViewModel { Result = InspectionResult.Passed }, _user.Id, ["Admin"]);
+            inspection.Id, new InspectionResultViewModel { Result = InspectionResult.Passed, RowVersion = inspection.RowVersion }, _user.Id, ["Admin"]);
         Assert.False(result.Succeeded);
         Assert.Equal(InspectionResult.Pending, inspection.Result);
         Assert.Empty(await _db.TaskProgressHistories.ToListAsync());
@@ -1224,11 +1228,11 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
     public async Task InspectionWrites_RejectOutsideScopeInactiveUserAndMismatchedMultiRole()
     {
         _ownTask.RequiresInspection = true;
-        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _user.Id };
+        var inspection = new InspectionRequest { ProjectId = _project.Id, TaskId = _ownTask.Id, RequestedById = _requester.Id };
         _db.InspectionRequests.Add(inspection);
         await _db.SaveChangesAsync();
         var quality = new QualityService(_db);
-        var result = new InspectionResultViewModel { Result = InspectionResult.Passed };
+        var result = new InspectionResultViewModel { Result = InspectionResult.Passed, RowVersion = inspection.RowVersion };
         Assert.False((await quality.RecordInspectionAsync(inspection.Id, result, _user.Id, ["Project Director"])).Succeeded);
         _db.ProjectMembers.Add(new ProjectMember { ProjectId = _project.Id, UserId = _user.Id, IsActive = true });
         _project.ClientName = "A";
@@ -1263,7 +1267,7 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task QualityIndex_ClientSeesOnlyInspections_MultiRoleGetsUnionWithinScope()
+    public async Task QualityIndex_ClientSeesRfisAndInspectionsButNotInternalIncidents_MultiRoleGetsUnionWithinScope()
     {
         _project.ClientName = "Client A";
         _user.OrganizationName = " client a ";
@@ -1278,9 +1282,11 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         var clientModel = Assert.IsType<QualityIndexViewModel>(Assert.IsType<ViewResult>(await client.Index(default)).Model);
         Assert.False(clientModel.CanManageQuality);
         Assert.Empty(clientModel.Incidents);
-        Assert.Empty(clientModel.Rfis);
+        Assert.Single(clientModel.Rfis);
         Assert.Single(clientModel.Inspections);
-        Assert.Empty(clientModel.WritableProjectIds);
+        Assert.Contains(_project.Id, clientModel.WritableProjectIds);
+        Assert.True(clientModel.Access!.CanCreateRfi);
+        Assert.False(clientModel.Access.CanCreateInspection);
         var union = QualityController("Client Representative", "Project Director");
         var unionModel = Assert.IsType<QualityIndexViewModel>(Assert.IsType<ViewResult>(await union.Index(default)).Model);
         Assert.True(unionModel.CanManageQuality);

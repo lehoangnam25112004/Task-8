@@ -21,4 +21,14 @@ public class Incident
     public ApplicationUser ReportedBy { get; set; } = null!;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ResolvedAt { get; set; }
+    [MaxLength(50)] public string? IncidentCode { get; set; }
+    [MaxLength(200)] public string? LocationArea { get; set; }
+    public IncidentCategory Category { get; set; } = IncidentCategory.Other;
+    public IncidentSeverity Severity { get; set; } = IncidentSeverity.Medium;
+    public DateTime? OccurredAt { get; set; }
+    public DateTime? DueAt { get; set; }
+    public bool IsInternal { get; set; } = true;
+    [MaxLength(4000)] public string? RootCause { get; set; }
+    [ConcurrencyCheck] public Guid RowVersion { get; set; } = Guid.NewGuid();
+    public ICollection<IncidentHistory> History { get; set; } = [];
 }

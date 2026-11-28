@@ -95,8 +95,8 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
     [InlineData("Project Manager", true, true, true)]
     [InlineData("Site Manager", false, true, true)]
     [InlineData("Supervising Engineer", false, true, true)]
-    [InlineData("Materials Staff", false, false, false)]
-    [InlineData("Worker", false, true, false)]
+    [InlineData("Materials Staff", false, false, true)]
+    [InlineData("Worker", false, true, true)]
     [InlineData("Client Representative", false, false, true)]
     [InlineData("AdminPM", true, true, true)]
     [InlineData("AdminPD", true, true, true)]
@@ -132,8 +132,13 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await db.SaveChangesAsync();
             activeId = active.Id;
             outsideId = outsideTask.Id;
-            var inspection = new InspectionRequest { ProjectId = fixture.ActiveId, TaskId = activeId, RequestedById = user.Id };
+            var requester = await db.Users.SingleAsync(item => item.Email ==
+                fixture.Emails[role == "Project Manager" ? "Site Manager" : "Project Manager"]);
+            var inspection = new InspectionRequest { ProjectId = fixture.ActiveId, TaskId = activeId,
+                RequestedById = requester.Id, IsMaterialsRelated = role == "Materials Staff" };
             db.InspectionRequests.Add(inspection);
+            db.RfiRequests.Add(new RfiRequest { ProjectId = fixture.ActiveId, Subject = $"{marker}-RFI",
+                Question = "Customer exchange", CreatedById = requester.Id });
             await db.SaveChangesAsync();
             inspectionId = inspection.Id;
             readOnlyIds = await db.Tasks.Where(task => task.Title.StartsWith(marker + "-UI-"))
@@ -210,11 +215,12 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
                 Assert.Contains(marker, html);
                 await page.GotoAsync($"{fixture.BaseUrl}/Quality");
                 var form = page.Locator($"form[action$='/RecordInspection']:has(input[name=id][value='{inspectionId}'])");
-                Assert.Equal(role == "Client Representative" ? 0 : 1, await form.CountAsync());
+                Assert.Equal(role is "Client Representative" or "Worker" or "Materials Staff" ? 0 : 1, await form.CountAsync());
                 if (role == "Client Representative")
                 {
                     Assert.DoesNotContain("TASK05-INCIDENT", html);
-                    Assert.DoesNotContain("TASK05-RFI", html);
+                    Assert.Contains($"{marker}-RFI", html);
+                    Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo RFI", Exact = true }).CountAsync());
                     Assert.DoesNotContain("/Quality/RecordInspection", html);
                 }
             }
@@ -312,7 +318,7 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
     }
 
     [Fact]
-    public async Task ProgressAndQuality_ClientIsReadOnlyAndSeesOnlyInspections()
+    public async Task ProgressAndQuality_ClientCannotInspectButSeesScopedRfisAndInspections()
     {
         var (active, _, _) = await SeedTasksAsync();
         await using (var db = fixture.OpenDb())
@@ -345,7 +351,8 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         var main = await page.Locator("main").InnerTextAsync();
         Assert.Contains("TASK05-ACTIVE", main);
         Assert.DoesNotContain("TASK05-INCIDENT", main);
-        Assert.DoesNotContain("TASK05-RFI", main);
+        Assert.Contains("TASK05-RFI", main);
+        Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo RFI", Exact = true }).CountAsync());
         Assert.Equal(0, await page.Locator("main form[action$='/RecordInspection']").CountAsync());
         var denied = await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Quality/CreateInspection", new() { MaxRedirects = 0 });
         Assert.Equal(302, denied.Status);

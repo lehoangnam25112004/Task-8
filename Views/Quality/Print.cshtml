@@ -1,0 +1,23 @@
+@model ConstructionProjectManagement.ViewModels.QualityDetailsViewModel
+@using ConstructionProjectManagement.Helpers
+@{ Layout = null; var item = Model.Inspection!; }
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8" /><title>Biên bản nghiệm thu @item.InspectionCode</title>
+<style>
+@@page { size: A4; margin: 16mm; }
+body { font-family: Arial, sans-serif; font-size: 11pt; line-height: 1.5; max-width: 180mm; margin: auto; color: #111; }
+h1 { font-size: 18pt; text-align: center; } h2 { font-size: 13pt; }
+p { overflow-wrap: anywhere; white-space: pre-wrap; }
+table { width: 100%; border-collapse: collapse; } th, td { border: 1px solid #555; padding: 5px; text-align: left; overflow-wrap: anywhere; }
+thead { display: table-header-group; } tr { break-inside: avoid; } .signatures { display: flex; justify-content: space-between; break-inside: avoid; }
+@@media print { .no-print { display: none; } }
+</style></head><body>
+<button class="no-print" onclick="window.print()">In / Lưu PDF</button>
+<h1>BIÊN BẢN NGHIỆM THU CÔNG VIỆC</h1>
+<p>Mã: @(item.InspectionCode ?? $"#{item.Id}")<br />Dự án: @item.Project.ProjectCode - @item.Project.Name<br />Công việc: @item.Task.Title<br />Hạng mục WBS: @item.Task.WorkItem?.Name<br />Khu vực: @item.LocationArea</p>
+<h2>Nội dung kiểm tra</h2><p>@item.ChecklistSummary</p><p>Kết quả: Đạt<br />@item.ResultNotes<br />Khắc phục: @item.CorrectiveAction</p>
+<h2>Đầu việc khắc phục đã xác minh</h2><table><thead><tr><th>Nội dung</th><th>Khắc phục / xác minh</th></tr></thead><tbody>@foreach(var punch in Model.PunchItems){<tr><td>@punch.Description</td><td>@punch.Resolution<br />@punch.VerificationNote</td></tr>}</tbody></table>
+<h2>Biên bản tham chiếu</h2>
+@foreach(var link in Model.Documents.Where(link => link.DocumentVersionId == item.AcceptanceDocumentVersionId)){<p>@link.ProjectDocument.DocumentCode - @link.ProjectDocument.Title, phiên bản @link.DocumentVersion.VersionNumber</p>}
+<p>@item.AcceptanceNote</p>
+<div class="signatures"><p>Người kiểm tra<br />@(item.InspectedBy?.FullName ?? item.InspectedBy?.UserName)<br />@QualityTime.Display(item.InspectedAt)</p><p>Người xác nhận nghiệm thu<br />@(item.AcceptedBy?.FullName ?? item.AcceptedBy?.UserName)<br />@QualityTime.Display(item.AcceptedAt)</p></div>
+</body></html>

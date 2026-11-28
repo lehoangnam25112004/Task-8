@@ -8,6 +8,11 @@
         <h1 class="h3 mb-1">Tổng quan hệ thống</h1>
         <p class="text-muted mb-0">Số liệu được lấy trực tiếp từ cơ sở dữ liệu.</p>
     </div>
+    <div class="row g-3 mt-1">
+        <div class="col-md-4"><div class="card dashboard-card"><div class="card-body"><span class="text-muted">Sự cố đang xử lý</span><p class="display-6 mb-0">@Model.OpenIncidentCount</p></div></div></div>
+        <div class="col-md-4"><div class="card dashboard-card"><div class="card-body"><span class="text-muted">RFI chưa đóng</span><p class="display-6 mb-0">@Model.OpenRfiCount</p></div></div></div>
+        <div class="col-md-4"><div class="card dashboard-card"><div class="card-body"><span class="text-muted">Sự cố / RFI quá hạn</span><p class="display-6 mb-0">@Model.OverdueQualityCount</p></div></div></div>
+    </div>
 </div>
 
 <div class="row g-3">

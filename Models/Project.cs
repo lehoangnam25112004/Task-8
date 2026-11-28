@@ -24,6 +24,9 @@ public class Project
 
     public decimal Budget { get; set; }
 
+    [MaxLength(10)]
+    public string CurrencyCode { get; set; } = "VND";
+
     public ProjectStatus Status { get; set; } = ProjectStatus.Draft;
 
     public string? ProjectManagerId { get; set; }

@@ -1,0 +1,25 @@
+@model ConstructionProjectManagement.ViewModels.QualityDetailsViewModel
+<h2 class="h5 mt-4">Tài liệu / minh chứng</h2>
+<p class="text-muted">Chỉ hiển thị tài liệu bạn được phép xem. Xem/tải tệp theo quyền module Tài liệu.</p>
+<ul>
+@foreach(var link in Model.Documents)
+{
+    <li><a asp-controller="Documents" asp-action="Details" asp-route-id="@link.ProjectDocumentId">@link.ProjectDocument.DocumentCode - @link.ProjectDocument.Title</a> · Phiên bản @link.DocumentVersion.VersionNumber
+        <a asp-controller="Documents" asp-action="Preview" asp-route-id="@link.ProjectDocumentId" asp-route-version="@link.DocumentVersion.VersionNumber">Xem</a> /
+        <a asp-controller="Documents" asp-action="Download" asp-route-id="@link.ProjectDocumentId" asp-route-version="@link.DocumentVersion.VersionNumber">Tải</a> @link.Note
+    </li>
+}
+</ul>
+@if(Model.CanAttachDocuments)
+{
+    <form asp-action="LinkDocument" method="post" class="card card-body">
+        <partial name="_RecordToken" model="Model" />
+        <label for="DocumentVersionId" class="form-label">Liên kết phiên bản tài liệu cùng dự án</label>
+        <select id="DocumentVersionId" name="DocumentVersionId" class="form-select mb-2" required>
+            <option value="">-- Chọn tài liệu --</option>
+            @foreach(var version in Model.AvailableVersions){<option value="@version.Id">@version.Document.DocumentCode - @version.Document.Title / v@version.VersionNumber (@version.ApprovalStatus.DisplayName())</option>}
+        </select>
+        <input name="Note" maxlength="1000" class="form-control mb-2" placeholder="Ghi chú liên kết" />
+        <button class="btn btn-outline-primary">Liên kết minh chứng</button>
+    </form>
+}

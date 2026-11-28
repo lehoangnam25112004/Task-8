@@ -2,9 +2,13 @@
 @using ConstructionProjectManagement.Models
 @{ ViewData["Title"] = "Tạo RFI"; var projects = (IReadOnlyCollection<Project>)ViewBag.Projects; var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks; }
 <h1 class="h3 mb-3">Tạo yêu cầu làm rõ (RFI)</h1>
-<form asp-action="CreateRfi" method="post" class="card card-body"><div asp-validation-summary="ModelOnly" class="text-danger"></div>
+<form asp-action="CreateRfi" method="post" class="card card-body"><div asp-validation-summary="All" class="text-danger"></div>
 <div class="row g-3"><div class="col-md-6"><label class="form-label">Dự án</label><select asp-for="ProjectId" class="form-select"><option value="">-- Chọn --</option>@foreach(var item in projects){<option value="@item.Id">@item.ProjectCode - @item.Name</option>}</select></div>
 <div class="col-md-6"><label class="form-label">Công việc</label><select asp-for="TaskId" class="form-select"><option value="">-- Không chọn --</option>@foreach(var item in tasks){<option value="@item.Id">@item.Title</option>}</select></div>
 <div class="col-12"><label asp-for="Subject" class="form-label">Chủ đề</label><input asp-for="Subject" class="form-control" /></div>
+<div class="col-md-6"><label asp-for="DueAt" class="form-label">Hạn phản hồi (UTC+07)</label><input asp-for="DueAt" type="datetime-local" class="form-control" /></div>
+<div class="col-md-6"><label asp-for="AssignedToId" class="form-label">Người được giao trả lời</label><select asp-for="AssignedToId" class="form-select"><option value="">-- Chưa phân công --</option>@foreach(var user in (IReadOnlyCollection<ApplicationUser>)ViewBag.Users){<option value="@user.Id">@user.FullName / @user.UserName</option>}</select></div>
+<div class="col-12"><label asp-for="TaskIds" class="form-label">Các công việc liên quan (cùng dự án)</label><select asp-for="TaskIds" multiple class="form-select">@foreach(var task in tasks){<option value="@task.Id">@task.Project.ProjectCode - @task.Title</option>}</select></div>
+<div class="col-12 form-check"><input asp-for="IsMaterialsRelated" class="form-check-input" /><label asp-for="IsMaterialsRelated" class="form-check-label">Liên quan vật tư / kho</label></div>
 <div class="col-12"><label asp-for="Question" class="form-label">Nội dung cần làm rõ</label><textarea asp-for="Question" class="form-control"></textarea></div></div>
 <button class="btn btn-primary mt-3">Lưu RFI</button></form>

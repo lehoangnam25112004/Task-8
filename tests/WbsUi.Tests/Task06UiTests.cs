@@ -651,7 +651,11 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         Assert.Equal(quality, inspectionId.HasValue);
         if (quality)
         {
-            await page.GotoAsync($"{fixture.BaseUrl}/Quality");
+            await page.GotoAsync($"{fixture.BaseUrl}/Quality?Keyword={marker}");
+            Assert.Equal(0, await page.Locator($"form[action$='/RecordInspection']:has(input[name=id][value='{inspectionId}'])").CountAsync());
+            await using var independentContext = await fixture.Browser.NewContextAsync();
+            page = await fixture.LoginAsync(independentContext, role == "Supervising Engineer" ? "Project Manager" : "Supervising Engineer");
+            await page.GotoAsync($"{fixture.BaseUrl}/Quality?Keyword={marker}");
             var form = page.Locator($"form[action$='/RecordInspection']:has(input[name=id][value='{inspectionId}'])");
             Assert.Equal(1, await form.CountAsync());
             await form.Locator("select[name=Result]").SelectOptionAsync("Passed");
@@ -669,8 +673,8 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
     [InlineData("Project Manager", true)]
     [InlineData("Site Manager", true)]
     [InlineData("Supervising Engineer", true)]
-    [InlineData("Worker", false)]
-    [InlineData("Materials Staff", false)]
+    [InlineData("Worker", true)]
+    [InlineData("Materials Staff", true)]
     [InlineData("Client Representative", true)]
     public async Task Tracking_ReadOnlyInspectionCannotBeRecorded(string role, bool canViewQuality)
     {
@@ -704,6 +708,8 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await page.GotoAsync($"{fixture.BaseUrl}/Quality");
             foreach (var id in inspectionIds)
                 Assert.Equal(0, await page.Locator($"form[action$='/RecordInspection']:has(input[name=id][value='{id}'])").CountAsync());
+            if (role is "Worker" or "Materials Staff")
+                Assert.DoesNotContain(marker, await page.Locator("main").InnerTextAsync());
         }
         var token = await page.Locator("form[action*='/Account/Logout'] input[name='__RequestVerificationToken']").First.GetAttributeAsync("value");
         foreach (var id in inspectionIds)
@@ -712,6 +718,8 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             form.Append("__RequestVerificationToken", token!);
             form.Append("id", id.ToString());
             form.Append("Result", "Passed");
+            await using (var read = fixture.OpenDb())
+                form.Append("RowVersion", (await read.InspectionRequests.SingleAsync(item => item.Id == id)).RowVersion.ToString());
             await context.APIRequest.PostAsync($"{fixture.BaseUrl}/Quality/RecordInspection", new() { Form = form });
         }
         await using var verify = fixture.OpenDb();

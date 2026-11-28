@@ -2,4 +2,10 @@
 @using ConstructionProjectManagement.Models
 @{ ViewData["Title"] = "Tạo yêu cầu nghiệm thu"; var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks; }
 <h1 class="h3 mb-3">Tạo yêu cầu nghiệm thu</h1>
-<form asp-action="CreateInspection" method="post" class="card card-body"><div asp-validation-summary="ModelOnly" class="text-danger"></div><label asp-for="TaskId" class="form-label">Công việc cần kiểm tra</label><select asp-for="TaskId" class="form-select mb-3"><option value="">-- Chọn --</option>@foreach(var item in tasks){<option value="@item.Id">@item.Project.ProjectCode - @item.Title</option>}</select><button class="btn btn-primary">Tạo yêu cầu</button></form>
+<form asp-action="CreateInspection" method="post" class="card card-body"><div asp-validation-summary="All" class="text-danger"></div><label asp-for="TaskId" class="form-label">Công việc cần kiểm tra</label><select asp-for="TaskId" class="form-select mb-3"><option value="">-- Chọn --</option>@foreach(var item in tasks){<option value="@item.Id">@item.Project.ProjectCode - @item.Title</option>}</select>
+<label asp-for="LocationArea" class="form-label">Vị trí / khu vực</label><input asp-for="LocationArea" class="form-control mb-3" />
+<label asp-for="ScheduledAt" class="form-label">Lịch kiểm tra (UTC+07)</label><input asp-for="ScheduledAt" type="datetime-local" class="form-control mb-3" />
+<label asp-for="ChecklistSummary" class="form-label">Nội dung / checklist kiểm tra</label><textarea asp-for="ChecklistSummary" class="form-control mb-3"></textarea>
+<label asp-for="AssignedAcceptanceToId" class="form-label">Người được giao nghiệm thu chính thức</label><select asp-for="AssignedAcceptanceToId" class="form-select mb-3"><option value="">-- Chưa phân công --</option>@foreach(var user in (IReadOnlyCollection<ApplicationUser>)ViewBag.Users){<option value="@user.Id">@user.FullName / @user.UserName</option>}</select>
+<div class="form-check mb-3"><input asp-for="IsMaterialsRelated" class="form-check-input" /><label asp-for="IsMaterialsRelated" class="form-check-label">Liên quan vật tư / kho</label></div>
+<button class="btn btn-primary">Tạo yêu cầu</button></form>
