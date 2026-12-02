@@ -1,0 +1,37 @@
+@model ConstructionProjectManagement.ViewModels.ProgressSnapshotRead
+@{ ViewData["Title"] = "Báo cáo tiến độ đã chốt"; }
+<h1 class="h3">Báo cáo tiến độ đã chốt</h1>
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+@if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
+<p>Kỳ từ @Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy") đến hết @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy") (UTC+07).</p>
+<p>Chốt bởi @Model.GeneratedBy lúc UTC @Model.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss").
+    Trạng thái được đóng băng lúc truy xuất, không tái dựng trạng thái cuối kỳ.</p>
+<p>Ngày thực tế hiển thị đúng giá trị lưu; nguồn gốc múi giờ không xác định.</p>
+@if (Model.CanExport)
+{
+    <p><a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="xlsx">Xuất XLSX</a> ·
+       <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="pdf">Xuất PDF</a></p>
+}
+@if (Model.CanPublish)
+{
+    <form asp-action="Publish" asp-route-id="@Model.Id" method="post">
+        <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+        <label for="reason">Lý do (bắt buộc với Admin)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
+        <button class="btn btn-primary mt-2">Công bố cho khách hàng</button>
+    </form>
+}
+@foreach (var project in Model.Payload.Projects)
+{
+    <h2 class="h5 mt-3">@project.Report.ProjectCode</h2>
+    <p>Truy xuất lúc UTC @project.Report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</p>
+    @foreach (var cancelled in new[] { false, true })
+    {
+        var rows = project.Report.Tasks.Where(x => (x.Status == ConstructionProjectManagement.Models.TaskStatus.Cancelled) == cancelled).ToList();
+        <h3 class="h6">@(cancelled ? "Công việc đã hủy" : "Công việc chưa hủy") (@rows.Count)</h3>
+        <table class="table table-sm"><thead><tr><th>WBS</th><th>Công việc</th><th>Kế hoạch</th><th>Thực tế bắt đầu</th><th>Thực tế kết thúc</th><th>Trạng thái</th><th>Hoàn thành (%)</th></tr></thead><tbody>
+        @foreach (var task in rows.Take(100))
+        { <tr><td>@task.WbsCode</td><td>@task.Title</td><td>@task.PlannedStart.ToString("dd/MM/yyyy") – @task.PlannedEnd.ToString("dd/MM/yyyy")</td><td>@task.ActualStart?.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@task.ActualEnd?.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@task.Status</td><td>@task.PercentComplete</td></tr> }
+        </tbody></table>
+        @if (rows.Count > 100) { <p>Đang hiển thị 100 / @rows.Count dòng.</p> }
+    }
+}

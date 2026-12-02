@@ -1,0 +1,13 @@
+@model IReadOnlyCollection<ConstructionProjectManagement.ViewModels.BudgetReadViewModel>
+@{ ViewData["Title"] = "Dự toán dự án"; }
+<h1 class="h3">Dự toán dự án</h1>
+@if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+@if (ViewBag.CanPropose) { <a asp-action="Create" class="btn btn-primary mb-3">Đề xuất dự toán</a> }
+<table class="table"><thead><tr><th>Dự án</th><th>Phiên bản</th><th>Hiệu lực</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+@foreach (var entry in Model)
+{
+    <tr><td>@entry.ProjectId</td><td>@entry.VersionNo</td><td>@entry.EffectiveDate.ToString("dd/MM/yyyy")</td><td>@entry.Status</td>
+        <td><a asp-action="Details" asp-route-id="@entry.Id">Chi tiết</a></td></tr>
+}
+</tbody></table>

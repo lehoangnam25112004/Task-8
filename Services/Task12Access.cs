@@ -12,6 +12,15 @@ public sealed class Task12Access
         Name = user.FullName ?? user.UserName ?? user.Id;
     }
 
+    private Task12Access(TaskAccess scope, string name)
+    {
+        Scope = scope;
+        Name = name;
+    }
+
+    internal Task12Access WithoutClientRole() =>
+        new(Scope.WithoutRole(RoleNames.ClientRepresentative), Name);
+
     public TaskAccess Scope { get; }
     public string UserId => Scope.UserId;
     public string Name { get; }

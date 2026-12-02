@@ -1,0 +1,58 @@
+@model ConstructionProjectManagement.ViewModels.BudgetFormViewModel
+@using ConstructionProjectManagement.Models
+@{ ViewData["Title"] = Model.Id.HasValue ? "Sửa dự toán nháp" : "Đề xuất dự toán"; }
+<h1 class="h3">@ViewData["Title"]</h1>
+<form asp-action="Save" method="post" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input asp-for="Id" type="hidden" /><input asp-for="RowVersion" type="hidden" />
+    <label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">-- Chọn --</option></select>
+    <label asp-for="TotalBudgetAmount">Tổng dự toán</label><input asp-for="TotalBudgetAmount" type="number" step="0.01" min="0" class="form-control" />
+    <label asp-for="CurrencyCode">Tiền tệ</label><input asp-for="CurrencyCode" class="form-control" />
+    <label asp-for="EffectiveDate">Ngày hiệu lực (UTC+07)</label><input asp-for="EffectiveDate" type="date" class="form-control" />
+    <label asp-for="ChangeReason">Lý do đề xuất</label><textarea asp-for="ChangeReason" class="form-control"></textarea>
+    @if (!(bool)ViewBag.CanSeeMoney && Model.Id.HasValue)
+    { <p class="text-muted">Để trống số tiền để giữ nguyên giá trị đã lưu của dòng cùng hạng mục và danh mục.</p> }
+    <h2 class="h5 mt-3">Phân bổ WBS lá</h2>
+    <div id="budget-allocations">
+    @for (var i = 0; i < Model.Allocations.Count; i++)
+    {
+        <div class="allocation-row border rounded p-2 mb-2">
+            <label>Hạng mục <select asp-for="Allocations[i].WorkItemId" asp-items="ViewBag.WorkItems" class="form-select"><option value="">-- Chọn --</option></select></label>
+            <label>Danh mục <select asp-for="Allocations[i].CategoryType" asp-items="Html.GetEnumSelectList<ExpenseCategory>()" class="form-select"></select></label>
+            <label>Số tiền <input asp-for="Allocations[i].AllocatedAmount" type="number" step="0.01" min="0" class="form-control" /></label>
+            <label>Ghi chú <input asp-for="Allocations[i].Notes" class="form-control" /></label>
+            <button type="button" class="btn btn-outline-danger remove-row">Xóa dòng</button>
+        </div>
+    }
+    </div>
+    <template id="budget-row-template">
+        <div class="allocation-row border rounded p-2 mb-2">
+            <label>Hạng mục <select name="Allocations[__index__].WorkItemId" asp-items="ViewBag.WorkItems" class="form-select"><option value="">-- Chọn --</option></select></label>
+            <label>Danh mục <select name="Allocations[__index__].CategoryType" asp-items="Html.GetEnumSelectList<ExpenseCategory>()" class="form-select"></select></label>
+            <label>Số tiền <input name="Allocations[__index__].AllocatedAmount" type="number" step="0.01" min="0" class="form-control" /><input name="__Invariant" value="Allocations[__index__].AllocatedAmount" type="hidden" /></label>
+            <label>Ghi chú <input name="Allocations[__index__].Notes" maxlength="500" class="form-control" /></label>
+            <button type="button" class="btn btn-outline-danger remove-row">Xóa dòng</button>
+        </div>
+    </template>
+    <button type="button" id="add-allocation" class="btn btn-outline-secondary">Thêm phân bổ</button>
+    <button class="btn btn-primary mt-3">Lưu nháp</button>
+</form>
+@section Scripts {
+<script>
+(() => {
+    const container = document.getElementById('budget-allocations');
+    const reindex = () => container.querySelectorAll('.allocation-row').forEach((row, i) => {
+        row.querySelectorAll('[name]').forEach(input => { input.name = input.name.replace(/Allocations\[(?:\d+|__index__)\]/, `Allocations[${i}]`); });
+        row.querySelectorAll('[id]').forEach(input => { input.id = input.id.replace(/Allocations_\d+__/, `Allocations_${i}__`); });
+        row.querySelectorAll('[name="__Invariant"]').forEach(input => { input.value = input.value.replace(/Allocations\[(?:\d+|__index__)\]/, `Allocations[${i}]`); });
+    });
+    document.getElementById('add-allocation').addEventListener('click', () => {
+        container.appendChild(document.getElementById('budget-row-template').content.cloneNode(true));
+        reindex();
+    });
+    container.addEventListener('click', event => {
+        if (event.target.classList.contains('remove-row')) { event.target.closest('.allocation-row').remove(); reindex(); }
+    });
+})();
+</script>
+}

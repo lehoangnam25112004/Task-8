@@ -1,0 +1,53 @@
+@model ConstructionProjectManagement.ViewModels.HandoverReadViewModel
+@using ConstructionProjectManagement.Models
+@using ConstructionProjectManagement.Helpers
+@{ ViewData["Title"] = "Chi tiết bàn giao"; }
+<h1 class="h3">Bàn giao @(Model.HandoverCode ?? "Legacy")</h1>
+@if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+<p>@Model.Title · @Model.HandoverType · @(Model.Status?.ToString() ?? "Legacy - chỉ đọc")</p>
+<p>Người nhận: @Model.ReceivedByName</p>
+@if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary">Sửa</a> }
+@if (Model.CanSupplement) { <a asp-action="Supplement" asp-route-id="@Model.Id" class="btn btn-outline-primary">Lập biên bản bổ sung</a> }
+@foreach (var operation in new[] { "Submit", "Accept", "Reject" })
+{
+    if (operation == "Submit" && Model.CanSubmit || operation is "Accept" or "Reject" && Model.CanAccept)
+    {
+        <form asp-action="Transition" asp-route-id="@Model.Id" method="post" class="d-inline-block">
+            <input name="operation" value="@operation" type="hidden" /><input name="RowVersion" value="@Model.RowVersion" type="hidden" />
+            <label>Lý do <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-secondary">@operation</button>
+        </form>
+    }
+}
+<h2 class="h5 mt-3">Phạm vi</h2><ul>@foreach (var item in Model.Items) { <li>@item.ItemDescription</li> }@foreach (var task in Model.AssignedTasks) { <li>@task.Title</li> }</ul>
+<h2 class="h5">Checklist</h2>
+@foreach (var item in Model.Checklist)
+{
+    <div class="border rounded p-2 mb-2"><strong>@item.Title</strong> — @item.Status · @item.EvidenceNote
+    @if (item.CanCheck)
+    {
+        <form asp-action="Check" asp-route-id="@Model.Id" method="post">
+            <input name="RowVersion" value="@Model.RowVersion" type="hidden" /><input name="items[0].Id" value="@item.Id" type="hidden" />
+            <label>Kết quả <select name="items[0].CheckStatus" asp-items="Html.GetEnumSelectList<ChecklistCheckStatus>()" class="form-select"></select></label>
+            <label>Minh chứng / lý do N/A <input name="items[0].EvidenceNote" maxlength="1000" /></label>
+            <label>Lý do ngoại lệ Admin <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-primary">Kiểm tra</button>
+        </form>
+    }</div>
+}
+@if (Model.CanAttach)
+{
+    <h2 class="h5">Liên kết hồ sơ Approved</h2>
+    <form asp-action="LinkDocument" asp-route-id="@Model.Id" method="post">
+        <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
+        <label>ID phiên bản tài liệu <input name="versionId" type="number" min="1" required /></label>
+        <label>Vai trò <select name="role">@foreach (var role in Task12Rules.DocumentRoles) { <option value="@role">@role</option> }</select></label>
+        <label>Lý do ngoại lệ Admin <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-primary">Liên kết</button>
+    </form>
+    <form asp-action="LinkInspection" asp-route-id="@Model.Id" method="post">
+        <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
+        <label>ID nghiệm thu <input name="inspectionId" type="number" min="1" required /></label>
+        <label>Lý do ngoại lệ Admin <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-primary">Liên kết nghiệm thu</button>
+    </form>
+}
+<h2 class="h5 mt-3">Hồ sơ</h2><ul>@foreach (var document in Model.Documents) { <li>@document.Role — phiên bản @document.VersionId</li> }</ul>
+<h2 class="h5">Lịch sử</h2><ul>@foreach (var history in Model.History) { <li>@history.Action — @history.ActorName — @history.Reason</li> }</ul>

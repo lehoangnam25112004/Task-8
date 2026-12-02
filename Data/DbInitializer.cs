@@ -122,7 +122,8 @@ public static class DbInitializer
             !string.Equals(configuration["CPMS_ALLOW_TASK11_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(
                 "Migration TASK-11 chưa được cho phép. Sao lưu và kiểm chứng trên DB riêng trước khi đặt CPMS_ALLOW_TASK11_MIGRATION=true.");
-        if (pending.Any(migration => migration.EndsWith("_Task12CostHandoverReporting", StringComparison.Ordinal)) &&
+        if (pending.Any(migration => migration.EndsWith("_Task12CostHandoverReporting", StringComparison.Ordinal) ||
+                                     migration.EndsWith("_Task12AuditLog", StringComparison.Ordinal)) &&
             !string.Equals(configuration["CPMS_ALLOW_TASK12_MIGRATION"], "true", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(
                 "Migration TASK-12 chưa được cho phép. Sao lưu và kiểm chứng trên DB TASK-12 riêng trước khi đặt CPMS_ALLOW_TASK12_MIGRATION=true.");

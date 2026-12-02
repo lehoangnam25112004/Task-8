@@ -270,16 +270,28 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
             var existing = model.Id.HasValue ? await db.ProjectBudgetVersions.Include(x => x.Allocations)
                 .SingleOrDefaultAsync(x => x.Id == model.Id, ct) : null;
             if (model.Id.HasValue && (existing is null || existing.ProjectId != model.ProjectId ||
-                existing.CreatedById != userId || existing.Status != BudgetVersionStatus.Draft ||
-                existing.RowVersion != model.RowVersion))
+                existing.CreatedById != userId || existing.Status != BudgetVersionStatus.Draft))
                 return (false, "Chỉ được sửa dự toán nháp của mình, không ghi đè phiên bản đã phê duyệt.");
+            if (existing is not null && existing.RowVersion != model.RowVersion) return (false, Task12Rules.Conflict);
             var amount = model.TotalBudgetAmount ?? existing?.TotalBudgetAmount;
+            var oldAllocations = existing?.Allocations.ToDictionary(x => (x.WorkItemId, x.CategoryType))
+                ?? new Dictionary<(int, ExpenseCategory), ProjectBudgetAllocation>();
+            var allocations = model.Allocations.Select(x => new
+            {
+                Input = x,
+                Amount = x.AllocatedAmount ?? (oldAllocations.TryGetValue((x.WorkItemId, x.CategoryType), out var old)
+                    ? old.AllocatedAmount : (decimal?)null)
+            }).ToList();
             if (!Valid(model) || !amount.HasValue || !Task12Rules.ValidAmount(amount.Value, true) ||
-                model.EffectiveDate == default || model.Allocations.Count > 200 ||
-                model.Allocations.Any(x => !Valid(x) || !Enum.IsDefined(x.CategoryType) || !Task12Rules.ValidAmount(x.AllocatedAmount, true)) ||
-                model.Allocations.Select(x => (x.WorkItemId, x.CategoryType)).Distinct().Count() != model.Allocations.Count ||
-                model.Allocations.Sum(x => x.AllocatedAmount) > amount)
-                return (false, "Dự toán/phân bổ không hợp lệ, trùng dòng hoặc tổng phân bổ vượt tổng ngân sách.");
+                model.EffectiveDate == default || model.Allocations.Count > 200)
+                return (false, "Thông tin dự toán không hợp lệ hoặc có quá 200 dòng phân bổ.");
+            if (allocations.Any(x => !Valid(x.Input) || !Enum.IsDefined(x.Input.CategoryType) ||
+                    !x.Amount.HasValue || !Task12Rules.ValidAmount(x.Amount.Value, true)))
+                return (false, "Dòng phân bổ không hợp lệ hoặc thiếu số tiền cho dòng mới.");
+            if (model.Allocations.Select(x => (x.WorkItemId, x.CategoryType)).Distinct().Count() != model.Allocations.Count)
+                return (false, "Không được phân bổ trùng hạng mục và danh mục.");
+            if (allocations.Sum(x => x.Amount!.Value) > amount.Value)
+                return (false, "Tổng phân bổ vượt tổng dự toán.");
             var project = await db.Projects.SingleAsync(x => x.Id == model.ProjectId, ct);
             if (!string.Equals(model.CurrencyCode?.Trim(), project.CurrencyCode, StringComparison.OrdinalIgnoreCase))
                 return (false, "Tiền tệ dự toán phải trùng dự án.");
@@ -293,16 +305,23 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
                 VersionNo = (await db.ProjectBudgetVersions.Where(x => x.ProjectId == model.ProjectId)
                     .MaxAsync(x => (int?)x.VersionNo, ct) ?? 0) + 1
             };
-            if (existing is not null) db.ProjectBudgetAllocations.RemoveRange(entry.Allocations);
             entry.TotalBudgetAmount = amount.Value;
             entry.CurrencyCode = project.CurrencyCode;
             entry.EffectiveDate = Task12Rules.DateToUtc(model.EffectiveDate);
             entry.ChangeReason = model.ChangeReason.Trim();
             entry.RowVersion = Guid.NewGuid();
-            entry.Allocations = model.Allocations.Select(x => new ProjectBudgetAllocation
+            var keys = model.Allocations.Select(x => (x.WorkItemId, x.CategoryType)).ToHashSet();
+            db.ProjectBudgetAllocations.RemoveRange(entry.Allocations.Where(x => !keys.Contains((x.WorkItemId, x.CategoryType))));
+            foreach (var row in allocations)
             {
-                WorkItemId = x.WorkItemId, CategoryType = x.CategoryType, AllocatedAmount = x.AllocatedAmount, Notes = x.Notes?.Trim()
-            }).ToList();
+                if (!oldAllocations.TryGetValue((row.Input.WorkItemId, row.Input.CategoryType), out var allocation))
+                {
+                    allocation = new ProjectBudgetAllocation { WorkItemId = row.Input.WorkItemId, CategoryType = row.Input.CategoryType };
+                    entry.Allocations.Add(allocation);
+                }
+                allocation.AllocatedAmount = row.Amount!.Value;
+                allocation.Notes = row.Input.Notes?.Trim();
+            }
             if (existing is null) db.ProjectBudgetVersions.Add(entry);
             AddAudit(model.ProjectId, entry, access, existing is null ? "BudgetProposed" : "BudgetUpdated", model.ChangeReason);
             logger.LogInformation("Đề xuất dự toán {Version} dự án {ProjectId}, actor {ActorId}, lý do {Reason}.",

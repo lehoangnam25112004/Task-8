@@ -1,0 +1,26 @@
+@model ConstructionProjectManagement.ViewModels.BudgetReadViewModel
+@{ ViewData["Title"] = "Chi tiết dự toán"; }
+<h1 class="h3">Dự toán dự án @Model.ProjectId — phiên bản @Model.VersionNo</h1>
+@if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+<p>Trạng thái: @Model.Status · Hiệu lực: @Model.EffectiveDate.ToString("dd/MM/yyyy") · Tiền tệ: @Model.CurrencyCode</p>
+@if (Model.TotalBudgetAmount.HasValue) { <p>Tổng dự toán: @Model.TotalBudgetAmount.Value.ToString("N2") @Model.CurrencyCode</p> }
+<p>Lý do: @Model.ChangeReason</p>
+@if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary">Sửa nháp</a> }
+@if (Model.CanApprove)
+{
+    <form asp-action="Approve" asp-route-id="@Model.Id" method="post">
+        <input type="hidden" name="RowVersion" value="@Model.RowVersion" />
+        <label>Lý do ngoại lệ Admin <input name="Reason" maxlength="1000" /></label>
+        <button class="btn btn-primary">Phê duyệt</button>
+    </form>
+}
+<h2 class="h5 mt-3">Phân bổ WBS lá</h2>
+<table class="table"><thead><tr><th>Hạng mục</th><th>Danh mục</th><th>Ghi chú</th>
+@if (Model.TotalBudgetAmount.HasValue) { <th>Số tiền</th> }</tr></thead><tbody>
+@foreach (var allocation in Model.Allocations)
+{
+    <tr><td>@allocation.WorkItemId</td><td>@allocation.CategoryType</td><td>@allocation.Notes</td>
+    @if (Model.TotalBudgetAmount.HasValue) { <td>@allocation.AllocatedAmount?.ToString("N2")</td> }</tr>
+}
+</tbody></table>

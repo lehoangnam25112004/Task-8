@@ -1,7 +1,9 @@
 using ConstructionProjectManagement.Data;
 using ConstructionProjectManagement.Models;
+using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
+using ConstructionProjectManagement.Helpers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +13,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace ConstructionProjectManagement.Controllers;
 
-[Authorize(Roles = "Admin,Project Director,Project Manager")]
+[Authorize]
 public class CompletionController(
     ApplicationDbContext dbContext,
     ICompletionService completionService,
@@ -21,73 +23,56 @@ public class CompletionController(
     {
         var user = await userManager.GetUserAsync(User);
         if (user is null) return Challenge();
-        var roles = (await userManager.GetRolesAsync(user)).ToArray();
-        var openTasks = await completionService.GetOpenTasksAsync(user.Id, roles, cancellationToken);
+        var access = await Task12Access.LoadAsync(dbContext, user.Id, cancellationToken);
+        if (access is null || !access.IsManager) return Forbid();
+        var projectIds = access.ProjectIds;
+        var openTasks = await completionService.GetOpenTasksAsync(user.Id, access.Scope.Roles, cancellationToken);
         if (openTasks is null) return Forbid();
+        var expenses = access.CanSeeMoney
+            ? await dbContext.ProjectExpenses.AsNoTracking().Include(e => e.Project)
+                .Where(e => projectIds.Contains(e.ProjectId) && !e.IsDeleted)
+                .OrderByDescending(e => e.ExpenseDate).Take(100).ToListAsync(cancellationToken)
+            : [];
+        var totals = access.CanSeeMoney
+            ? (await dbContext.ProjectExpenses.AsNoTracking().Where(e => projectIds.Contains(e.ProjectId) &&
+                !e.IsDeleted && e.Status != ExpenseStatus.Rejected).ToListAsync(cancellationToken))
+                .GroupBy(e => e.CurrencyCode).Select(g => new DashboardCurrencyTotal(g.Key, g.Sum(Task12Rules.SignedAmount))).ToArray()
+            : null;
         return View(new CompletionIndexViewModel
         {
-            Projects = await dbContext.Projects.Where(p => !p.IsArchived).OrderBy(p => p.ProjectCode).ToListAsync(cancellationToken),
-            Expenses = await dbContext.ProjectExpenses.AsNoTracking().Include(e => e.Project).OrderByDescending(e => e.ExpenseDate).Take(100).ToListAsync(cancellationToken),
-            Handovers = await dbContext.ProjectHandovers.AsNoTracking().Include(h => h.Project).OrderByDescending(h => h.HandoverDate).Take(100).ToListAsync(cancellationToken),
+            Projects = await dbContext.Projects.Where(p => projectIds.Contains(p.Id) && !p.IsArchived).OrderBy(p => p.ProjectCode).ToListAsync(cancellationToken),
+            Expenses = expenses,
+            Handovers = await dbContext.ProjectHandovers.AsNoTracking().Include(h => h.Project)
+                .Where(h => projectIds.Contains(h.ProjectId)).OrderByDescending(h => h.HandoverDate).Take(100).ToListAsync(cancellationToken),
             OpenTasks = openTasks,
-            TotalExpense = await dbContext.ProjectExpenses.SumAsync(e => (decimal?)e.Amount, cancellationToken) ?? 0
+            RecordedExpenseByCurrency = totals
         });
     }
 
-    public async Task<IActionResult> CreateExpense(CancellationToken cancellationToken)
-    {
-        await LoadProjectsAsync(cancellationToken);
-        return View(new ExpenseCreateViewModel());
-    }
+    public IActionResult CreateExpense() => RedirectToAction("Create", "Cost");
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateExpense(ExpenseCreateViewModel model, CancellationToken cancellationToken)
+    public IActionResult CreateExpense(ExpenseCreateViewModel model) =>
+        BadRequest("Biểu mẫu cũ không còn được sử dụng. Hãy mở lại trang lập chi phí TASK-12.");
+
+    public IActionResult CreateHandover() => RedirectToAction("Create", "Handover");
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public IActionResult CreateHandover(HandoverCreateViewModel model) =>
+        BadRequest("Biểu mẫu cũ không còn được sử dụng. Hãy mở lại trang lập bàn giao TASK-12.");
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public IActionResult ConfirmHandover(int id) =>
+        BadRequest("Thao tác cũ không còn được sử dụng. Hãy mở hồ sơ bàn giao để xác nhận theo quy trình TASK-12.");
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Archive(int id, string? reason, CancellationToken cancellationToken)
     {
-        if (!ModelState.IsValid) { await LoadProjectsAsync(cancellationToken); return View(model); }
         var userId = userManager.GetUserId(User);
         if (userId is null) return Challenge();
-        var result = await completionService.AddExpenseAsync(model, userId, cancellationToken);
-        if (!result.Succeeded) { ModelState.AddModelError(string.Empty, result.Error!); await LoadProjectsAsync(cancellationToken); return View(model); }
-        TempData["SuccessMessage"] = "Đã ghi nhận khoản chi.";
-        return RedirectToAction(nameof(Index));
-    }
-
-    public async Task<IActionResult> CreateHandover(CancellationToken cancellationToken)
-    {
-        await LoadProjectsAsync(cancellationToken);
-        return View(new HandoverCreateViewModel());
-    }
-
-    [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateHandover(HandoverCreateViewModel model, CancellationToken cancellationToken)
-    {
-        if (!ModelState.IsValid) { await LoadProjectsAsync(cancellationToken); return View(model); }
-        var userId = userManager.GetUserId(User);
-        if (userId is null) return Challenge();
-        var result = await completionService.CreateHandoverAsync(model, userId, cancellationToken);
-        if (!result.Succeeded) { ModelState.AddModelError(string.Empty, result.Error!); await LoadProjectsAsync(cancellationToken); return View(model); }
-        TempData["SuccessMessage"] = "Đã lập hồ sơ bàn giao.";
-        return RedirectToAction(nameof(Index));
-    }
-
-    [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ConfirmHandover(int id, CancellationToken cancellationToken)
-    {
-        var result = await completionService.ConfirmHandoverAsync(id, cancellationToken);
-        TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] = result.Succeeded ? "Đã xác nhận bàn giao." : result.Error!;
-        return RedirectToAction(nameof(Index));
-    }
-
-    [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Archive(int id, CancellationToken cancellationToken)
-    {
-        var result = await completionService.ArchiveProjectAsync(id, cancellationToken);
+        var result = await completionService.ArchiveProjectAsync(id, userId, reason, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] = result.Succeeded ? "Đã đóng và lưu trữ dự án." : result.Error!;
         return RedirectToAction(nameof(Index));
     }
 
-    private async Task LoadProjectsAsync(CancellationToken cancellationToken)
-    {
-        ViewBag.Projects = await dbContext.Projects.Where(p => !p.IsArchived).OrderBy(p => p.ProjectCode).ToListAsync(cancellationToken);
-    }
 }

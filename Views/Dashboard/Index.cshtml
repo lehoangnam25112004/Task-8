@@ -45,7 +45,15 @@
     <div class="col-md-3"><div class="card dashboard-card h-100"><div class="card-body"><span class="text-muted">Dự án hoàn thành</span><p class="display-6 mb-0">@Model.CompletedProjectCount</p></div></div></div>
     <div class="col-md-3"><div class="card dashboard-card h-100"><div class="card-body"><span class="text-muted">Công việc đang mở</span><p class="display-6 mb-0">@Model.OpenTaskCount</p></div></div></div>
     <div class="col-md-3"><div class="card dashboard-card h-100"><div class="card-body"><span class="text-muted">Công việc quá hạn</span><p class="display-6 mb-0">@Model.OverdueTaskCount</p></div></div></div>
-    <div class="col-md-3"><div class="card dashboard-card h-100"><div class="card-body"><span class="text-muted">Chi phí đã ghi nhận</span><p class="mb-0 fs-4">@Model.TotalExpense.ToString("N0")</p></div></div></div>
+    @if (Model.RecordedExpenseByCurrency is not null)
+    {
+        <div class="col-md-3"><div class="card dashboard-card h-100"><div class="card-body"><span class="text-muted">Chi phí đã ghi nhận</span>
+            @foreach (var total in Model.RecordedExpenseByCurrency)
+            {
+                <p class="mb-0 fs-4">@total.RecordedExpense.ToString("N2") @total.CurrencyCode</p>
+            }
+        </div></div></div>
+    }
 </div>
 <div class="row g-3 mt-1">
     <div class="col-md-6"><div class="card dashboard-card"><div class="card-body"><span class="text-muted">Phiếu vật tư chờ duyệt</span><p class="display-6 mb-0">@Model.PendingMaterialRequestCount</p></div></div></div>

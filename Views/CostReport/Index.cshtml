@@ -1,0 +1,47 @@
+@model ConstructionProjectManagement.ViewModels.CostReportFilter
+@using ConstructionProjectManagement.ViewModels
+@{ ViewData["Title"] = "Báo cáo chi phí dự án"; var report = ViewBag.Report as CostReportViewModel; }
+<h1 class="h3">Báo cáo chi phí dự án</h1>
+<form asp-action="Index" method="get" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">-- Chọn --</option></select>
+    <label asp-for="StartDate">Từ ngày (UTC+07)</label><input asp-for="StartDate" type="date" class="form-control" />
+    <label asp-for="EndDate">Đến hết ngày (UTC+07)</label><input asp-for="EndDate" type="date" class="form-control" />
+    <button class="btn btn-primary mt-3">Xem báo cáo</button>
+</form>
+@if (report is not null)
+{
+    <h2 class="h5 mt-3">@report.ProjectCode · @report.CurrencyCode</h2>
+    <p>Trạng thái hiện tại tại thời điểm truy xuất UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss"); không tái dựng trạng thái cuối kỳ.</p>
+    <p>Chi phí ghi nhận trong kỳ: @report.RecordedInPeriod.ToString("N2") · Chi phí xác nhận trong kỳ: @report.ConfirmedInPeriod.ToString("N2")</p>
+    <p>Chi phí xác nhận lũy kế đến hết kỳ: @report.ConfirmedToCutoff.ToString("N2")</p>
+    @if (report.Baseline.HasValue)
+    {
+        <p>Dự toán phiên bản @report.BaselineVersion: @report.Baseline.Value.ToString("N2") · Chênh lệch: @report.Variance?.ToString("N2") · Tỷ lệ: @(report.VariancePercent?.ToString("N2") ?? "Không xác định")</p>
+    }
+    else { <p>Chưa có dự toán được phê duyệt tại cutoff; chênh lệch không xác định.</p> }
+    <h3 class="h5">Danh mục chi phí trong kỳ</h3>
+    <table class="table table-sm"><thead><tr><th>Danh mục</th><th>Ghi nhận</th><th>Xác nhận</th></tr></thead><tbody>
+    @foreach (var category in report.Categories)
+    { <tr><td>@category.Category</td><td>@category.Recorded.ToString("N2")</td><td>@category.Confirmed.ToString("N2")</td></tr> }
+    </tbody></table>
+    <h3 class="h5">Hạng mục WBS</h3>
+    <table class="table table-sm"><thead><tr><th>Hạng mục</th><th>Ghi nhận trực tiếp trong kỳ</th><th>Ghi nhận cả cây trong kỳ</th><th>Xác nhận trực tiếp lũy kế</th><th>Xác nhận cả cây lũy kế</th>@if (report.Baseline.HasValue) { <th>Phân bổ dự toán cả cây</th> }</tr></thead><tbody>
+    @foreach (var item in report.WorkItems)
+    { <tr><td>@item.Code @item.Name</td><td>@item.DirectRecorded.ToString("N2")</td><td>@item.SubtreeRecorded.ToString("N2")</td><td>@item.DirectConfirmed.ToString("N2")</td><td>@item.SubtreeConfirmed.ToString("N2")</td>@if (report.Baseline.HasValue) { <td>@item.SubtreeBudget.ToString("N2")</td> }</tr> }
+    </tbody></table>
+    <p>Chưa phân bổ WBS — ghi nhận trong kỳ: @report.UnallocatedRecorded.ToString("N2"); xác nhận lũy kế: @report.UnallocatedConfirmed.ToString("N2")</p>
+    <h3 class="h5">Chi phí bảo trì tham chiếu trong kỳ</h3>
+    <p><a asp-action="DownloadMaintenance" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="xlsx">Xuất bảo trì XLSX</a> ·
+       <a asp-action="DownloadMaintenance" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="pdf">Xuất bảo trì PDF</a></p>
+    <p>Ngày thực hiện theo ngày địa phương TASK-09; chi phí theo tiền tệ dự án (@report.CurrencyCode). Các khoản tham chiếu không cộng vào chi phí ghi nhận, xác nhận hoặc chênh lệch.</p>
+    <table class="table table-sm"><thead><tr><th>Ngày thực hiện</th><th>Thiết bị</th><th>Loại bảo trì</th><th>Chi phí tham chiếu</th></tr></thead><tbody>
+    @foreach (var entry in report.Maintenance)
+    { <tr><td>@entry.PerformedAt.ToString("dd/MM/yyyy")</td><td>@entry.EquipmentCode @entry.EquipmentName</td><td>@entry.MaintenanceType</td><td>@entry.Cost.ToString("N2")</td></tr> }
+    </tbody></table>
+    <h3 class="h5">Chi tiết chi phí trong kỳ (tối đa 100 dòng hiển thị)</h3>
+    <table class="table table-sm"><thead><tr><th>Ngày</th><th>Danh mục</th><th>Mô tả</th><th>Trạng thái</th><th>Số tiền</th></tr></thead><tbody>
+    @foreach (var expense in report.Expenses.Take(100))
+    { <tr><td>@expense.ExpenseDate.ToString("dd/MM/yyyy")</td><td>@expense.Category</td><td>@expense.Description</td><td>@(expense.Status?.ToString() ?? "Legacy")</td><td>@expense.Amount.ToString("N2")</td></tr> }
+    </tbody></table>
+}

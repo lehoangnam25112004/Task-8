@@ -1,0 +1,57 @@
+@model ConstructionProjectManagement.ViewModels.CostSnapshotRead
+@{ ViewData["Title"] = "Báo cáo chi phí đã chốt"; var preview = ViewBag.Preview == true; }
+<h1 class="h3">@(preview ? "Bản chi phí dự kiến công bố" : "Báo cáo chi phí đã chốt")</h1>
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+@if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
+<p>Kỳ từ @Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy") đến hết @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy") (UTC+07).</p>
+<p>Chốt bởi @Model.GeneratedBy lúc UTC @Model.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss").
+    Trạng thái được đóng băng lúc truy xuất, không tái dựng trạng thái cuối kỳ.</p>
+@if (Model.CanExport && !preview)
+{
+    <p><a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="xlsx">Xuất XLSX</a> ·
+       <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="pdf">Xuất PDF</a></p>
+}
+@if (Model.CanPublish && !preview) { <p><a asp-action="Preview" asp-route-id="@Model.Id">Xem trước bản công bố</a></p> }
+@if (Model.CanPublish && preview)
+{
+    <form asp-action="Publish" asp-route-id="@Model.Id" method="post">
+        <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+        <label for="reason">Lý do (bắt buộc với Admin)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
+        <button class="btn btn-primary mt-2">Công bố cho khách hàng</button>
+    </form>
+}
+@foreach (var project in Model.Projects)
+{
+    <h2 class="h5 mt-3">@project.ProjectCode</h2>
+    @if (project.Client is { } client)
+    {
+        <p>Truy xuất lúc UTC @client.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss") · @client.CurrencyCode</p>
+        <p>Chi phí xác nhận lũy kế đến hết kỳ: @client.ConfirmedToCutoff.ToString("N2")</p>
+        <p>Dự toán: @(client.Baseline?.ToString("N2") ?? "Không xác định") · Chênh lệch: @(client.Variance?.ToString("N2") ?? "Không xác định")</p>
+    }
+    else if (project.Internal is { } report)
+    {
+        <p>Truy xuất lúc UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss") · @report.CurrencyCode</p>
+        <p>Ghi nhận trong kỳ: @report.RecordedInPeriod.ToString("N2") · Xác nhận lũy kế: @report.ConfirmedToCutoff.ToString("N2") ·
+            Dự toán: @(report.Baseline?.ToString("N2") ?? "Không xác định") · Chênh lệch: @(report.Variance?.ToString("N2") ?? "Không xác định")</p>
+        <p>Xác nhận trong kỳ: @report.ConfirmedInPeriod.ToString("N2") · Dự toán phiên bản: @(report.BaselineVersion?.ToString() ?? "Không xác định") ·
+            Chưa phân bổ WBS: @report.UnallocatedRecorded.ToString("N2") ghi nhận, @report.UnallocatedConfirmed.ToString("N2") xác nhận.</p>
+        <h3 class="h5">Danh mục</h3>
+        <table class="table table-sm"><thead><tr><th>Danh mục</th><th>Ghi nhận</th><th>Xác nhận</th></tr></thead><tbody>
+        @foreach (var row in report.Categories) { <tr><td>@row.Category</td><td>@row.Recorded.ToString("N2")</td><td>@row.Confirmed.ToString("N2")</td></tr> }
+        </tbody></table>
+        <h3 class="h5">WBS</h3>
+        <table class="table table-sm"><thead><tr><th>Hạng mục</th><th>Ghi nhận trực tiếp / cả cây</th><th>Xác nhận trực tiếp / cả cây</th><th>Dự toán cả cây</th></tr></thead><tbody>
+        @foreach (var row in report.WorkItems) { <tr><td>@row.Code @row.Name</td><td>@row.DirectRecorded.ToString("N2") / @row.SubtreeRecorded.ToString("N2")</td><td>@row.DirectConfirmed.ToString("N2") / @row.SubtreeConfirmed.ToString("N2")</td><td>@row.SubtreeBudget.ToString("N2")</td></tr> }
+        </tbody></table>
+        <h3 class="h5">Chi phí</h3>
+        <table class="table table-sm"><thead><tr><th>Ngày</th><th>Danh mục</th><th>Mô tả</th><th>Trạng thái</th><th>Số tiền</th></tr></thead><tbody>
+        @foreach (var row in report.Expenses) { <tr><td>@row.ExpenseDate.ToString("dd/MM/yyyy")</td><td>@row.Category</td><td>@row.Description</td><td>@(row.Status?.ToString() ?? "Legacy")</td><td>@row.Amount.ToString("N2")</td></tr> }
+        </tbody></table>
+        <h3 class="h5">Bảo trì tham chiếu (không cộng vào chi phí)</h3>
+        <table class="table table-sm"><thead><tr><th>Thiết bị</th><th>Ngày</th><th>Loại</th><th>Chi phí tham chiếu</th></tr></thead><tbody>
+        @foreach (var row in report.Maintenance) { <tr><td>@row.EquipmentCode @row.EquipmentName</td><td>@row.PerformedAt.ToString("dd/MM/yyyy")</td><td>@row.MaintenanceType</td><td>@row.Cost.ToString("N2")</td></tr> }
+        </tbody></table>
+    }
+    else { <p>Nội dung chi phí nội bộ không được hiển thị cho tài khoản có vai trò khách hàng.</p> }
+}

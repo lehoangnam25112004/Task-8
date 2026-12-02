@@ -45,7 +45,7 @@ internal sealed class HandoverGate(ApplicationDbContext db, ProjectCostService c
         return null;
     }
 
-    public async Task<string?> OpenQualityAsync(int projectId, int[] taskIds, bool wholeProject, CancellationToken ct)
+    public static async Task<string?> OpenQualityAsync(ApplicationDbContext db, int projectId, int[] taskIds, bool wholeProject, CancellationToken ct)
     {
         var incidentIds = db.Incidents.Where(x => x.ProjectId == projectId &&
             (wholeProject || x.TaskId == null || taskIds.Contains(x.TaskId.Value))).Select(x => x.Id);
@@ -74,7 +74,7 @@ internal sealed class HandoverGate(ApplicationDbContext db, ProjectCostService c
         if (duplicate is not null) return duplicate;
         if (scope.Tasks.Any(x => x.Status is not (TaskStatus.Completed or TaskStatus.Cancelled)))
             return "Tất cả công việc trong phạm vi phải Completed hoặc Cancelled.";
-        var qualityError = await OpenQualityAsync(item.ProjectId, scope.Tasks.Select(x => x.Id).ToArray(), !item.WorkItemId.HasValue, ct);
+        var qualityError = await OpenQualityAsync(db, item.ProjectId, scope.Tasks.Select(x => x.Id).ToArray(), !item.WorkItemId.HasValue, ct);
         if (qualityError is not null) return qualityError;
         var approvedLinks = new List<HandoverDocumentLink>();
         foreach (var link in item.Documents)

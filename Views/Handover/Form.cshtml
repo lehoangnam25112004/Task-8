@@ -1,0 +1,60 @@
+@model ConstructionProjectManagement.ViewModels.HandoverFormViewModel
+@using ConstructionProjectManagement.Models
+@{ ViewData["Title"] = Model.Id.HasValue ? "Sửa bàn giao" : "Lập bàn giao"; }
+<h1 class="h3">@ViewData["Title"]</h1>
+<form asp-action="Save" method="post" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input asp-for="Id" type="hidden" /><input asp-for="RowVersion" type="hidden" /><input asp-for="SupplementOfHandoverId" type="hidden" />
+    <div class="row g-3">
+        <div class="col-md-6"><label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">-- Chọn --</option></select></div>
+        <div class="col-md-3"><label asp-for="HandoverType">Loại bàn giao</label><select asp-for="HandoverType" asp-items="Html.GetEnumSelectList<HandoverType>()" class="form-select"></select></div>
+        <div class="col-md-3"><label asp-for="WorkItemId">Phạm vi WBS (để trống là toàn dự án)</label><select asp-for="WorkItemId" asp-items="ViewBag.WorkItems" class="form-select"><option value="">Toàn dự án</option></select></div>
+        <div class="col-md-6"><label asp-for="Title">Tiêu đề</label><input asp-for="Title" class="form-control" /></div>
+        <div class="col-md-6"><label asp-for="HandoverDate">Ngày bàn giao (UTC+07)</label><input asp-for="HandoverDate" type="date" class="form-control" /></div>
+        <div class="col-md-6"><label asp-for="AssignedReceiverId">Người nhận trong hệ thống</label><select asp-for="AssignedReceiverId" asp-items="ViewBag.Receivers" class="form-select"><option value="">-- Chưa phân công --</option></select></div>
+        <div class="col-md-6"><label asp-for="ReceivedByName">Tên bên nhận</label><input asp-for="ReceivedByName" class="form-control" /></div>
+        <div class="col-12"><label asp-for="Notes">Ghi chú</label><textarea asp-for="Notes" class="form-control"></textarea></div>
+        <div class="col-12"><label asp-for="Reason">Lý do ngoại lệ / bổ sung</label><textarea asp-for="Reason" class="form-control"></textarea></div>
+    </div>
+    <h2 class="h5 mt-3">Phạm vi chi tiết</h2>
+    <div id="handover-items">
+    @for (var i = 0; i < Model.Items.Count; i++)
+    {
+        <div class="handover-row border rounded p-2 mb-2">
+            <label>Mô tả <input asp-for="Items[i].ItemDescription" class="form-control" /></label>
+            <label>Hạng mục <select asp-for="Items[i].WorkItemId" asp-items="ViewBag.WorkItems" class="form-select"><option value="">-- Không chọn --</option></select></label>
+            <label>Công việc <select asp-for="Items[i].TaskId" asp-items="ViewBag.Tasks" class="form-select"><option value="">-- Không chọn --</option></select></label>
+            <label>Đơn vị <input asp-for="Items[i].Unit" class="form-control" /></label>
+            <label>Số lượng <input asp-for="Items[i].DeliveredQuantity" type="number" step="0.01" min="0" class="form-control" /></label>
+            <label>Ghi chú <input asp-for="Items[i].Notes" class="form-control" /></label>
+            <button type="button" class="btn btn-outline-danger remove-row">Xóa dòng</button>
+        </div>
+    }
+    </div>
+    <button type="button" id="add-handover-row" class="btn btn-outline-secondary">Thêm dòng</button>
+    <button class="btn btn-primary mt-3">Lưu nháp</button>
+</form>
+@section Scripts {
+<script>
+(() => {
+    const container = document.getElementById('handover-items');
+    const original = container.firstElementChild.cloneNode(true);
+    const reindex = () => container.querySelectorAll('.handover-row').forEach((row, i) => {
+        row.querySelectorAll('[name]').forEach(input => { input.name = input.name.replace(/Items\[\d+\]/, `Items[${i}]`); });
+        row.querySelectorAll('[id]').forEach(input => { input.id = input.id.replace(/Items_\d+__/, `Items_${i}__`); });
+        row.querySelectorAll('[data-valmsg-for]').forEach(input => { input.dataset.valmsgFor = input.dataset.valmsgFor.replace(/Items\[\d+\]/, `Items[${i}]`); });
+    });
+    document.getElementById('add-handover-row').addEventListener('click', () => {
+        const row = original.cloneNode(true);
+        row.querySelectorAll('input').forEach(input => { input.value = ''; });
+        row.querySelectorAll('select').forEach(input => { input.selectedIndex = 0; });
+        container.appendChild(row); reindex();
+    });
+    container.addEventListener('click', event => {
+        if (event.target.classList.contains('remove-row') && container.children.length > 1) {
+            event.target.closest('.handover-row').remove(); reindex();
+        }
+    });
+})();
+</script>
+}

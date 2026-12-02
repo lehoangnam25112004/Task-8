@@ -30,6 +30,19 @@
                 <a class="nav-link" asp-controller="Wbs" asp-action="Index">Cấu trúc WBS</a>
                 <a class="nav-link" asp-controller="Tasks" asp-action="Index">Quản lý công việc</a>
                 <a class="nav-link" asp-controller="Progress" asp-action="Index">Theo dõi tiến độ</a>
+                <a class="nav-link" asp-controller="ProgressSnapshot" asp-action="Index">Báo cáo tiến độ đã chốt</a>
+                <a class="nav-link" asp-controller="QualitySnapshot" asp-action="Index">Báo cáo chất lượng đã chốt</a>
+                <a class="nav-link" asp-controller="ResourceSnapshot" asp-action="Index">Báo cáo nguồn lực đã chốt</a>
+                <a class="nav-link" asp-controller="CostSnapshot" asp-action="Index">Báo cáo chi phí đã chốt</a>
+                @if (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager") ||
+                     User.IsInRole("Site Manager") || User.IsInRole("Supervising Engineer") || User.IsInRole("Materials Staff") ||
+                     User.IsInRole("Worker"))
+                {
+                    <a class="nav-link" asp-controller="ProgressReport" asp-action="Index">Báo cáo tiến độ</a>
+                    <a class="nav-link" asp-controller="QualityReport" asp-action="Index">Báo cáo chất lượng</a>
+                    <a class="nav-link" asp-controller="ResourceReport" asp-action="Index">Báo cáo nguồn lực</a>
+                    <a class="nav-link" asp-controller="HandoverReport" asp-action="Index">Báo cáo bàn giao</a>
+                }
                 @if (User.IsInRole("Admin") || User.IsInRole("Project Director"))
                 {
                     <a class="nav-link" asp-controller="Departments" asp-action="Index">Phòng ban</a>

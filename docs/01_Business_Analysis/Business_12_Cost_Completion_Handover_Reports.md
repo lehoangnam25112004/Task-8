@@ -23,6 +23,13 @@ Theo dõi chi phí, kiểm soát điều kiện hoàn thành, lập hồ sơ bà
 
 ## Màn hình
 
+- `/CostSnapshot`: chốt báo cáo chi phí, xem trước và công bố bản tổng cho khách hàng.
+  Bản công bố chỉ chứa chi phí `Confirmed` lũy kế đến hết kỳ, dự toán và chênh lệch;
+  chi tiết, số ghi nhận chưa xác nhận, phân bổ nội bộ và bảo trì không được công bố.
+  Trạng thái là trạng thái lúc chốt, không tái dựng trạng thái cuối kỳ. PD độc lập
+  duyệt bản dự kiến; tài khoản có CR bị giới hạn scope khách hàng và không thấy
+  chi tiết nội bộ. Khi mất scope hoặc quyền nguồn, toàn bộ bản chốt bị từ chối.
+  XLSX/PDF giới hạn lần lượt 50.000/5.000 dòng dữ liệu và 20 MiB mỗi file.
 - `/Completion`: tổng hợp chi phí, bàn giao và công việc mở.
 - `/Completion/CreateExpense`: ghi nhận chi phí.
 - `/Completion/CreateHandover`: lập hồ sơ bàn giao.

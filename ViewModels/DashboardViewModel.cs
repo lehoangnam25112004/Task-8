@@ -1,4 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace ConstructionProjectManagement.ViewModels;
+
+public sealed record DashboardCurrencyTotal(string CurrencyCode, decimal RecordedExpense);
 
 public sealed class DashboardViewModel
 {
@@ -13,5 +17,6 @@ public sealed class DashboardViewModel
     public int OpenIncidentCount { get; init; }
     public int OpenRfiCount { get; init; }
     public int OverdueQualityCount { get; init; }
-    public decimal TotalExpense { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyCollection<DashboardCurrencyTotal>? RecordedExpenseByCurrency { get; init; }
 }

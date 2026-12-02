@@ -39,7 +39,7 @@ public sealed class BudgetAllocationInput
 {
     [Range(1, int.MaxValue)] public int WorkItemId { get; set; }
     public ExpenseCategory CategoryType { get; set; }
-    public decimal AllocatedAmount { get; set; }
+    public decimal? AllocatedAmount { get; set; }
     [MaxLength(500)] public string? Notes { get; set; }
 }
 

@@ -81,9 +81,14 @@ public sealed class Task11MigrationTests
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             DbInitializer.ApplyMigrationsAsync(db, new ConfigurationBuilder().Build()));
         Assert.Contains("CPMS_ALLOW_TASK11_MIGRATION", error.Message);
-        Assert.Single(await db.Database.GetPendingMigrationsAsync());
-        var allowed = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        Assert.Contains(await db.Database.GetPendingMigrationsAsync(), item => item.EndsWith("_Task11QualityCompletion"));
+        var task11Only = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         { ["CPMS_ALLOW_TASK11_MIGRATION"] = "true" }).Build();
+        var task12Error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            DbInitializer.ApplyMigrationsAsync(db, task11Only));
+        Assert.Contains("CPMS_ALLOW_TASK12_MIGRATION", task12Error.Message);
+        var allowed = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        { ["CPMS_ALLOW_TASK11_MIGRATION"] = "true", ["CPMS_ALLOW_TASK12_MIGRATION"] = "true" }).Build();
         await DbInitializer.ApplyMigrationsAsync(db, allowed);
         Assert.Empty(await db.Database.GetPendingMigrationsAsync());
     }

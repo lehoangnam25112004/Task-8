@@ -682,19 +682,23 @@ public sealed class WbsServiceTests : IAsyncLifetime
     {
         const string previousMigration = "20261121150000_Task03DocumentManagementCompletion";
         await _db.Database.GetService<IMigrator>().MigrateAsync(previousMigration);
-        var project = await AddProjectAsync("WBS-MIGRATION");
+        const int projectId = 1;
+        await _db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO Projects (Id, ProjectCode, Name, StartDate, ExpectedEndDate, Budget, Status, CreatedAt, UpdatedAt, IsArchived)
+            VALUES (1, 'WBS-MIGRATION', 'WBS-MIGRATION', '2026-01-01', '2027-01-01', '0', 0, '2026-01-01', '2026-01-01', 0)
+            """);
         var legacyStatuses = new[] { "Planned", "In Progress", "Completed", "Archived", "Unknown" };
         for (var index = 0; index < legacyStatuses.Length; index++)
         {
             await _db.Database.ExecuteSqlInterpolatedAsync(
-                $"INSERT INTO ProjectPhases (ProjectId, Name, SequenceOrder, Status) VALUES ({project.Id}, {legacyStatuses[index]}, {index}, {legacyStatuses[index]})");
+                $"INSERT INTO ProjectPhases (ProjectId, Name, SequenceOrder, Status) VALUES ({projectId}, {legacyStatuses[index]}, {index}, {legacyStatuses[index]})");
         }
 
         await _db.Database.MigrateAsync();
 
         var phases = await _db.ProjectPhases
             .AsNoTracking()
-            .Where(item => item.ProjectId == project.Id)
+            .Where(item => item.ProjectId == projectId)
             .OrderBy(item => item.SequenceOrder)
             .ToListAsync();
         Assert.Equal(

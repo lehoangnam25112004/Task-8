@@ -1,0 +1,41 @@
+@model ConstructionProjectManagement.ViewModels.QualityReportFilter
+@using ConstructionProjectManagement.ViewModels
+@{ ViewData["Title"] = "Báo cáo chất lượng"; var report = ViewBag.Report as QualityReportViewModel; }
+<h1 class="h3">Báo cáo chất lượng, sự cố và RFI</h1>
+<form asp-action="Index" method="get" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">-- Chọn --</option></select>
+    <label asp-for="StartDate">Từ ngày (UTC+07)</label><input asp-for="StartDate" type="date" class="form-control" />
+    <label asp-for="EndDate">Đến hết ngày (UTC+07)</label><input asp-for="EndDate" type="date" class="form-control" />
+    <button class="btn btn-primary mt-3">Xem báo cáo</button>
+</form>
+@if (report is not null)
+{
+    <h2 class="h5 mt-3">@report.ProjectCode</h2>
+    <p>Trạng thái hiện tại tại thời điểm truy xuất UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss"); không tái dựng trạng thái cuối kỳ.</p>
+    <h3 class="h5">Sự cố (@report.Incidents.Count)</h3>
+    <table class="table table-sm"><thead><tr><th>Ngày xảy ra / tạo (UTC+07)</th><th>Sự cố</th><th>Trạng thái hiện tại</th></tr></thead><tbody>
+    @foreach (var incident in report.Incidents.Take(100))
+    { <tr><td>@incident.OccurredAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@incident.Title</td><td>@incident.Status</td></tr> }
+    </tbody></table>
+    <h3 class="h5">RFI (@report.Rfis.Count)</h3>
+    <table class="table table-sm"><thead><tr><th>Ngày tạo (UTC+07)</th><th>RFI</th><th>Trạng thái hiện tại</th></tr></thead><tbody>
+    @foreach (var rfi in report.Rfis.Take(100))
+    { <tr><td>@rfi.CreatedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@rfi.Subject</td><td>@rfi.Status</td></tr> }
+    </tbody></table>
+    <h3 class="h5">Lịch sử kiểm tra trong kỳ và trạng thái mới nhất hiện tại</h3>
+    @foreach (var group in report.Inspections.Take(100))
+    {
+        <h4 class="h6">@group.TaskTitle</h4>
+        @if (group.LatestVisible && group.Latest is not null)
+        { <p>Mới nhất: @group.Latest.Result — @group.Latest.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") (UTC+07)</p> }
+        else { <p>Mới nhất: Không thể hiển thị theo quyền.</p> }
+        <table class="table table-sm"><thead><tr><th>Yêu cầu (UTC+07)</th><th>Kết quả</th></tr></thead><tbody>
+        @foreach (var row in group.History.Take(100))
+        { <tr><td>@row.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Result</td></tr> }
+        </tbody></table>
+        @if (group.History.Count > 100) { <p>Đang hiển thị 100 / @group.History.Count dòng lịch sử.</p> }
+    }
+    @if (report.Incidents.Count > 100 || report.Rfis.Count > 100 || report.Inspections.Count > 100)
+    { <p>Mỗi mục đang hiển thị tối đa 100 dòng hoặc nhóm.</p> }
+}

@@ -27,5 +27,5 @@ public sealed class CompletionIndexViewModel
     public required IReadOnlyCollection<ProjectHandover> Handovers { get; init; }
     public required IReadOnlyCollection<Project> Projects { get; init; }
     public required IReadOnlyCollection<Models.Task> OpenTasks { get; init; }
-    public decimal TotalExpense { get; init; }
+    public IReadOnlyCollection<DashboardCurrencyTotal>? RecordedExpenseByCurrency { get; init; }
 }

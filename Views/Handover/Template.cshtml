@@ -1,0 +1,12 @@
+@model ConstructionProjectManagement.ViewModels.TemplateFormViewModel
+@using ConstructionProjectManagement.Models
+@{ ViewData["Title"] = "Phát hành checklist chuẩn"; }
+<h1 class="h3">Phát hành checklist chuẩn</h1>
+<p>Phiên bản mới chứa các mục bắt buộc cho loại bàn giao được chọn.</p>
+<form asp-action="PublishTemplate" method="post" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">-- Chọn --</option></select>
+    <label asp-for="HandoverType">Loại bàn giao</label><select asp-for="HandoverType" asp-items="Html.GetEnumSelectList<HandoverType>()" class="form-select"></select>
+    <label asp-for="Reason">Lý do phát hành</label><textarea asp-for="Reason" class="form-control"></textarea>
+    <button class="btn btn-primary mt-3">Phát hành</button>
+</form>

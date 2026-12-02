@@ -16,6 +16,19 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
     public async Task<(HandoverReadViewModel? Data, string? Error)> GetAsync(int id, string userId, CancellationToken ct = default)
     {
         var access = await Task12Access.LoadAsync(db, userId, ct);
+        return await GetCoreAsync(id, access, userId, ct);
+    }
+
+    internal async Task<(HandoverReadViewModel? Data, string? Error)> GetForReportAsync(
+        int id, Task12Access access, CancellationToken ct)
+    {
+        var internalAccess = access.WithoutClientRole();
+        return await GetCoreAsync(id, internalAccess, access.UserId, ct);
+    }
+
+    private async Task<(HandoverReadViewModel? Data, string? Error)> GetCoreAsync(
+        int id, Task12Access? access, string userId, CancellationToken ct)
+    {
         var entry = await LoadAsync(id, ct);
         if (entry is null || access is null || !await CanViewAsync(entry, access, ct))
         {
@@ -50,7 +63,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
             CanPrint = (entry.Status == HandoverStatus.Accepted || entry.Status is null && entry.IsConfirmed) && full,
             CanSupplement = access.CanWrite(entry.ProjectId) && entry.Status == HandoverStatus.Accepted &&
                 !entry.SupplementOfHandoverId.HasValue && access.CanCreateHandover(entry.HandoverType),
-            Items = entry.Items.Where(x => !access.IsWorkerOnly || x.TaskId.HasValue && assigned.Contains(x.TaskId.Value))
+            Items = entry.Items.Where(x => full || x.TaskId.HasValue && assigned.Contains(x.TaskId.Value))
                 .Select(x => new HandoverItemInput
                 {
                     WorkItemId = x.WorkItemId, TaskId = x.TaskId, ItemDescription = x.ItemDescription,

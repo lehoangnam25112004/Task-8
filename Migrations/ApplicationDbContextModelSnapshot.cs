@@ -3966,6 +3966,50 @@ namespace ConstructionProjectManagement.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ConstructionProjectManagement.Models.Task12AuditLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ActorNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("BudgetVersionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("BudgetVersionId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("Task12AuditLogs", (string)null);
+                });
+
             modelBuilder.Entity("ConstructionProjectManagement.Models.TaskAssignment", b =>
                 {
                     b.Property<int>("Id")
@@ -5989,6 +6033,30 @@ namespace ConstructionProjectManagement.Migrations
                     b.Navigation("Project");
 
                     b.Navigation("WorkItem");
+                });
+
+            modelBuilder.Entity("ConstructionProjectManagement.Models.Task12AuditLog", b =>
+                {
+                    b.HasOne("ConstructionProjectManagement.Models.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionProjectManagement.Models.ProjectBudgetVersion", "BudgetVersion")
+                        .WithMany()
+                        .HasForeignKey("BudgetVersionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionProjectManagement.Models.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BudgetVersion");
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("ConstructionProjectManagement.Models.TaskAssignment", b =>

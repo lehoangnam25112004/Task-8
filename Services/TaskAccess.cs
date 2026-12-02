@@ -22,6 +22,8 @@ public sealed class TaskAccess
 
     public string UserId { get; }
     public IReadOnlyCollection<string> Roles => _roles;
+    internal TaskAccess WithoutRole(string role) =>
+        new(UserId, _roles.Where(x => x != role).ToArray(), _projects.Values);
     public bool CanManageTasks => _roles.Any(ManageRoles.Contains);
     public bool CanManageQuality => _roles.Any(QualityRoles.Contains);
     public bool CanViewQuality => CanManageQuality || _roles.Contains("Client Representative", StringComparer.Ordinal);

@@ -1,0 +1,25 @@
+@model IReadOnlyList<ConstructionProjectManagement.ViewModels.CostSnapshotRead>
+@{ ViewData["Title"] = "Báo cáo chi phí đã chốt"; }
+<h1 class="h3">Báo cáo chi phí đã chốt</h1>
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
+@if (ViewBag.CanCreate == true)
+{
+    <form asp-action="Create" method="post" class="card card-body mb-3">
+        <label for="ProjectIds">Dự án (chọn một hoặc nhiều)</label>
+        <select id="ProjectIds" name="ProjectIds" asp-items="ViewBag.Projects" multiple required class="form-select"></select>
+        <label for="StartDate">Từ ngày (UTC+07)</label><input id="StartDate" name="StartDate" type="date" value="@ViewBag.DefaultStart" required class="form-control" />
+        <label for="EndDate">Đến hết ngày (UTC+07)</label><input id="EndDate" name="EndDate" type="date" value="@ViewBag.DefaultEnd" required class="form-control" />
+        <label for="Reason">Lý do @(ViewBag.IsAdmin == true ? "(bắt buộc với Admin)" : "")</label>
+        <input id="Reason" name="Reason" maxlength="1000" class="form-control" />
+        <button class="btn btn-primary mt-3">Chốt báo cáo chi phí</button>
+    </form>
+}
+<table class="table"><thead><tr><th>Chốt lúc UTC</th><th>Người tạo</th><th>Dự án</th><th>Công bố</th><th></th></tr></thead><tbody>
+@foreach (var entry in Model)
+{
+    <tr><td>@entry.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@entry.GeneratedBy</td>
+    <td>@string.Join(", ", entry.Projects.Select(x => x.ProjectCode))</td>
+    <td>@(entry.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố")</td>
+    <td><a asp-action="Details" asp-route-id="@entry.Id">Xem</a></td></tr>
+}
+</tbody></table>
