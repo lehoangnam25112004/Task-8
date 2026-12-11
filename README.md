@@ -21,6 +21,37 @@ dotnet run
 Mặc định sử dụng SQLite với connection string trong `appsettings.json`. Có thể thay đổi connection string theo
 môi trường triển khai; không commit thông tin xác thực nhạy cảm.
 
+### Dữ liệu UI TASK-12
+
+DB phát triển mặc định là `Data\Databases\ConstructionProjectManagement.db`. Chạy từ thư mục gốc bằng
+`dotnet watch run --launch-profile http`; profile hiện tại dùng `http://localhost:5167`. Các test tự động
+tiếp tục dùng DB cô lập, không trỏ đến DB phát triển. Các guard migration vẫn hoạt động nếu một DB khác
+chưa được nâng cấp: chỉ bật cờ sau khi sao lưu và kiểm tra trên bản sao.
+
+Các tài khoản mẫu dùng hậu tố `.task12@example.invalid`: `admin`, `pd`, `pm`, `cr`, `pdcr`, `sm`,
+`smcr`, `se`, `ms`, `worker`, `unassigned`, `outside`. Dự án `T12-UI-ACTIVE` có các snapshot
+tiến độ/chất lượng/nguồn lực/chi phí đã và chưa công bố; kỳ mẫu là 01–02/12/2026 (UTC+07).
+Mỗi dự án trong 10 dự án mẫu có 12 công việc và dữ liệu liên kết từ hợp đồng đến bàn giao.
+`outside` chỉ thuộc dự án `T12-UI-SCOPE`; `unassigned` có phạm vi dự án nhưng không được giao việc.
+Nghiệm thu nhập bổ sung sau khi chốt dùng ngày yêu cầu thuộc kỳ mẫu để đối chiếu báo cáo live và snapshot.
+Tài liệu và ảnh minh chứng liên quan phải được giữ trong `App_Data`.
+
+Công cụ seed chỉ chạy từ thư mục gốc và kiểm tra migration, vai trò, mật khẩu tài khoản hiện có.
+Chỉ tạo mới trên DB không có dự án; chạy lại trên bộ seed hoàn chỉnh chỉ kiểm tra, không ghi đè hay
+công bố lại dữ liệu. Bộ seed chưa hoàn chỉnh hoặc thay đổi cấu trúc sẽ bị từ chối, không tự xóa dữ liệu.
+Tham số `--initialize-empty-db` chỉ dùng cho DB chưa tồn tại: áp dụng migration trực tiếp và tạo role
+trước khi seed. Không dùng tham số này để thay thế DB hiện có; luôn sao lưu và kiểm thử bản mới riêng trước.
+
+```powershell
+$env:TASK12_TEST_PASSWORD = Read-Host 'Mật khẩu tài khoản mẫu TASK-12'
+dotnet run --project 'tests\Task12SeedTool\Task12SeedTool.csproj'
+Remove-Item Env:\TASK12_TEST_PASSWORD
+```
+
+`tests\Task12Consolidation\merge.py` là công cụ hợp nhất chuyên biệt cho bản sao staging đã migrate,
+không ghi trực tiếp DB chính; nó từ chối schema, lookup hoặc payload không khớp và kiểm tra FK/toàn vẹn
+trong transaction. Không dùng nó thay cho sao lưu hoặc để hợp nhất DB bất kỳ.
+
 ### Migration TASK-06
 
 Ứng dụng không khởi động nếu migration `AddTask06TrackingExtensions` còn chờ và chưa bật

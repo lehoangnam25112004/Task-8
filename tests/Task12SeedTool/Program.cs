@@ -13,11 +13,12 @@ using TaskEntity = ConstructionProjectManagement.Models.Task;
 using TaskStatus = ConstructionProjectManagement.Models.TaskStatus;
 using Task = System.Threading.Tasks.Task;
 
-const string sessionId = "bebc9857-c3df-4cc9-854f-61883355604f";
 const string prefix = "task12seed-";
 const string organization = "[TASK12] Chủ đầu tư mẫu";
 const string activeCode = "T12-UI-ACTIVE";
 var closedCodes = new[] { "T12-UI-COMPLETED", "T12-UI-CANCELLED", "T12-UI-ARCHIVED" };
+var extraCodes = new[] { "T12-UI-NORTH", "T12-UI-SOUTH", "T12-UI-EAST", "T12-UI-WEST", "T12-UI-CENTRAL", "T12-UI-SCOPE" };
+var allCodes = new[] { activeCode }.Concat(closedCodes).Concat(extraCodes).ToArray();
 var accounts = new (string Key, string Label, string[] Roles)[]
 {
     ("admin", "Admin", [RoleNames.Admin]),
@@ -36,22 +37,28 @@ var accounts = new (string Key, string Label, string[] Roles)[]
 string UserId(string key) => prefix + key;
 string Email(string key) => $"{key}.task12@example.invalid";
 
-if (args.Length != 0) throw new InvalidOperationException("Công cụ không nhận đường dẫn hoặc tham số.");
+var initializeEmpty = args.SequenceEqual(new[] { "--initialize-empty-db" });
+if (args.Length != 0 && !initializeEmpty) throw new InvalidOperationException("Tham số không hợp lệ.");
 var password = Environment.GetEnvironmentVariable("TASK12_TEST_PASSWORD");
 if (string.IsNullOrWhiteSpace(password))
     throw new InvalidOperationException("Cần đặt TASK12_TEST_PASSWORD; không lưu mật khẩu vào mã.");
-var repoRoot = Path.GetFullPath(@"D:\Task 3\Task-2-main");
-var databasePath = Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-    ".copilot", "session-state", sessionId, "files", "Task12Test.db"));
-if (!File.Exists(databasePath) || !File.Exists(Path.Combine(repoRoot, "ConstructionProjectManagement.csproj")))
-    throw new InvalidOperationException("Không tìm thấy DB TASK-12 cô lập hoặc workspace.");
-for (var current = new FileInfo(databasePath) as FileSystemInfo; current is not null;
+var repoRoot = Path.GetFullPath(Directory.GetCurrentDirectory());
+var databasePath = Path.Combine(repoRoot, "Data", "Databases", "ConstructionProjectManagement.db");
+if (!File.Exists(Path.Combine(repoRoot, "ConstructionProjectManagement.csproj")))
+    throw new InvalidOperationException("Chạy công cụ từ thư mục gốc dự án có DB chính.");
+if (initializeEmpty && File.Exists(databasePath))
+    throw new InvalidOperationException("Chỉ khởi tạo DB mới; không ghi đè DB hiện có.");
+if (!initializeEmpty && !File.Exists(databasePath))
+    throw new InvalidOperationException("DB chưa tồn tại.");
+if (initializeEmpty) Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+for (var current = initializeEmpty ? new DirectoryInfo(Path.GetDirectoryName(databasePath)!) as FileSystemInfo : new FileInfo(databasePath); current is not null;
      current = current is FileInfo file ? file.Directory : (current as DirectoryInfo)?.Parent)
     if ((current.Attributes & FileAttributes.ReparsePoint) != 0)
         throw new InvalidOperationException("Không được seed qua đường dẫn liên kết.");
 var connectionString = new SqliteConnectionStringBuilder
 {
-    DataSource = databasePath, Mode = SqliteOpenMode.ReadWrite, ForeignKeys = true, Pooling = false
+    DataSource = databasePath, Mode = initializeEmpty ? SqliteOpenMode.ReadWriteCreate : SqliteOpenMode.ReadWrite,
+    ForeignKeys = true, Pooling = false
 }.ToString();
 var services = new ServiceCollection();
 services.AddLogging();
@@ -61,6 +68,12 @@ await using var provider = services.BuildServiceProvider();
 await using var scope = provider.CreateAsyncScope();
 var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+if (initializeEmpty)
+{
+    await db.Database.MigrateAsync();
+    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+    foreach (var role in RoleNames.All) Require(await roleManager.CreateAsync(new IdentityRole(role)));
+}
 if ((await db.Database.GetPendingMigrationsAsync()).Any() || db.Database.HasPendingModelChanges())
     throw new InvalidOperationException("DB chưa đủ migration hoặc model có thay đổi tồn đọng; công cụ không chạy migration.");
 var roles = await db.Roles.Where(x => x.Name != null).Select(x => x.Name!).ToArrayAsync();
@@ -68,9 +81,10 @@ if (RoleNames.All.Any(x => !roles.Contains(x, StringComparer.Ordinal)))
     throw new InvalidOperationException("DB thiếu role chuẩn.");
 
 var project = await db.Projects.SingleOrDefaultAsync(x => x.ProjectCode == activeCode);
+var created = project is null;
 if (project is null)
 {
-    if (await db.Projects.AnyAsync(x => closedCodes.Contains(x.ProjectCode)) ||
+    if (await db.Projects.AnyAsync() ||
         await db.Users.AnyAsync(x => x.Id.StartsWith(prefix) ||
             x.NormalizedEmail != null && x.NormalizedEmail.EndsWith(".TASK12@EXAMPLE.INVALID")) ||
         await db.Materials.AnyAsync(x => x.MaterialCode.StartsWith("T12-UI-")) ||
@@ -107,19 +121,24 @@ if (project is null)
         Require(await users.AddToRolesAsync(user, account.Roles));
     }
 
-    var today = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
+    var today = new DateTime(2026, 12, 2);
     project = NewProject(activeCode, "[TASK12] Công trường thử báo cáo", today);
-    var closed = closedCodes.Select(code => NewProject(code, "[TASK12] " + code, today)).ToArray();
-    db.Projects.AddRange(new[] { project }.Concat(closed));
+    var others = closedCodes.Concat(extraCodes).Select(code => NewProject(code, "[TASK12] " + code, today)).ToArray();
+    var projects = new[] { project }.Concat(others).ToArray();
+    db.Projects.AddRange(projects);
     await db.SaveChangesAsync();
-    foreach (var current in new[] { project }.Concat(closed))
-        foreach (var account in accounts.Where(x => x.Key != "outside"))
+    foreach (var current in projects)
+        foreach (var account in accounts.Where(x => x.Key != "outside" || current.ProjectCode == "T12-UI-SCOPE"))
             db.ProjectMembers.Add(new ProjectMember
             {
                 ProjectId = current.Id, UserId = UserId(account.Key), AssignmentRole = account.Label, IsActive = true
             });
     await db.SaveChangesAsync();
-    foreach (var current in new[] { project }.Concat(closed))
+    var worker = new Employee { EmployeeCode = "T12-UI-WORKER", UserId = UserId("worker") };
+    var leader = new Employee { EmployeeCode = "T12-UI-SM", UserId = UserId("sm") };
+    db.AddRange(worker, leader);
+    await db.SaveChangesAsync();
+    foreach (var current in projects)
     {
         var phase = new ProjectPhase { ProjectId = current.Id, Name = "[TASK12] Thi công", SequenceOrder = 1 };
         db.ProjectPhases.Add(phase);
@@ -132,104 +151,76 @@ if (project is null)
             WbsCode = "T12-01.01", Name = "[TASK12] Móng", Level = 2, SequenceOrder = 1 };
         db.WorkItems.Add(child);
         await db.SaveChangesAsync();
-        var isMain = current.Id == project.Id;
-        var task = new TaskEntity { ProjectId = current.Id, WorkItemId = child.Id, Title = "[TASK12] Thi công móng",
-            PlannedStartDate = today.AddDays(-3), PlannedEndDate = today.AddDays(10), ActualStartDate = today.AddDays(-2),
-            ActualEndDate = isMain ? null : today, Status = isMain ? TaskStatus.InProgress : TaskStatus.Completed,
-            PercentComplete = isMain ? 45 : 100, RequiresInspection = isMain,
-            Assignments = [new TaskAssignment { UserId = UserId("worker") }] };
-        db.Tasks.Add(task);
-        await db.SaveChangesAsync();
-        if (!isMain)
+        var isClosed = closedCodes.Contains(current.ProjectCode);
+        var taskNames = new[] { "Thi công móng", "Khởi tạo dự án", "Hợp đồng và tài liệu", "Lập WBS",
+            "Kế hoạch tiến độ", "Phân công nhân sự", "Quản lý vật tư", "Thiết bị và nhật ký",
+            "Kiểm soát chất lượng", "Quản lý chi phí", "Bảo trì và bàn giao", "Nghiệm thu cốt thép" };
+        var tasks = taskNames.Select((name, index) => new TaskEntity
         {
-            if (current.ProjectCode != "T12-UI-CANCELLED")
-            {
-                var closeDocument = new ProjectDocument { ProjectId = current.Id,
-                    DocumentCode = "T12-CLOSE-DOC-" + current.Id, Title = "[TASK12] Hồ sơ bàn giao mẫu",
-                    Category = "Technical", FileName = "task12-evidence.txt", StoredFileName = "task12-evidence.txt",
-                    ContentType = "text/plain", FileSize = documentBytes.Length, UploadedById = UserId("pm"),
-                    CreatedByUserId = UserId("pm"), ApprovalStatus = DocumentApprovalStatus.Approved,
-                    ApprovedById = UserId("pd"), ApprovedAt = DateTime.UtcNow,
-                    Versions = [new DocumentVersion { VersionNumber = 1, OriginalFileName = "task12-evidence.txt",
-                        StoredFileName = "task12-evidence.txt", RelativeStoragePath = "Documents/Task12Seed/task12-evidence.txt",
-                        FileExtension = ".txt", ContentType = "text/plain", FileSize = documentBytes.Length,
-                        FileSizeBytes = documentBytes.Length, Sha256Hash = Convert.ToHexString(SHA256.HashData(documentBytes)),
-                        ApprovalStatus = DocumentApprovalStatus.Approved, UploadedById = UserId("pm"),
-                        CreatedByUserId = UserId("pm"), IsCurrent = true }] };
-                db.ProjectDocuments.Add(closeDocument);
-                await db.SaveChangesAsync();
-                var definitions = ProjectHandoverService.DefaultChecklist(HandoverType.ClientHandover);
-                db.ProjectHandovers.Add(new ProjectHandover { ProjectId = current.Id,
-                    HandoverCode = "T12-CLOSE-" + current.Id, Title = "[TASK12] Bàn giao hoàn thành dự án",
-                    HandedOverById = UserId("pm"), ReceivedByName = "Đại diện khách hàng",
-                    HandoverType = HandoverType.ClientHandover, Status = HandoverStatus.Accepted,
-                    AssignedReceiverId = UserId("cr"), AcceptedById = UserId("cr"), IsConfirmed = true,
-                    HandoverDate = today.AddHours(-7), SubmittedAt = DateTime.UtcNow.AddMinutes(-5),
-                    ConfirmedAt = DateTime.UtcNow, ReceiverOrganizationSnapshot = organization,
-                    Items = [new HandoverItem { TaskId = task.Id, WorkItemId = child.Id,
-                        ItemDescription = "Kết cấu móng đã hoàn thành", Unit = "m3", DeliveredQuantity = 9 }],
-                    Checklist = definitions.Select((x, i) => new HandoverChecklistItem
-                    {
-                        SortOrder = i, ItemTitle = x.Title, IsMandatory = true, Domain = x.Domain,
-                        RequiredDocumentRole = x.DocumentRole, CheckStatus = ChecklistCheckStatus.Passed,
-                        EvidenceNote = "[TASK12] Minh chứng giả lập đã kiểm tra", CheckedById = UserId("sm"), CheckedAt = DateTime.UtcNow
-                    }).ToList(),
-                    Documents = definitions.Where(x => x.DocumentRole != null).Select(x => new HandoverDocumentLink
-                    {
-                        ProjectDocumentId = closeDocument.Id, DocumentVersionId = closeDocument.Versions.Single().Id,
-                        DocumentRole = x.DocumentRole!, LinkedById = UserId("pm"), LinkedAt = DateTime.UtcNow
-                    }).ToList()
-                });
-            }
-            await db.SaveChangesAsync();
-            continue;
-        }
+            ProjectId = current.Id, WorkItemId = child.Id, Title = $"[TASK12] {index + 1:D2} - {name}",
+            PlannedStartDate = today.AddDays(-3), PlannedEndDate = today.AddDays(10),
+            ActualStartDate = today.AddDays(-2),
+            ActualEndDate = (isClosed || index == 0) && index != 11 ? today : null,
+            Status = index == 11 ? TaskStatus.PendingInspection
+                : isClosed || index == 0 ? TaskStatus.Completed : TaskStatus.InProgress,
+            PercentComplete = (isClosed || index == 0) && index != 11 ? 100 : 45,
+            RequiresInspection = index is 0 or 11,
+            Assignments = [new TaskAssignment { UserId = UserId("worker") }]
+        }).ToArray();
+        db.Tasks.AddRange(tasks);
+        await db.SaveChangesAsync();
+        var task = tasks[0];
 
 #pragma warning disable CS0618
-        var contract = new Contract { ProjectId = current.Id, ContractNumber = "T12-UI-CONTRACT",
+        var contract = new Contract { ProjectId = current.Id, ContractNumber = "T12-CONTRACT-" + current.Id,
             Title = "[TASK12] Hợp đồng xây dựng mẫu", ClientName = organization,
             CreatedById = UserId("pm"), ContractValue = 1200000000m, OriginalValue = 1200000000m,
-            CurrentValue = 1200000000m,
+            CurrentValue = 1200000000m, Status = current.ProjectCode == "T12-UI-CANCELLED"
+                ? ContractStatus.Terminated : isClosed ? ContractStatus.Completed : ContractStatus.InProgress,
+            SignedDate = today.AddDays(-20), EffectiveDate = today.AddDays(-19), CreatedAt = today.AddDays(-21),
             ContractProjects = [new ContractProject { ProjectId = current.Id, AllocatedValue = 1200000000m }] };
 #pragma warning restore CS0618
         var document = new ProjectDocument { ProjectId = current.Id, Contract = contract,
-            DocumentCode = "T12-UI-DOC", Title = "[TASK12] Hồ sơ kỹ thuật mẫu", Category = "Technical",
+            DocumentCode = "T12-DOC-" + current.Id, Title = "[TASK12] Hồ sơ kỹ thuật mẫu", Category = "Technical",
             FileName = "task12-evidence.txt", StoredFileName = "task12-evidence.txt", ContentType = "text/plain",
             FileSize = documentBytes.Length, UploadedById = UserId("pm"), CreatedByUserId = UserId("pm"),
-            ApprovalStatus = DocumentApprovalStatus.Approved, ApprovedById = UserId("pd"), ApprovedAt = DateTime.UtcNow,
+            ApprovalStatus = DocumentApprovalStatus.Approved, ApprovedById = UserId("pd"), ApprovedAt = today.AddHours(1),
+            UploadedAt = today.AddDays(-1),
             Versions = [new DocumentVersion { VersionNumber = 1, OriginalFileName = "task12-evidence.txt",
                 StoredFileName = "task12-evidence.txt", RelativeStoragePath = "Documents/Task12Seed/task12-evidence.txt",
                 FileExtension = ".txt", ContentType = "text/plain", FileSize = documentBytes.Length,
                 FileSizeBytes = documentBytes.Length, Sha256Hash = Convert.ToHexString(SHA256.HashData(documentBytes)),
                 ApprovalStatus = DocumentApprovalStatus.Approved, UploadedById = UserId("pm"),
-                CreatedByUserId = UserId("pm"), IsCurrent = true }] };
+                CreatedByUserId = UserId("pm"), UploadedAt = today.AddDays(-1), CreatedAt = today.AddDays(-1),
+                IsCurrent = true }] };
         db.Contracts.Add(contract);
         db.ProjectDocuments.Add(document);
         await db.SaveChangesAsync();
         var docVersion = document.Versions.Single();
 
-        var worker = new Employee { EmployeeCode = "T12-UI-WORKER", UserId = UserId("worker") };
-        var leader = new Employee { EmployeeCode = "T12-UI-SM", UserId = UserId("sm") };
-        var material = new Material { MaterialCode = "T12-UI-STEEL", Name = "[TASK12] Thép móng", Unit = "kg", CurrentStock = 100 };
-        var machine = new Equipment { EquipmentCode = "T12-UI-MACHINE", Name = "[TASK12] Máy đào", Status = EquipmentStatus.InUse };
-        db.AddRange(worker, leader, material, machine);
+        var material = new Material { MaterialCode = "T12-UI-STEEL-" + current.Id, Name = "[TASK12] Thép móng " + current.Id, Unit = "kg", CurrentStock = 100 };
+        var machine = new Equipment { EquipmentCode = "T12-UI-MACHINE-" + current.Id, Name = "[TASK12] Máy đào " + current.Id,
+            Status = isClosed ? EquipmentStatus.Available : EquipmentStatus.InUse };
+        db.AddRange(material, machine);
         await db.SaveChangesAsync();
         var team = new ConstructionTeam { ProjectId = current.Id, Name = "[TASK12] Tổ kết cấu", LeaderId = leader.Id };
         db.ConstructionTeams.Add(team);
         await db.SaveChangesAsync();
         db.TeamMembers.Add(new TeamMember { TeamId = team.Id, EmployeeId = worker.Id, RoleInTeam = "Công nhân" });
-        var stock = new MaterialTransaction { ProjectId = current.Id, TaskId = task.Id, MaterialId = material.Id,
+        var stock = new MaterialTransaction { ProjectId = current.Id, TaskId = tasks[6].Id, MaterialId = material.Id,
             Type = MaterialTransactionType.Receipt, Quantity = 100, QuantityBefore = 0, QuantityAfter = 100,
-            PerformedById = UserId("ms"), Notes = "[TASK12] Phiếu kho nội bộ", CreatedAt = DateTime.UtcNow };
-        var assignment = new EquipmentAssignment { ProjectId = current.Id, TaskId = task.Id, EquipmentId = machine.Id,
+            PerformedById = UserId("ms"), Notes = "[TASK12] Phiếu kho nội bộ", CreatedAt = today.AddHours(2) };
+        var assignment = new EquipmentAssignment { ProjectId = current.Id, TaskId = tasks[7].Id, EquipmentId = machine.Id,
             AssignedToId = UserId("worker"), HandedOverById = UserId("sm"), HandoverCondition = EquipmentCondition.Good,
-            HandedOverAt = DateTime.UtcNow.AddDays(-1), Notes = "[TASK12] Bàn giao thiết bị" };
+            HandedOverAt = today.AddDays(-1), Notes = "[TASK12] Bàn giao thiết bị",
+            ReturnedAt = isClosed ? today.AddHours(7) : null, ReturnedById = isClosed ? UserId("worker") : null,
+            ReturnCondition = isClosed ? EquipmentCondition.Good : null };
         db.MaterialTransactions.Add(stock);
         db.EquipmentAssignments.Add(assignment);
         await db.SaveChangesAsync();
         db.ConstructionLogs.Add(new ConstructionLog { ProjectId = current.Id, CreatedById = UserId("sm"),
-            LogCode = "T12-UI-CONFIRMED", LogDate = today, Status = ConstructionLogStatus.Confirmed,
-            ConfirmedById = UserId("se"), ConfirmedAt = DateTime.UtcNow,
+            LogCode = "T12-UI-CONFIRMED-" + current.Id, LogDate = today, Status = ConstructionLogStatus.Confirmed,
+            CreatedAt = today.AddHours(2), ConfirmedById = UserId("se"), ConfirmedAt = today.AddHours(4),
             Activities = [new ConstructionLogActivity { TaskId = task.Id, WorkItemId = child.Id,
                 ActivityDescription = "[TASK12] Đổ bê tông móng", PlannedQuantity = 20, ActualQuantity = 9, Unit = "m3" }],
             Workforces = [new ConstructionLogWorkforce { ConstructionTeamId = team.Id,
@@ -241,20 +232,27 @@ if (project is null)
         db.EquipmentMaintenanceLogs.Add(new EquipmentMaintenanceLog { ProjectId = current.Id, EquipmentId = machine.Id,
             MaintenanceType = "Repair", PerformedAt = today, Cost = 12500000m, Notes = "[TASK12] Tham chiếu bảo trì",
             CreatedByUserId = UserId("sm") });
-        var now = DateTime.UtcNow;
+        var now = today.AddHours(3);
         db.Incidents.AddRange(
-            new Incident { ProjectId = current.Id, TaskId = task.Id, IncidentCode = "T12-UI-PUBLIC",
+            new Incident { ProjectId = current.Id, TaskId = tasks[8].Id, IncidentCode = "T12-UI-PUBLIC",
                 Title = "[TASK12] Sự cố công khai", Description = "Kiểm tra bề mặt bê tông",
-                ReportedById = UserId("se"), AssignedToId = UserId("sm"), IsInternal = false, OccurredAt = now, CreatedAt = now },
-            new Incident { ProjectId = current.Id, TaskId = task.Id, IncidentCode = "T12-UI-INTERNAL",
+                ReportedById = UserId("se"), AssignedToId = UserId("sm"), IsInternal = false, OccurredAt = now, CreatedAt = now,
+                Status = isClosed ? IncidentStatus.Closed : IncidentStatus.Open, ResolvedAt = isClosed ? now.AddHours(1) : null,
+                Resolution = isClosed ? "Đã xử lý" : null },
+            new Incident { ProjectId = current.Id, TaskId = tasks[8].Id, IncidentCode = "T12-UI-INTERNAL",
                 Title = "[TASK12] Sự cố nội bộ", Description = "Ghi chú nội bộ QA/QC",
-                ReportedById = UserId("se"), AssignedToId = UserId("sm"), IsInternal = true, OccurredAt = now, CreatedAt = now });
-        db.RfiRequests.Add(new RfiRequest { ProjectId = current.Id, TaskId = task.Id, RfiCode = "T12-UI-RFI",
+                ReportedById = UserId("se"), AssignedToId = UserId("sm"), IsInternal = true, OccurredAt = now, CreatedAt = now,
+                Status = isClosed ? IncidentStatus.Closed : IncidentStatus.Open, ResolvedAt = isClosed ? now.AddHours(1) : null,
+                Resolution = isClosed ? "Đã xử lý" : null });
+        db.RfiRequests.Add(new RfiRequest { ProjectId = current.Id, TaskId = tasks[8].Id, RfiCode = "T12-UI-RFI",
             Subject = "[TASK12] Làm rõ bố trí thép", Question = "Xác nhận cấu tạo móng.",
-            CreatedById = UserId("se"), CreatedAt = now, IsMaterialsRelated = true });
+            CreatedById = UserId("se"), CreatedAt = now, IsMaterialsRelated = true,
+            Status = isClosed ? RfiStatus.Closed : RfiStatus.Open, ClosedAt = isClosed ? now.AddHours(1) : null,
+            ClosedById = isClosed ? UserId("se") : null });
         var inspection = new InspectionRequest { ProjectId = current.Id, TaskId = task.Id, InspectionCode = "T12-UI-INSPECTION",
             RequestedById = UserId("sm"), InspectedById = UserId("se"), RequestedAt = now,
-            InspectedAt = now, Result = InspectionResult.Passed, IsMaterialsRelated = true };
+            InspectedAt = now, Result = InspectionResult.Passed, IsMaterialsRelated = true,
+            AcceptedAt = now, AcceptedById = UserId("se"), AcceptanceDocumentVersionId = docVersion.Id };
         db.InspectionRequests.Add(inspection);
         var budget = new ProjectBudgetVersion { ProjectId = current.Id, VersionNo = 1, TotalBudgetAmount = 1000000000m,
             EffectiveDate = today.AddHours(-7), Status = BudgetVersionStatus.Approved, ChangeReason = "[TASK12] Dự toán mẫu",
@@ -264,7 +262,7 @@ if (project is null)
         db.ProjectBudgetVersions.Add(budget);
         ProjectExpense Expense(string name, decimal amount, ExpenseStatus? status) => new()
         {
-            ProjectId = current.Id, WorkItemId = child.Id, TaskId = task.Id, RecordedById = UserId("pm"),
+            ProjectId = current.Id, WorkItemId = child.Id, TaskId = tasks[9].Id, RecordedById = UserId("pm"),
             ExpenseCode = status.HasValue ? "T12-" + status : null, Category = "Materials",
             CategoryType = ExpenseCategory.Materials, Discipline = ExpenseDiscipline.Materials,
             Description = "[TASK12] " + name, Amount = amount, ExpenseDate = status.HasValue ? today.AddHours(-7) : today,
@@ -309,49 +307,23 @@ if (!File.Exists(evidencePath) || (File.GetAttributes(evidencePath) & FileAttrib
         Encoding.UTF8.GetBytes("Tai lieu minh chung gia lap TASK-12 - khong phai chung tu thuc te.\n"))))
     throw new InvalidOperationException("Tài liệu minh chứng TASK-12 không còn nguyên vẹn.");
 project = await db.Projects.SingleAsync(x => x.ProjectCode == activeCode);
-var closedProjects = await db.Projects.Where(x => closedCodes.Contains(x.ProjectCode)).OrderBy(x => x.ProjectCode).ToArrayAsync();
-if (closedProjects.Length != closedCodes.Length)
+var allProjects = await db.Projects.Where(x => allCodes.Contains(x.ProjectCode)).OrderBy(x => x.ProjectCode).ToArrayAsync();
+if (allProjects.Length != allCodes.Length)
     throw new InvalidOperationException("Dữ liệu TASK-12 chưa đầy đủ; không ghi đè.");
-
-var localToday = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
-var acceptedInspection = await db.InspectionRequests.SingleOrDefaultAsync(x => x.InspectionCode == "T12-UI-ACCEPTED");
-if (acceptedInspection is null)
+if (!created)
 {
-    if (project.IsArchived || project.Status != ProjectStatus.InProgress ||
-        await db.Tasks.AnyAsync(x => x.ProjectId == project.Id && x.Title == "[TASK12] Nghiệm thu cốt thép"))
-        throw new InvalidOperationException("Không thể bổ sung nghiệm thu mẫu mà không ghi đè dữ liệu.");
-    var work = await db.WorkItems.SingleAsync(x => x.ProjectId == project.Id && x.WbsCode == "T12-01.01");
-    var version = await db.DocumentVersions.SingleAsync(x => x.Document.DocumentCode == "T12-UI-DOC" && x.VersionNumber == 1);
-    await using var tx = await db.Database.BeginTransactionAsync();
-    var task = new TaskEntity
-    {
-        ProjectId = project.Id, WorkItemId = work.Id, Title = "[TASK12] Nghiệm thu cốt thép",
-        PlannedStartDate = localToday.AddDays(-3), PlannedEndDate = localToday, ActualStartDate = localToday.AddDays(-2),
-        ActualEndDate = localToday, Status = TaskStatus.Completed, PercentComplete = 100, RequiresInspection = true,
-        Assignments = [new TaskAssignment { UserId = UserId("worker") }]
-    };
-    db.Tasks.Add(task);
-    await db.SaveChangesAsync();
-    db.InspectionRequests.Add(new InspectionRequest
-    {
-        ProjectId = project.Id, TaskId = task.Id, InspectionCode = "T12-UI-ACCEPTED",
-        RequestedById = UserId("sm"), InspectedById = UserId("se"), AssignedAcceptanceToId = UserId("se"),
-        AcceptedById = UserId("se"), AcceptanceDocumentVersionId = version.Id, AcceptanceNote = "[TASK12] Nghiệm thu giả lập",
-        RequestedAt = DateTime.UtcNow.AddMinutes(-20), InspectedAt = DateTime.UtcNow.AddMinutes(-10),
-        AcceptedAt = DateTime.UtcNow, Result = InspectionResult.Passed,
-        History = [new InspectionHistory { Result = InspectionResult.Passed, FromResult = InspectionResult.Pending,
-            ToResult = InspectionResult.Passed, InspectedById = UserId("se"), InspectedAt = DateTime.UtcNow.AddMinutes(-10),
-            ActionType = "Result", ActorDisplayName = "[TASK12] QA/QC - Supervising Engineer" }]
-    });
-    await db.SaveChangesAsync();
-    await tx.CommitAsync();
+    foreach (var current in allProjects)
+        if (await db.Tasks.CountAsync(x => x.ProjectId == current.Id) != 12 ||
+            await db.ReportSnapshots.CountAsync(x => x.ProjectId == current.Id && x.GeneratedById == prefix + "pm") < 8 ||
+            !await db.InspectionRequests.AnyAsync(x => x.ProjectId == current.Id && x.InspectionCode == "T12-UI-ACCEPTED"))
+            throw new InvalidOperationException($"Bộ seed {current.ProjectCode} chưa hoàn chỉnh hoặc đã thay đổi; không ghi đè.");
+    Console.WriteLine("Bộ seed đã tồn tại; không thay đổi dữ liệu.");
+    return;
 }
-else if (acceptedInspection.ProjectId != project.Id)
-    throw new InvalidOperationException("Mã nghiệm thu TASK-12 đã tồn tại ngoài dự án mẫu.");
 var filter = new ProgressSnapshotCreate
 {
-    ProjectIds = [project.Id], StartDate = new DateTime(localToday.Year, localToday.Month, 1),
-    EndDate = localToday
+    ProjectIds = [project.Id], StartDate = new DateTime(2026, 12, 1),
+    EndDate = new DateTime(2026, 12, 2)
 };
 var progress = new ProgressSnapshotService(db, new ProgressReportService(db, TimeProvider.System),
     TimeProvider.System, NullLogger<ProgressSnapshotService>.Instance);
@@ -362,13 +334,60 @@ var resource = new ResourceSnapshotService(db, new ResourceReportService(db, log
     logAccess, TimeProvider.System, NullLogger<ResourceSnapshotService>.Instance);
 var cost = new CostSnapshotService(db, new CostReportService(db, TimeProvider.System, NullLogger<CostReportService>.Instance),
     TimeProvider.System, NullLogger<CostSnapshotService>.Instance);
-foreach (var type in new[] { ProjectReportType.Progress, ProjectReportType.Quality, ProjectReportType.Resources, ProjectReportType.Cost })
-    await EnsureSnapshotsAsync(project, type, 2, true);
-foreach (var current in closedProjects)
-    await EnsureSnapshotsAsync(current, ProjectReportType.Progress, 1, false);
+foreach (var current in allProjects)
+    foreach (var type in new[] { ProjectReportType.Progress, ProjectReportType.Quality, ProjectReportType.Resources, ProjectReportType.Cost })
+        await EnsureSnapshotsAsync(current, type, 2, true);
+
+foreach (var current in allProjects)
+{
+    var task = await db.Tasks.SingleAsync(x => x.ProjectId == current.Id && x.Title == "[TASK12] 12 - Nghiệm thu cốt thép");
+    var document = await db.ProjectDocuments.Include(x => x.Versions)
+        .SingleAsync(x => x.ProjectId == current.Id && x.DocumentCode == "T12-DOC-" + current.Id);
+    var version = document.Versions.Single();
+    var requestedAt = new DateTime(2026, 12, 2, 5, 0, 0, DateTimeKind.Utc);
+    var recordedAt = DateTime.UtcNow;
+    db.InspectionRequests.Add(new InspectionRequest
+    {
+        ProjectId = current.Id, TaskId = task.Id, InspectionCode = "T12-UI-ACCEPTED",
+        RequestedById = UserId("sm"), InspectedById = UserId("se"), AssignedAcceptanceToId = UserId("se"),
+        AcceptedById = UserId("se"), AcceptanceDocumentVersionId = version.Id,
+        AcceptanceNote = "[TASK12] Nghiệm thu nhập bổ sung sau khi chốt báo cáo",
+        RequestedAt = requestedAt, InspectedAt = recordedAt, AcceptedAt = recordedAt, Result = InspectionResult.Passed
+    });
+    task.Status = TaskStatus.Completed;
+    task.PercentComplete = 100;
+    task.ActualEndDate = recordedAt;
+    if (closedCodes.Contains(current.ProjectCode) && current.ProjectCode != "T12-UI-CANCELLED")
+    {
+        var definitions = ProjectHandoverService.DefaultChecklist(HandoverType.ClientHandover);
+        db.ProjectHandovers.Add(new ProjectHandover
+        {
+            ProjectId = current.Id, HandoverCode = "T12-CLOSE-" + current.Id,
+            Title = "[TASK12] Bàn giao hoàn thành dự án", HandedOverById = UserId("pm"),
+            ReceivedByName = "Đại diện khách hàng", HandoverType = HandoverType.ClientHandover,
+            Status = HandoverStatus.Accepted, AssignedReceiverId = UserId("cr"), AcceptedById = UserId("cr"),
+            IsConfirmed = true, HandoverDate = recordedAt, SubmittedAt = recordedAt,
+            ConfirmedAt = recordedAt, ReceiverOrganizationSnapshot = organization,
+            Items = [new HandoverItem { TaskId = task.Id, WorkItemId = task.WorkItemId,
+                ItemDescription = "Kết cấu đã hoàn thành", Unit = "m3", DeliveredQuantity = 9 }],
+            Checklist = definitions.Select((x, i) => new HandoverChecklistItem
+            {
+                SortOrder = i, ItemTitle = x.Title, IsMandatory = true, Domain = x.Domain,
+                RequiredDocumentRole = x.DocumentRole, CheckStatus = ChecklistCheckStatus.Passed,
+                EvidenceNote = "[TASK12] Minh chứng giả lập đã kiểm tra", CheckedById = UserId("sm"), CheckedAt = recordedAt
+            }).ToList(),
+            Documents = definitions.Where(x => x.DocumentRole != null).Select(x => new HandoverDocumentLink
+            {
+                ProjectDocumentId = document.Id, DocumentVersionId = version.Id,
+                DocumentRole = x.DocumentRole!, LinkedById = UserId("pm"), LinkedAt = recordedAt
+            }).ToList()
+        });
+    }
+}
+await db.SaveChangesAsync();
 for (var index = 0; index < closedCodes.Length; index++)
 {
-    var current = closedProjects.Single(x => x.ProjectCode == closedCodes[index]);
+    var current = allProjects.Single(x => x.ProjectCode == closedCodes[index]);
     if (current.Status == ProjectStatus.InProgress && !current.IsArchived)
     {
         if (index == 2)
@@ -383,7 +402,7 @@ await db.SaveChangesAsync();
 Console.WriteLine("DB: " + databasePath);
 Console.WriteLine($"Kỳ seed UTC+07: {filter.StartDate:yyyy-MM-dd} - {filter.EndDate:yyyy-MM-dd}");
 foreach (var account in accounts) Console.WriteLine($"{account.Label} | {Email(account.Key)}");
-foreach (var current in new[] { project }.Concat(closedProjects))
+foreach (var current in allProjects)
 {
     Console.WriteLine($"Dự án {current.ProjectCode} id={current.Id} status={current.Status} archived={current.IsArchived}");
     var snapshots = await db.ReportSnapshots.AsNoTracking().Where(x => x.ProjectId == current.Id &&
