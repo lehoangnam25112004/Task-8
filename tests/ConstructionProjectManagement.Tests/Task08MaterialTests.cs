@@ -5,6 +5,11 @@ using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.WebUtilities;
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Task = System.Threading.Tasks.Task;
 using WorkTask = ConstructionProjectManagement.Models.Task;
 
@@ -62,6 +67,302 @@ public sealed class Task08MaterialTests : IAsyncLifetime
     {
         await db.DisposeAsync();
         await connection.DisposeAsync();
+    }
+
+    [Theory]
+    [InlineData("Admin", true, true)]
+    [InlineData("Project Director", true, true)]
+    [InlineData("Materials Staff", true, true)]
+    [InlineData("Project Manager", true, false)]
+    [InlineData("Site Manager", true, false)]
+    [InlineData("Supervising Engineer", true, false)]
+    [InlineData("Worker", true, false)]
+    [InlineData("Client Representative", false, false)]
+    public async Task MaterialGroups_AuthorizeEightRoles(string role, bool canRead, bool canWrite)
+    {
+        var groups = new MaterialCategoryService(db);
+        if (canRead)
+            Assert.Equal(8, (await groups.ListAsync(users[role])).Count);
+        else
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => groups.ListAsync(users[role]));
+        var input = new MaterialCategoryEditViewModel { Name = "Nhóm mới" };
+        if (canWrite)
+            Assert.True((await groups.SaveAsync(input, users[role])).Succeeded);
+        else
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => groups.SaveAsync(input, users[role]));
+    }
+
+    [Fact]
+    public async Task MaterialGroups_NormalizeRenameAndDeactivateWithoutLosingAssignments()
+    {
+        var groups = new MaterialCategoryService(db);
+        Assert.True((await groups.SaveAsync(new() { Name = "  Nhóm   thử  ", Description = "Ghi chú" }, Admin)).Succeeded);
+        Assert.False((await groups.SaveAsync(new() { Name = "nhóm thử" }, Admin)).Succeeded);
+        var editMaterial = (await service.GetMaterialAsync(material, Admin))!;
+        editMaterial.Category = "NHÓM   THỬ";
+        Assert.True((await service.SaveMaterialAsync(editMaterial, Admin)).Succeeded);
+        var group = await db.MaterialCategories.AsNoTracking().SingleAsync(item => item.NormalizedName == MaterialCategoryService.Normalize("nhóm thử"));
+        Assert.Equal(1, (await groups.ListAsync(Admin)).Single(item => item.Category.Id == group.Id).MaterialCount);
+        Assert.True((await groups.SaveAsync(new() { Id = group.Id, Name = "Nhóm đã đổi", ConcurrencyStamp = group.ConcurrencyStamp }, Admin)).Succeeded);
+        Assert.Equal("Nhóm đã đổi", (await db.Materials.AsNoTracking().SingleAsync(item => item.Id == material)).Category);
+        group = await db.MaterialCategories.AsNoTracking().SingleAsync(item => item.Id == group.Id);
+        Assert.False((await groups.ToggleAsync(group.Id, "stale", Admin)).Succeeded);
+        Assert.True((await groups.ToggleAsync(group.Id, group.ConcurrencyStamp, Admin)).Succeeded);
+        var unchanged = (await service.GetMaterialAsync(material, Admin))!;
+        Assert.True((await service.SaveMaterialAsync(unchanged, Admin)).Succeeded);
+        var newAssignment = (await service.GetMaterialAsync(secondMaterial, Admin))!;
+        newAssignment.Category = "nhóm đã đổi";
+        Assert.False((await service.SaveMaterialAsync(newAssignment, Admin)).Succeeded);
+        Assert.Equal("Nhóm đã đổi", (await db.Materials.AsNoTracking().SingleAsync(item => item.Id == material)).Category);
+        Assert.True(await db.MaterialAuditLogs.AnyAsync(item => item.EntityType == "MaterialCategory" && item.Action == "ToggleCategoryActive"));
+    }
+
+    [Fact]
+    public async Task MaterialGroups_MigrationImportsLegacyNamesAndIsIdempotent()
+    {
+        await using var oldConnection = new SqliteConnection("Data Source=:memory:");
+        await oldConnection.OpenAsync();
+        await using var legacyDb = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(oldConnection).Options);
+        var migrator = legacyDb.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261214115601_MaterialGroupsAndAdjustments");
+        await legacyDb.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "Materials" ("MaterialCode", "Name", "NormalizedName", "Unit", "CurrentStock",
+                "IsActive", "CreatedAt", "ConcurrencyStamp", "Category")
+            VALUES ('OLD-GROUP', 'Legacy Group', 'LEGACY GROUP', 'kg', '1', 1, '2025-01-01', 'old', '  Nhóm   cũ  ')
+            """);
+        await migrator.MigrateAsync();
+        await migrator.MigrateAsync();
+        Assert.Equal(9, await legacyDb.MaterialCategories.CountAsync());
+        Assert.Equal("Nhóm cũ", (await legacyDb.MaterialCategories.SingleAsync(item => item.NormalizedName == MaterialCategoryService.Normalize("nhóm cũ"))).Name);
+        Assert.Equal("  Nhóm   cũ  ", (await legacyDb.Materials.SingleAsync(item => item.MaterialCode == "OLD-GROUP")).Category);
+    }
+
+    [Fact]
+    public async Task IndexFilters_CombineAndPageWithinAuthorizedProjects()
+    {
+        var pending = await NewRequest();
+        var approved = await NewRequest();
+        Assert.True((await service.SetRequestStatusAsync(approved.Id, MaterialRequestStatus.Approved,
+            Admin, approved.ConcurrencyStamp)).Succeeded);
+        var outsideInput = Input();
+        outsideInput.ProjectId = outside;
+        Assert.True((await service.CreateRequestAsync(outsideInput, Admin)).Succeeded);
+        for (var i = 0; i < 25; i++)
+            db.Materials.Add(new Material { MaterialCode = $"FILTER-{i:D2}", Name = $"FILTER-{i:D2}",
+                NormalizedName = $"FILTER-{i:D2}", Unit = "kg", IsActive = true });
+        db.Materials.Add(new Material { MaterialCode = "FILTER-OFF", Name = "FILTER-OFF",
+            NormalizedName = "FILTER-OFF", Unit = "kg", IsActive = false });
+        await db.SaveChangesAsync();
+
+        var index = await service.GetIndexAsync(users["Site Manager"]);
+        var query = new QueryCollection(QueryHelpers.ParseQuery(
+            $"?catalogKeyword=FILTER&catalogStatus=active&catalogUnit=kg&requestKeyword=%23{pending.Id}&requestStatus=Pending&requestProject={project}"));
+        Assert.True(MaterialIndexPageViewModel.TryCreate(index, query, 2, 1, out var model));
+        Assert.Equal(25, model.Materials.Pagination.TotalCount);
+        Assert.Equal(5, model.Materials.Items.Count);
+        Assert.Single(model.Requests.Items);
+        Assert.Equal(pending.Id, model.Requests.Items[0].Request.Id);
+        Assert.DoesNotContain(model.Requests.Pagination.Filters.Single(f => f.Name == "requestProject").Options,
+            option => option.Value == outside.ToString());
+        var mismatched = new QueryCollection(QueryHelpers.ParseQuery($"?requestStatus=Approved&requestProject={outside}"));
+        Assert.True(MaterialIndexPageViewModel.TryCreate(index, mismatched, 1, 1, out var empty));
+        Assert.Empty(empty.Requests.Items);
+        var invalid = new QueryCollection(QueryHelpers.ParseQuery("?catalogStatus=unknown"));
+        Assert.False(MaterialIndexPageViewModel.TryCreate(index, invalid, 1, 1, out _));
+    }
+
+    [Theory]
+    [InlineData("Admin", true)]
+    [InlineData("Project Director", true)]
+    [InlineData("Materials Staff", true)]
+    [InlineData("Project Manager", false)]
+    [InlineData("Site Manager", false)]
+    [InlineData("Supervising Engineer", false)]
+    [InlineData("Worker", false)]
+    [InlineData("Client Representative", false)]
+    public async Task StockAdjustment_EnforcesEightRoles(string role, bool allowed)
+    {
+        var current = await db.Materials.AsNoTracking().SingleAsync(item => item.Id == material);
+        var input = new MaterialAdjustmentViewModel { MaterialId = material, ProjectId = project,
+            Kind = MaterialAdjustmentKind.Restock, Quantity = 1.25m, Reason = "Bổ sung",
+            ConcurrencyStamp = current.ConcurrencyStamp };
+        if (allowed)
+        {
+            var result = await service.AdjustStockAsync(input, users[role]);
+            Assert.True(result.Succeeded, result.Error);
+            Assert.Equal(11.25m, (await db.Materials.AsNoTracking().SingleAsync(item => item.Id == material)).CurrentStock);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.AdjustStockAsync(input, users[role]));
+            Assert.Equal(10m, (await db.Materials.AsNoTracking().SingleAsync(item => item.Id == material)).CurrentStock);
+        }
+    }
+
+    [Fact]
+    public async Task StockAdjustment_RecordsDistinctKindsAndRejectsInvalidOrStaleWrites()
+    {
+        async Task<MaterialAdjustmentViewModel> InputAdjustment(MaterialAdjustmentKind kind, decimal quantity, string reason = "Kiểm kê") =>
+            new() { MaterialId = material, ProjectId = project, Kind = kind, Quantity = quantity,
+                Reason = reason, ConcurrencyStamp = (await db.Materials.AsNoTracking().SingleAsync(item => item.Id == material)).ConcurrencyStamp };
+        var stale = await InputAdjustment(MaterialAdjustmentKind.Increase, 1);
+        foreach (var (kind, quantity) in new[] {
+            (MaterialAdjustmentKind.Restock, 2.5m), (MaterialAdjustmentKind.Increase, 1m), (MaterialAdjustmentKind.Decrease, 3.125m) })
+        {
+            var result = await service.AdjustStockAsync(await InputAdjustment(kind, quantity), users["Materials Staff"]);
+            Assert.True(result.Succeeded, result.Error);
+        }
+        Assert.False((await service.AdjustStockAsync(stale, Admin)).Succeeded);
+        Assert.False((await service.AdjustStockAsync(await InputAdjustment(MaterialAdjustmentKind.Decrease, 100), Admin)).Succeeded);
+        Assert.False((await service.AdjustStockAsync(await InputAdjustment(MaterialAdjustmentKind.Increase, 0.0001m), Admin)).Succeeded);
+        Assert.False((await service.AdjustStockAsync(await InputAdjustment(MaterialAdjustmentKind.Increase, 1, " "), Admin)).Succeeded);
+        var outsideInput = await InputAdjustment(MaterialAdjustmentKind.Increase, 1);
+        outsideInput.ProjectId = outside;
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.AdjustStockAsync(outsideInput, users["Materials Staff"]));
+        (await db.Projects.SingleAsync(item => item.Id == project)).Status = ProjectStatus.Completed;
+        await db.SaveChangesAsync();
+        Assert.False((await service.AdjustStockAsync(await InputAdjustment(MaterialAdjustmentKind.Increase, 1), Admin)).Succeeded);
+        Assert.Equal(10.375m, (await db.Materials.AsNoTracking().SingleAsync(item => item.Id == material)).CurrentStock);
+        var ledger = await db.MaterialTransactions.AsNoTracking().Where(item => item.Type == MaterialTransactionType.Adjustment)
+            .OrderBy(item => item.Id).ToArrayAsync();
+        Assert.Equal(3, ledger.Length);
+        Assert.Equal(new[] { 2.5m, 1m, -3.125m }, ledger.Select(item => item.Quantity));
+        Assert.All(ledger, item => Assert.Equal(item.Quantity, item.QuantityAfter - item.QuantityBefore));
+        Assert.Equal(3, await db.MaterialAuditLogs.CountAsync(item => item.Action == "AdjustStock"));
+    }
+
+    [Fact]
+    public async Task MaterialCategory_IsSavedAndCombinesWithCatalogFilters()
+    {
+        var edit = (await service.GetMaterialAsync(material, Admin))!;
+        edit.Category = "  Cốt liệu  ";
+        Assert.True((await service.SaveMaterialAsync(edit, Admin)).Succeeded);
+        var index = await service.GetIndexAsync(Admin);
+        var query = new QueryCollection(QueryHelpers.ParseQuery("?catalogCategory=C%E1%BB%91t%20li%E1%BB%87u&catalogKeyword=M-1&catalogStatus=active"));
+        Assert.True(MaterialIndexPageViewModel.TryCreate(index, query, 1, 1, out var page));
+        Assert.Equal(material, Assert.Single(page.Materials.Items).Id);
+        Assert.Equal("Cốt liệu", page.Materials.Items[0].Category);
+    }
+
+    [Fact]
+    public async Task ProjectResources_UseConfirmedUsageAndAssignmentHoursWithoutCrossProjectData()
+    {
+        var request = await NewRequest();
+        Assert.True((await service.SetRequestStatusAsync(request.Id, MaterialRequestStatus.Approved, Admin, request.ConcurrencyStamp)).Succeeded);
+        request = await FreshRequest(request.Id);
+        Assert.True((await service.IssueRequestAsync(request.Id, Admin, new() { ConcurrencyStamp = request.ConcurrencyStamp })).Succeeded);
+        var issued = await db.MaterialTransactions.AsNoTracking().SingleAsync(item => item.MaterialRequestId == request.Id);
+        var equipment = new Equipment { EquipmentCode = "RESOURCE-EQ", Name = "Máy", Category = "Máy A" };
+        db.Equipment.Add(equipment);
+        await db.SaveChangesAsync();
+        var first = new EquipmentAssignment { EquipmentId = equipment.Id, ProjectId = project, AssignedToId = users["Worker"],
+            ReturnedAt = DateTime.UtcNow };
+        var second = new EquipmentAssignment { EquipmentId = equipment.Id, ProjectId = project, AssignedToId = users["Worker"] };
+        db.EquipmentAssignments.AddRange(first, second);
+        var confirmed = new ConstructionLog { ProjectId = project, CreatedById = Admin, LogDate = DateTime.Today,
+            Status = ConstructionLogStatus.Confirmed, WorkPerformed = "Đã xác nhận" };
+        confirmed.Materials.Add(new() { MaterialId = material, MaterialNameSnapshot = "Cát đá", Unit = "kg", QuantityUsed = 1.5m,
+            UsageType = "Tiêu thụ thi công" });
+        confirmed.Materials.Add(new() { MaterialNameSnapshot = "Vật tư tự do", Unit = "kg", QuantityUsed = 2,
+            UsageType = "Hao hụt / Không đạt" });
+        confirmed.Materials.Add(new() { MaterialId = material, MaterialNameSnapshot = "Cát đá", Unit = "kg", QuantityUsed = 50,
+            UsageType = "Tiếp nhận tại bãi" });
+        confirmed.Equipments.Add(new() { Equipment = equipment, EquipmentAssignment = first, OperatingHours = 3, DowntimeHours = 1 });
+        confirmed.Equipments.Add(new() { Equipment = equipment, EquipmentAssignment = second, OperatingHours = 5, DowntimeHours = 2 });
+        var draft = new ConstructionLog { ProjectId = project, CreatedById = Admin, LogDate = DateTime.Today,
+            Status = ConstructionLogStatus.Draft, WorkPerformed = "Nháp" };
+        draft.Materials.Add(new() { MaterialId = material, MaterialNameSnapshot = "Cát đá", Unit = "kg", QuantityUsed = 100 });
+        db.AddRange(confirmed, draft);
+        await db.SaveChangesAsync();
+        var summaryService = new ProjectResourceService(db, new EquipmentService(db), new ConstructionLogAccessService(db));
+        ClaimsPrincipal Principal(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, users[role])]));
+        var summary = (await summaryService.GetAsync(project, Principal("Admin")))!.Value;
+        var materialRow = Assert.Single(summary.Materials!, item => item.Code == "M-1");
+        Assert.Equal(Math.Abs(issued.Quantity), materialRow.Issued);
+        Assert.Equal(1.5m, materialRow.Used);
+        Assert.Equal(materialRow.Issued - 1.5m, materialRow.Remaining);
+        Assert.Equal(2m, Assert.Single(summary.Materials!, item => item.Unlinked).Used);
+        Assert.Equal(3m, Assert.Single(summary.Equipment, item => item.Assignment.Id == first.Id).OperatingHours);
+        Assert.Equal(5m, Assert.Single(summary.Equipment, item => item.Assignment.Id == second.Id).OperatingHours);
+        Assert.Null(await summaryService.GetAsync(outside, Principal("Site Manager")));
+        var worker = (await summaryService.GetAsync(project, Principal("Worker")))!.Value;
+        Assert.False(worker.CanSeeQuantities);
+        Assert.All(worker.Materials!, item => Assert.Null(item.Remaining));
+        Assert.Equal(2, worker.Equipment.Count);
+    }
+
+    [Theory]
+    [InlineData("Admin", true, true)]
+    [InlineData("Project Director", true, true)]
+    [InlineData("Materials Staff", true, true)]
+    [InlineData("Project Manager", true, true)]
+    [InlineData("Site Manager", true, true)]
+    [InlineData("Supervising Engineer", true, true)]
+    [InlineData("Worker", true, false)]
+    [InlineData("Client Representative", false, false)]
+    public async Task ProjectResources_RespectRoleAndQuantityVisibility(string role, bool materials, bool quantities)
+    {
+        if (role == "Client Representative")
+        {
+            (await db.Projects.SingleAsync(item => item.Id == project)).ClientName = "Test Client";
+            (await db.Users.SingleAsync(item => item.Id == users[role])).OrganizationName = "Test Client";
+            await db.SaveChangesAsync();
+        }
+        var resources = new ProjectResourceService(db, new EquipmentService(db), new ConstructionLogAccessService(db));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, users[role])]));
+        var summary = (await resources.GetAsync(project, principal))!.Value;
+        Assert.Equal(materials, summary.Materials is not null);
+        Assert.Equal(quantities, summary.CanSeeQuantities);
+    }
+
+    [Fact]
+    public async Task MaterialGroupMigration_PreservesExistingRows()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var oldDb = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseSqlite(connection).Options);
+        var migrator = oldDb.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261201055657_Task12AuditLog");
+        await oldDb.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "Materials" ("MaterialCode", "Name", "NormalizedName", "Unit", "CurrentStock",
+                "IsActive", "CreatedAt", "ConcurrencyStamp")
+            VALUES ('OLD-1', 'Legacy', 'LEGACY', 'kg', '4.125', 1, '2025-01-01', 'old-stamp')
+            """);
+        await migrator.MigrateAsync();
+        var materialAfterUpgrade = await oldDb.Materials.AsNoTracking().SingleAsync(item => item.MaterialCode == "OLD-1");
+        Assert.Equal(4.125m, materialAfterUpgrade.CurrentStock);
+        Assert.Null(materialAfterUpgrade.Category);
+        Assert.Equal("old-stamp", materialAfterUpgrade.ConcurrencyStamp);
+    }
+
+    [Fact]
+    public async Task HistoryFilters_CombineWithinAuthorizedProjectScope()
+    {
+        db.MaterialAuditLogs.AddRange(
+            new MaterialAuditLog { EntityType = "MaterialRequest", EntityId = 1, ProjectId = project,
+                Action = "TEST-HISTORY", PerformedByUserId = Admin, Detail = "HIST-SCOPE" },
+            new MaterialAuditLog { EntityType = "PrivateOutside", EntityId = 2, ProjectId = outside,
+                Action = "TEST-OUTSIDE", PerformedByUserId = Admin, Detail = "HIST-SCOPE" });
+        await db.SaveChangesAsync();
+        var history = await service.GetHistoryAsync(users["Site Manager"]);
+        var query = new QueryCollection(QueryHelpers.ParseQuery(
+            $"?transactionKeyword=M-1&transactionType=Receipt&transactionProject={project}&auditKeyword=HIST-SCOPE&auditEntity=MaterialRequest&auditAction=TEST-HISTORY"));
+        Assert.True(MaterialHistoryPageViewModel.TryCreate(history, query, out var model));
+        Assert.Single(model.Transactions.Items);
+        Assert.Equal(material, model.Transactions.Items[0].MaterialId);
+        Assert.Single(model.Audit.Items);
+        Assert.Equal("TEST-HISTORY", model.Audit.Items[0].Action);
+        Assert.DoesNotContain(model.Audit.Pagination.Filters.Single(filter => filter.Name == "auditEntity").Options,
+            option => option.Value == "PrivateOutside");
+        var outsideQuery = new QueryCollection(QueryHelpers.ParseQuery($"?transactionProject={outside}"));
+        Assert.True(MaterialHistoryPageViewModel.TryCreate(history, outsideQuery, out var empty));
+        Assert.Empty(empty.Transactions.Items);
+        Assert.DoesNotContain(empty.Transactions.Pagination.Filters.Single(filter => filter.Name == "transactionProject").Options,
+            option => option.Label.Contains("ngoài phạm vi", StringComparison.Ordinal));
+        var invalid = new QueryCollection(QueryHelpers.ParseQuery("?transactionType=wrong"));
+        Assert.False(MaterialHistoryPageViewModel.TryCreate(history, invalid, out _));
     }
 
     [Fact]

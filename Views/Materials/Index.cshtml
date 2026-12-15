@@ -1,73 +1,102 @@
-@model ConstructionProjectManagement.ViewModels.MaterialIndexViewModel
+@model ConstructionProjectManagement.ViewModels.MaterialIndexPageViewModel
+@using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Quản lý vật tư";
+    var requestsSelected = Model.Access.CanReadRequests && Context.Request.Query["materialTab"] == "requests";
+    var listUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+    var currentReturn = listUrl + (requestsSelected ? "#material-requests-tab" : "#material-catalog-tab");
+    var catalogReturn = listUrl + "#material-catalog-tab";
+    var requestsReturn = listUrl + "#material-requests-tab";
 }
-<h1 class="h3">Quản lý vật tư</h1>
-<div class="mb-3">
-    @if (Model.CanCreateRequests) { <a class="btn btn-outline-primary" asp-action="CreateRequest">Tạo yêu cầu</a> }
-    @if (Model.CanManageCatalog) { <a class="btn btn-primary" asp-action="Create">Thêm vật tư</a> }
-    @if (Model.CanReadHistory) { <a class="btn btn-outline-secondary" asp-action="History">Lịch sử giao dịch và kiểm toán</a> }
+<script src="~/js/table-tabs-restore.js" asp-append-version="true"></script>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Quản lý vật tư</h1>
+    <div class="d-flex flex-wrap justify-content-end gap-2 ms-auto">
+    @if (Model.Access.CanCreateRequests) { <a class="btn btn-success" asp-action="CreateRequest" asp-route-returnUrl="@currentReturn" data-material-return>Tạo yêu cầu</a> }
+    @if (Model.Access.CanManageCatalog) { <a class="btn btn-success" asp-action="Create" asp-route-returnUrl="@currentReturn" data-material-return>Thêm vật tư</a> }
+    @if (Model.Access.CanManageCatalog) { <button type="button" class="btn btn-primary" data-category-url="@Url.Action("CreateCategory")">Tạo nhóm vật tư</button> }
+    </div>
 </div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
-@if (Model.CanSeeStock) { <p class="text-muted">Tồn kho chung toàn hệ thống; phiếu và giao dịch được giới hạn theo phạm vi dự án.</p> }
-<h2 class="h5">Quản lý vật tư kho chung</h2>
-<div class="mb-3" data-material-search>
-    <label for="catalog-search" class="form-label">Tìm vật tư kho chung</label>
-    <div class="input-group">
-        <input id="catalog-search" type="search" class="form-control" placeholder="Mã, tên, đơn vị, trạng thái hoặc tồn kho" aria-controls="material-catalog-rows" />
-        <button type="button" class="btn btn-outline-secondary" data-clear-search>Xóa tìm kiếm vật tư</button>
-    </div>
-    <div class="form-text" data-search-count aria-live="polite"></div>
-</div>
-<div class="table-responsive"><table class="table" id="material-catalog">
-    <thead><tr><th>Mã</th><th>Tên</th><th>Đơn vị</th><th>Trạng thái</th>
-        @if (Model.CanSeeStock) { <th>Tồn kho chung</th> }
-        @if (Model.CanManageCatalog) { <th>Thao tác</th> }
-    </tr></thead><tbody id="material-catalog-rows">
-    @foreach (var material in Model.Materials)
+@if (Model.Access.CanSeeStock) { <p class="text-muted">Tồn kho chung toàn hệ thống; phiếu và giao dịch được giới hạn theo phạm vi dự án.</p> }
+<ul class="nav nav-tabs mb-3" id="material-index-tabs" role="tablist">
+    <li class="nav-item" role="presentation"><button class="nav-link @(!requestsSelected ? "active" : "")" id="material-catalog-button" data-bs-toggle="tab" data-bs-target="#material-catalog-tab" type="button" role="tab" aria-controls="material-catalog-tab" aria-selected="@(!requestsSelected ? "true" : "false")">Quản lý vật tư kho chung</button></li>
+    <li class="nav-item"><button class="nav-link" id="material-groups-button" data-bs-toggle="tab" data-bs-target="#material-groups-tab" type="button" role="tab">Quản lý nhóm vật tư</button></li>
+    @if (Model.Access.CanReadRequests)
     {
-        <tr data-material-id="@material.Id" data-search-row><td data-search-cell>@material.MaterialCode</td><td data-search-cell>@material.Name</td><td data-search-cell>@material.Unit</td>
-            <td data-search-cell class="text-nowrap align-middle">@(material.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</td>
-            @if (Model.CanSeeStock) { <td data-search-cell>@material.CurrentStock</td> }
-            @if (Model.CanManageCatalog) { <td class="text-nowrap align-middle"><span class="d-inline-flex gap-1"><a asp-action="Edit" asp-route-id="@material.Id" class="btn btn-sm btn-outline-primary">Sửa</a></span></td> }
+        <li class="nav-item" role="presentation"><button class="nav-link @(requestsSelected ? "active" : "")" id="material-requests-button" data-bs-toggle="tab" data-bs-target="#material-requests-tab" type="button" role="tab" aria-controls="material-requests-tab" aria-selected="@(requestsSelected ? "true" : "false")">Phiếu yêu cầu</button></li>
+    }
+    @if (Model.History is not null)
+    {
+        <li class="nav-item" role="presentation"><button class="nav-link" id="material-history-button" data-bs-toggle="tab" data-bs-target="#material-history-tab" type="button" role="tab" aria-controls="material-history-tab" aria-selected="false">Lịch sử giao dịch và kiểm toán</button></li>
+    }
+</ul>
+<div class="tab-content" id="material-index-content">
+<section class="tab-pane fade @(!requestsSelected ? "show active" : "")" id="material-catalog-tab" role="tabpanel" aria-labelledby="material-catalog-button" tabindex="0" data-material-table data-manual-filter-submit>
+<partial name="_TableSearchBar" model="Model.Materials.Pagination" />
+<div class="material-tab-results" role="region" aria-label="Danh sách vật tư" tabindex="0">
+<div class="table-responsive"><table class="table" id="material-catalog">
+    <thead><tr><th>Mã</th><th>Tên</th><th>Nhóm</th><th>Đơn vị</th><th>Trạng thái</th>
+        @if (Model.Access.CanSeeStock) { <th>Tồn kho chung</th> }
+        @if (Model.Access.CanManageCatalog) { <th>Thao tác</th> }
+    </tr></thead><tbody id="material-catalog-rows">
+    @foreach (var material in Model.Materials.Items)
+    {
+        <tr data-material-id="@material.Id" data-search-row><td data-search-cell>@material.MaterialCode</td><td data-search-cell>@material.Name</td><td data-search-cell>@(material.Category ?? "Chưa phân nhóm")</td><td data-search-cell>@material.Unit</td>
+            <td data-search-cell class="text-nowrap align-middle"><span class="badge @(material.IsActive ? "text-bg-primary" : "text-bg-secondary")">@(material.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span></td>
+            @if (Model.Access.CanSeeStock) { <td data-search-cell>@material.CurrentStock</td> }
+            @if (Model.Access.CanManageCatalog) { <td class="text-nowrap align-middle"><span class="d-inline-flex gap-1"><a asp-action="Edit" asp-route-id="@material.Id" asp-route-returnUrl="@catalogReturn" data-material-return class="btn btn-sm btn-primary">Sửa</a>@if (Model.Access.CanAdjustStock && material.IsActive) { <a asp-action="AdjustStock" asp-route-id="@material.Id" asp-route-returnUrl="@catalogReturn" data-material-return class="btn btn-sm btn-success">Nhập / điều chỉnh</a> }</span></td> }
         </tr>
     }
-    <tr data-empty-row hidden="@(Model.Materials.Count > 0)"><td colspan="6" class="text-center text-muted">Không có vật tư phù hợp.</td></tr>
+    <tr data-empty-row hidden="@(Model.Materials.Items.Count > 0)"><td colspan="7" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr>
     </tbody>
 </table></div>
-@if (Model.CanReadRequests)
+</div>
+<partial name="_TablePagination" model="Model.Materials.Pagination" />
+</section>
+<partial name="_CategoryTabs" model="Model" />
+@if (Model.Access.CanReadRequests)
 {
-    <h2 class="h5">Phiếu yêu cầu</h2>
-    <div class="mb-3" data-material-search>
-        <label for="requests-search" class="form-label">Tìm phiếu yêu cầu</label>
-        <div class="input-group">
-            <input id="requests-search" type="search" class="form-control" placeholder="Phiếu, dự án, người tạo, vật tư hoặc trạng thái" aria-controls="material-request-rows" />
-            <button type="button" class="btn btn-outline-secondary" data-clear-search>Xóa tìm kiếm phiếu</button>
-        </div>
-        <div class="form-text" data-search-count aria-live="polite"></div>
-    </div>
+    <section class="tab-pane fade @(requestsSelected ? "show active" : "")" id="material-requests-tab" role="tabpanel" aria-labelledby="material-requests-button" tabindex="0" data-material-table data-manual-filter-submit>
+    <partial name="_TableSearchBar" model="Model.Requests.Pagination" />
+    <div class="material-tab-results" role="region" aria-label="Danh sách phiếu yêu cầu" tabindex="0">
     <div class="table-responsive"><table class="table" id="material-requests">
         <thead><tr><th>Phiếu</th><th>Dự án</th><th>Người tạo</th><th>Vật tư</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="material-request-rows">
-        @foreach (var row in Model.Requests)
+        @foreach (var row in Model.Requests.Items)
         {
             var request = row.Request;
             <tr data-request-id="@request.Id" data-search-row>
-                <td data-search-cell><a asp-action="Details" asp-route-id="@request.Id">#@request.Id</a></td>
+                <td data-search-cell><a asp-action="Details" asp-route-id="@request.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#material-requests-tab")">#@request.Id</a></td>
                 <td data-search-cell data-search-extra="@request.Project.Name">@request.Project.ProjectCode</td><td data-search-cell>@ConstructionProjectManagement.ViewModels.MaterialAuditPresentation.ActorName(request.RequestedBy.FullName, request.RequestedBy.UserName, request.RequestedBy.Email, request.RequestedById)</td>
                 <td data-search-cell data-search-extra="@string.Join(" ", request.Items.Select(item => item.Material.MaterialCode))">@string.Join(", ", request.Items.Select(item => $"{item.Material.Name}: {item.QuantityRequested}"))</td>
-                <td data-search-cell class="text-nowrap align-middle">@(request.Status switch { ConstructionProjectManagement.Models.MaterialRequestStatus.Pending => "Chờ duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Approved => "Đã duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Rejected => "Bị từ chối", _ => "Đã xuất" })</td>
+                <td data-search-cell class="text-nowrap align-middle"><span class="badge @request.Status.StatusBadgeClass()">@request.Status.DisplayName()</span></td>
                 <td class="text-nowrap align-middle"><span class="d-inline-flex gap-1">
-                    @if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id" class="btn btn-sm btn-outline-primary">Sửa phiếu</a> }
-                    @if (row.CanReview || row.CanIssue) { <a asp-action="Details" asp-route-id="@request.Id" class="btn btn-sm btn-outline-primary">Xử lý phiếu</a> }
+                    @if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id" asp-route-returnUrl="@requestsReturn" data-material-return class="btn btn-sm btn-primary">Sửa phiếu</a> }
+                    @if (row.CanReview || row.CanIssue) { <a asp-action="Details" asp-route-id="@request.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#material-requests-tab")" class="btn btn-sm btn-outline-primary">Xử lý phiếu</a> }
                 </span>
                 </td>
             </tr>
         }
-        <tr data-empty-row hidden="@(Model.Requests.Count > 0)"><td colspan="6" class="text-center text-muted">Không có phiếu yêu cầu phù hợp.</td></tr>
+        <tr data-empty-row hidden="@(Model.Requests.Items.Count > 0)"><td colspan="6" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr>
         </tbody>
     </table></div>
+    </div>
+    <partial name="_TablePagination" model="Model.Requests.Pagination" />
+    </section>
 }
+@if (Model.History is not null)
+{
+    <section class="tab-pane fade" id="material-history-tab" role="tabpanel" aria-labelledby="material-history-button" tabindex="0">
+        <partial name="_HistoryTabs" model="Model.History" />
+    </section>
+}
+</div>
+<div id="material-category-placeholder"></div>
+<div id="material-category-error" role="alert" hidden></div>
+
 @section Scripts {
     <script src="~/js/material-search.js" asp-append-version="true"></script>
+    <script src="~/js/table-tabs.js" asp-append-version="true"></script>
+    <script src="~/js/material-categories.js" asp-append-version="true"></script>
 }

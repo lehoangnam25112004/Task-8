@@ -3,6 +3,7 @@ using ConstructionProjectManagement.Helpers;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.ViewModels;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
@@ -16,6 +17,24 @@ namespace ConstructionProjectManagement.Tests;
 
 public sealed class Task11QualityTests : IAsyncLifetime
 {
+    [Fact]
+    public void QualitySearch_RejectsUndefinedEnumFilters()
+    {
+        var search = new QualitySearchViewModel
+        {
+            IncidentStatus = (IncidentStatus)999, IncidentSeverity = (IncidentSeverity)999,
+            RfiStatus = (RfiStatus)999, InspectionResult = (InspectionResult)999
+        };
+        var results = new List<ValidationResult>();
+        Assert.False(Validator.TryValidateObject(search, new ValidationContext(search), results, validateAllProperties: true));
+        Assert.Equal(4, results.Count);
+        search.IncidentStatus = IncidentStatus.Open;
+        search.IncidentSeverity = IncidentSeverity.High;
+        search.RfiStatus = RfiStatus.Closed;
+        search.InspectionResult = InspectionResult.Pending;
+        Assert.True(Validator.TryValidateObject(search, new ValidationContext(search), [], validateAllProperties: true));
+    }
+
     private readonly SqliteConnection connection = new("Data Source=:memory:");
     private ApplicationDbContext db = null!;
     private Project project = null!;

@@ -56,6 +56,29 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task VisiblePage_FiltersBeforePagingAndRespectsProjectScope()
+    {
+        _project.ProjectManagerId = _user.Id;
+        for (var i = 0; i < 25; i++)
+            _db.Tasks.Add(new TaskEntity
+            {
+                ProjectId = _project.Id, Title = $"CÔNG VIỆC thử {i:00}",
+                PlannedEndDate = DateTime.UtcNow.AddDays(10)
+            });
+        await _db.SaveChangesAsync();
+        var access = await TaskAccess.LoadAsync(_db, _user.Id, ["Project Manager"]);
+        Assert.NotNull(access);
+        var service = new TaskService(_db, new WbsService(_db));
+
+        var result = await service.GetVisiblePageAsync(access, null, null, null, "công việc thử", 99, 20);
+        Assert.Equal(25, result.Total);
+        Assert.Equal(2, result.Page);
+        Assert.Equal(5, result.Items.Count);
+        var otherProject = await service.GetVisiblePageAsync(access, _otherTask.ProjectId, null, null, null, 1, 20);
+        Assert.Equal(0, otherProject.Total);
+    }
+
+    [Fact]
     public async Task ActualDates_CreateAndEditRejectReversedRangeWithoutWrites()
     {
         _project.ProjectManagerId = _user.Id;
@@ -1264,6 +1287,37 @@ public sealed class TaskIntegrationTests : IAsyncLifetime
         _project.Status = ProjectStatus.Completed;
         await _db.SaveChangesAsync();
         Assert.IsType<ForbidResult>(await controller.Create(_project.Id, default));
+    }
+
+    [Fact]
+    public async Task QualityDetails_FiltersHistoryAndPunchIndependentlyBeforePaging()
+    {
+        _db.ProjectMembers.Add(new ProjectMember { ProjectId = _project.Id, UserId = _user.Id, IsActive = true });
+        var incident = new Incident { ProjectId = _project.Id, Title = "Detail filters", Description = "D",
+            ReportedById = _user.Id };
+        for (var index = 0; index < 21; index++)
+            incident.History.Add(new IncidentHistory { ActionType = "Assign", ActorDisplayName = "Actor",
+                ChangedById = _user.Id, FromStatus = IncidentStatus.Open, ToStatus = IncidentStatus.InProgress,
+                Note = "matching" });
+        incident.History.Add(new IncidentHistory { ActionType = "Close", ActorDisplayName = "Actor",
+            ChangedById = _user.Id, FromStatus = IncidentStatus.InProgress, ToStatus = IncidentStatus.Closed,
+            Note = "excluded" });
+        _db.Incidents.Add(incident);
+        _db.PunchListItems.AddRange(
+            new PunchListItem { Incident = incident, Description = "open item", Status = PunchListStatus.Open },
+            new PunchListItem { Incident = incident, Description = "verified item", Status = PunchListStatus.Verified });
+        await _db.SaveChangesAsync();
+        var controller = QualityController("Project Manager");
+        controller.Request.QueryString = new QueryString("?incidentHistoryStatus=InProgress&incidentHistoryKeyword=matching&incidentHistoryPage=2&punchStatus=Verified");
+
+        Assert.IsType<ViewResult>(await controller.Details(QualityRecordKind.Incident, incident.Id, default));
+        var history = Assert.IsType<PagedTableViewModel<IncidentHistory>>(controller.ViewData["IncidentHistoryPage"]);
+        var punch = Assert.IsType<PagedTableViewModel<PunchListItem>>(controller.ViewData["PunchPage"]);
+        Assert.Equal(21, history.Pagination.TotalCount);
+        Assert.Equal(2, history.Pagination.Page);
+        Assert.Single(history.Items);
+        Assert.Equal("verified item", Assert.Single(punch.Items).Description);
+        Assert.Equal("punchStatus", Assert.Single(punch.Pagination.Filters).Name);
     }
 
     [Fact]

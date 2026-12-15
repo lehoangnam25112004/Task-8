@@ -17,7 +17,7 @@ public sealed class QualitySnapshotController(ApplicationDbContext db, QualitySn
     QualitySnapshotExportService exports, UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index(CancellationToken ct)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
@@ -39,7 +39,9 @@ public sealed class QualitySnapshotController(ApplicationDbContext db, QualitySn
         var today = Task12Rules.LocalDate(DateTime.UtcNow);
         ViewBag.DefaultStart = new DateTime(today.Year, today.Month, 1).ToString("yyyy-MM-dd");
         ViewBag.DefaultEnd = today.ToString("yyyy-MM-dd");
-        return View(visible);
+        return View(PagedTableViewModel<QualitySnapshotRead>.FromVisible(visible, keyword, page, entry =>
+            entry.Projects.Select(x => x.Report.ProjectCode)
+                .Concat([entry.GeneratedBy, entry.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố"])));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -60,7 +62,7 @@ public sealed class QualitySnapshotController(ApplicationDbContext db, QualitySn
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
         var (snapshot, _) = await snapshots.GetAsync(id, userId, ct);
-        return snapshot is null ? NotFound() : View(snapshot);
+        return snapshot is null ? NotFound() : RenderSnapshot(snapshot);
     }
 
     [HttpGet]
@@ -71,6 +73,34 @@ public sealed class QualitySnapshotController(ApplicationDbContext db, QualitySn
         var (snapshot, _) = await snapshots.GetClientPreviewAsync(id, userId, ct);
         if (snapshot is null) return NotFound();
         ViewBag.Preview = true;
+        return RenderSnapshot(snapshot);
+    }
+
+    private IActionResult RenderSnapshot(QualitySnapshotRead snapshot)
+    {
+        var tables = new Dictionary<int, QualitySnapshotTables>();
+        foreach (var project in snapshot.Projects)
+        {
+            var prefix = $"project{project.ProjectId}";
+            if (!PagedTableViewModel<QualityIncidentRow>.TryFromQuery(project.Report.Incidents, Request.Query,
+                    prefix + "Incidents", prefix + "-incidents",
+                    row => [row.OccurredAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm"), row.Title, row.Status.ToString()], out var incidents) ||
+                !PagedTableViewModel<QualityRfiRow>.TryFromQuery(project.Report.Rfis, Request.Query,
+                    prefix + "Rfis", prefix + "-rfis",
+                    row => [row.CreatedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm"), row.Subject, row.Status.ToString()], out var rfis))
+                return BadRequest("Trang báo cáo chất lượng không hợp lệ.");
+            var histories = new Dictionary<int, PagedTableViewModel<QualityInspectionRow>>();
+            foreach (var group in project.Report.Inspections)
+            {
+                if (!PagedTableViewModel<QualityInspectionRow>.TryFromQuery(group.History, Request.Query,
+                        prefix + $"Inspection{group.TaskId}", prefix + $"-inspection-{group.TaskId}",
+                        row => [row.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm"), row.Result.ToString()], out var history))
+                    return BadRequest("Trang lịch sử nghiệm thu không hợp lệ.");
+                histories.Add(group.TaskId, history);
+            }
+            tables.Add(project.ProjectId, new QualitySnapshotTables(incidents, rfis, histories));
+        }
+        ViewBag.Tables = tables;
         return View("Details", snapshot);
     }
 

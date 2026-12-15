@@ -46,8 +46,10 @@ public class ProgressController(
             .Include(item => item.Assignments).ThenInclude(item => item.User)
             .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (task is null || !access.CanViewTrackingTask(task)) return NotFound();
-        return View("~/Views/Tasks/Details.cshtml",
-            await new TaskTrackingService(dbContext).GetDetailsAsync(task, access, cancellationToken));
+        var model = await new TaskTrackingService(dbContext).GetDetailsAsync(task, access, cancellationToken);
+        if (!TaskDetailsTables.TryCreate(model, Request.Query, out var tables)) return BadRequest("Bộ lọc không hợp lệ.");
+        ViewData["TaskDetailsTables"] = tables;
+        return View("~/Views/Tasks/Details.cshtml", model);
     }
 
     [HttpPost]
@@ -60,7 +62,7 @@ public class ProgressController(
         var result = await new TaskDependencyService(dbContext).AddAsync(taskId, predecessorId, user.Id, roles, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã thêm phụ thuộc." : result.Error;
-        return RedirectToAction(nameof(Details), new { id = taskId });
+        return RedirectToAction(nameof(Details), null, new { id = taskId }, "task-dependencies");
     }
 
     [HttpPost]
@@ -75,7 +77,7 @@ public class ProgressController(
         var result = await new TaskDependencyService(dbContext).RemoveAsync(dependencyId, user.Id, roles, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã xóa phụ thuộc." : result.Error;
-        return RedirectToAction(nameof(Details), new { id = taskId });
+        return RedirectToAction(nameof(Details), null, new { id = taskId }, "task-dependencies");
     }
 
     [HttpPost]
@@ -88,7 +90,7 @@ public class ProgressController(
         var result = await new TaskCommentService(dbContext).AddAsync(taskId, content, isBlocker, user.Id, roles, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã thêm bình luận." : result.Error;
-        return RedirectToAction(nameof(Details), new { id = taskId });
+        return RedirectToAction(nameof(Details), null, new { id = taskId }, "task-comments");
     }
 
     [HttpPost]
@@ -103,7 +105,7 @@ public class ProgressController(
         var result = await new TaskCommentService(dbContext).EditAsync(commentId, content, user.Id, roles, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã sửa bình luận." : result.Error;
-        return RedirectToAction(nameof(Details), new { id = taskId });
+        return RedirectToAction(nameof(Details), null, new { id = taskId }, "task-comments");
     }
 
     [HttpPost]
@@ -124,7 +126,7 @@ public class ProgressController(
             taskId, commentId, user.Id, roles, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã giải quyết vướng mắc." : result.Error;
-        return RedirectToAction("Details", "Tasks", new { id = taskId });
+        return RedirectToAction("Details", "Tasks", new { id = taskId }, "task-comments");
     }
 
     [HttpPost]

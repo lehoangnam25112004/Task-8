@@ -145,9 +145,16 @@ public class ConstructionLogsController(
         var canConfirm = !client && canReview &&
             roles.Overlaps([RoleNames.ProjectDirector, RoleNames.ProjectManager, RoleNames.SupervisingEngineer]) &&
             log.CreatedById != GetUserId();
+        var canPrint = client
+            ? log.Status == ConstructionLogStatus.Locked
+            : roles.Overlaps([RoleNames.Admin, RoleNames.ProjectDirector, RoleNames.ProjectManager,
+                RoleNames.SiteManager, RoleNames.SupervisingEngineer]);
+        if (!ConstructionLogDetailsTables.TryCreate(log, Request.Query, out var tables))
+            return BadRequest("Tham số tìm kiếm hoặc trang không hợp lệ.");
         return View(new ConstructionLogDetailsViewModel
         {
             Log = log,
+            Tables = tables,
             CanEdit = await accessService.CanEditLogAsync(User, log, cancellationToken),
             CanSubmit = await accessService.CanSubmitLogAsync(User, log, cancellationToken),
             CanRequestRevision = canReview && (client ||
@@ -156,10 +163,7 @@ public class ConstructionLogsController(
             CanApproveLock = await accessService.CanApproveAndLockAsync(User, log, cancellationToken) &&
                 log.CreatedById != GetUserId(),
             CanReopen = await accessService.CanReopenAsync(User, log, cancellationToken),
-            CanPrint = client
-                ? log.Status == ConstructionLogStatus.Locked
-                : roles.Overlaps([RoleNames.Admin, RoleNames.ProjectDirector, RoleNames.ProjectManager,
-                    RoleNames.SiteManager, RoleNames.SupervisingEngineer]),
+            CanPrint = canPrint,
             IsClientRepresentative = client
         });
     }

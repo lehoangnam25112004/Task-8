@@ -156,14 +156,14 @@
     <section class="card mb-3" data-repeater="activities">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Chi tiết công việc thi công</strong>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>+ Thêm công việc</button>
+            <button type="button" class="btn btn-sm btn-success" data-add-row>+ Thêm công việc</button>
         </div>
         <div class="card-body vstack gap-3" data-rows>
         @for (var i = 0; i < Math.Max(1, Model.Activities.Count); i++)
         {
             var row = i < Model.Activities.Count ? Model.Activities[i] : new ConstructionLogActivityInputViewModel();
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-6"><label class="form-label">Task</label><select name="Activities[@i].TaskId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in tasks) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.TaskId == option.Id)">@option.Label</option> }</select></div>
                     <div class="col-md-6"><label class="form-label">WBS</label><select name="Activities[@i].WorkItemId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in workItems) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.WorkItemId == option.Id)">@option.Label</option> }</select></div>
@@ -182,7 +182,7 @@
         </div>
         <template data-row-template>
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-6"><label class="form-label">Task</label><select name="Activities[__index__].TaskId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in tasks) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
                     <div class="col-md-6"><label class="form-label">WBS</label><select name="Activities[__index__].WorkItemId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in workItems) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
@@ -203,14 +203,14 @@
     <section class="card mb-3" data-repeater="workforces">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Nhân lực &amp; tổ đội</strong>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>+ Thêm tổ / nhóm</button>
+            <button type="button" class="btn btn-sm btn-success" data-add-row>+ Thêm tổ / nhóm</button>
         </div>
         <div class="card-body vstack gap-3" data-rows>
         @for (var i = 0; i < Math.Max(1, Model.Workforces.Count); i++)
         {
             var row = i < Model.Workforces.Count ? Model.Workforces[i] : new ConstructionLogWorkforceInputViewModel();
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-4"><label class="form-label">Tổ đội</label><select name="Workforces[@i].ConstructionTeamId" class="form-select" data-project-filter><option value="">-- Chọn tổ --</option>@foreach (var option in teams) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.ConstructionTeamId == option.Id)">@option.Label</option> }</select></div>
                     <div class="col-md-4"><label class="form-label">Nhân sự</label><select name="Workforces[@i].EmployeeId" class="form-select" data-project-filter><option value="">-- Chọn nhân sự --</option>@foreach (var option in employees) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.EmployeeId == option.Id)">@option.Label</option> }</select></div>
@@ -225,7 +225,7 @@
         </div>
         <template data-row-template>
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-4"><label class="form-label">Tổ đội</label><select name="Workforces[__index__].ConstructionTeamId" class="form-select" data-project-filter><option value="">-- Chọn tổ --</option>@foreach (var option in teams) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
                     <div class="col-md-4"><label class="form-label">Nhân sự</label><select name="Workforces[__index__].EmployeeId" class="form-select" data-project-filter><option value="">-- Chọn nhân sự --</option>@foreach (var option in employees) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
@@ -245,14 +245,14 @@
     <section class="card mb-3" data-repeater="equipments">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Thiết bị thi công</strong>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>+ Thêm thiết bị</button>
+            <button type="button" class="btn btn-sm btn-success" data-add-row>+ Thêm thiết bị</button>
         </div>
         <div class="card-body vstack gap-3" data-rows>
         @for (var i = 0; i < Math.Max(1, Model.Equipments.Count); i++)
         {
             var row = i < Model.Equipments.Count ? Model.Equipments[i] : new ConstructionLogEquipmentInputViewModel();
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-6"><label class="form-label">Phiếu bàn giao / thiết bị</label><select name="Equipments[@i].EquipmentAssignmentId" class="form-select" data-equipment-assignment data-project-filter><option value="">-- Chọn thiết bị --</option>@foreach (var item in equipmentOptions) { <option value="@item.AssignmentId" data-equipment="@item.EquipmentId" data-project="@item.ProjectId" selected="@(row.EquipmentAssignmentId == item.AssignmentId)">@item.Code - @item.Name</option> }</select><input name="Equipments[@i].EquipmentId" type="hidden" value="@row.EquipmentId" data-equipment-id /></div>
                     <div class="col-md-2"><label class="form-label">Giờ chạy</label><input name="Equipments[@i].OperatingHours" value="@row.OperatingHours" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
@@ -266,7 +266,7 @@
         </div>
         <template data-row-template>
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-6"><label class="form-label">Phiếu bàn giao / thiết bị</label><select name="Equipments[__index__].EquipmentAssignmentId" class="form-select" data-equipment-assignment data-project-filter><option value="">-- Chọn thiết bị --</option>@foreach (var item in equipmentOptions) { <option value="@item.AssignmentId" data-equipment="@item.EquipmentId" data-project="@item.ProjectId">@item.Code - @item.Name</option> }</select><input name="Equipments[__index__].EquipmentId" type="hidden" value="0" data-equipment-id /></div>
                     <div class="col-md-2"><label class="form-label">Giờ chạy</label><input name="Equipments[__index__].OperatingHours" value="0" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
@@ -285,14 +285,14 @@
     <section class="card mb-3" data-repeater="materials">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Vật tư sử dụng (ghi nhận, không trừ kho)</strong>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-add-row>+ Thêm vật tư</button>
+            <button type="button" class="btn btn-sm btn-success" data-add-row>+ Thêm vật tư</button>
         </div>
         <div class="card-body vstack gap-3" data-rows>
         @for (var i = 0; i < Math.Max(1, Model.Materials.Count); i++)
         {
             var row = i < Model.Materials.Count ? Model.Materials[i] : new ConstructionLogMaterialInputViewModel();
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-5"><label class="form-label">Vật tư</label><select name="Materials[@i].MaterialId" class="form-select" data-material data-project-filter><option value="">-- Ghi vật tư tự do --</option>@foreach (var item in materials) { <option value="@item.Id" data-project="@item.ProjectId" data-unit="@item.Unit" selected="@(row.MaterialId == item.Id)">@item.Label</option> }</select></div>
                     <div class="col-md-3"><label class="form-label">Tên snapshot</label><input name="Materials[@i].MaterialNameSnapshot" value="@row.MaterialNameSnapshot" class="form-control" maxlength="200" /></div>
@@ -306,7 +306,7 @@
         </div>
         <template data-row-template>
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-outline-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-5"><label class="form-label">Vật tư</label><select name="Materials[__index__].MaterialId" class="form-select" data-material data-project-filter><option value="">-- Ghi vật tư tự do --</option>@foreach (var item in materials) { <option value="@item.Id" data-project="@item.ProjectId" data-unit="@item.Unit">@item.Label</option> }</select></div>
                     <div class="col-md-3"><label class="form-label">Tên snapshot</label><input name="Materials[__index__].MaterialNameSnapshot" class="form-control" maxlength="200" /></div>
@@ -435,7 +435,7 @@
                     label.append(input);
                     const remove = document.createElement('button');
                     remove.type = 'button';
-                    remove.className = 'btn btn-sm btn-outline-danger';
+                    remove.className = 'btn btn-sm btn-danger text-white';
                     remove.textContent = 'Xóa';
                     remove.addEventListener('click', () => {
                         const position = Array.from(container.children).indexOf(row);

@@ -1,12 +1,13 @@
 @model ConstructionProjectManagement.ViewModels.ExpenseReadViewModel
-@{ ViewData["Title"] = "Chi tiết chi phí"; }
-<h1 class="h3">Chi tiết chi phí @(Model.ExpenseCode ?? "Legacy")</h1>
+@using ConstructionProjectManagement.ViewModels
+@{ ViewData["Title"] = "Chi tiết chi phí"; var histories = (PagedTableViewModel<ExpenseHistoryReadViewModel>)ViewBag.History; }
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">Chi tiết chi phí @(Model.ExpenseCode ?? "Legacy")</h1><partial name="_DetailsBackButton" /></div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
-<p>Dự án: @Model.ProjectId · @Model.Description · @(Model.Status?.ToString() ?? "Legacy - chỉ đọc")</p>
+<p>Dự án: @Model.ProjectId · @Model.Description · @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }</p>
 @if (Model.Amount.HasValue) { <p>Số tiền: @Model.Amount.Value.ToString("N2") @Model.CurrencyCode</p> }
-@if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary">Sửa</a> }
-@if (Model.CanCreateCorrection) { <a asp-action="Correction" asp-route-id="@Model.Id" class="btn btn-outline-primary">Lập điều chỉnh</a> }
+@if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">Sửa</a> }
+@if (Model.CanCreateCorrection) { <a asp-action="Correction" asp-route-id="@Model.Id" class="btn btn-success">Lập điều chỉnh</a> }
 @foreach (var operation in new[] { "Submit", "Delete", "Confirm", "Reject" })
 {
     if ((operation is "Submit" or "Delete" && Model.CanSubmit) || (operation is "Confirm" or "Reject" && Model.CanConfirm))
@@ -17,11 +18,14 @@
         </form>
     }
 }
-<h2 class="h5 mt-3">Lịch sử</h2>
+<h2 id="expense-history" class="h5 mt-3">Lịch sử</h2>
+<partial name="_TableSearchBar" model="histories.Pagination" />
 <table class="table"><thead><tr><th>Thao tác</th><th>Người thực hiện</th><th>Thời gian UTC</th><th>Lý do</th>@if (Model.Amount.HasValue) { <th>Số tiền</th> }</tr></thead><tbody>
-@foreach (var history in Model.History)
+@if (histories.Items.Count == 0) { <tr><td colspan="@(Model.Amount.HasValue ? 5 : 4)" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+@foreach (var history in histories.Items)
 {
     <tr><td>@history.Action</td><td>@history.ActorName</td><td>@history.CreatedAt</td><td>@history.Reason</td>
         @if (Model.Amount.HasValue) { <td>@history.Amount?.ToString("N2")</td> }</tr>
 }
 </tbody></table>
+<partial name="_TablePagination" model="histories.Pagination" />

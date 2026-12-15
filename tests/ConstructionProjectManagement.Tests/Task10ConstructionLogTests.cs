@@ -19,6 +19,94 @@ public sealed class Task10ConstructionLogTests(
     IClassFixture<Task10ConstructionLogTests.Task10DatabaseFixture>
 {
     [Fact]
+    public void DetailTables_FilterAndPageEachCollectionIndependently()
+    {
+        var log = new ConstructionLog { CreatedById = "actor", AttachmentStorageName = "legacy", AttachmentFileName = "legacy.pdf" };
+        var equipment = new Equipment { EquipmentCode = "EQ", Name = "Equipment" };
+        for (var index = 0; index < 25; index++)
+        {
+            var matches = index < 22;
+            log.Activities.Add(new() { ActivityDescription = "MATCH", ExecutionStatus = matches ? "InProgress" : "Completed" });
+            log.Workforces.Add(new() { RoleOrTrade = "MATCH", ConstructionTeamId = matches ? 1 : null, EmployeeId = matches ? null : 1 });
+            log.Equipments.Add(new() { Equipment = equipment, StopReason = "MATCH", ConditionStatus = matches ? "Good" : "Stopped" });
+            log.Materials.Add(new() { MaterialNameSnapshot = "MATCH", Unit = "kg", UsageType = matches ? "Used" : "Other" });
+            log.Attachments.Add(new() { Id = index + 1, FileName = "MATCH.pdf", ContentType = "application/pdf",
+                ProjectDocumentId = matches ? null : 1 });
+            log.Histories.Add(new() { Id = index + 1, SummaryVietnamese = "MATCH", Action = matches ? "Created" : "Updated" });
+        }
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?activityStatus=InProgress&activityKeyword=MATCH&activityPage=2" +
+            "&workforceKind=team&workforceKeyword=MATCH&workforcePage=2" +
+            "&equipmentCondition=Good&equipmentKeyword=MATCH&equipmentPage=2" +
+            "&materialUsage=Used&materialKeyword=MATCH&materialPage=2" +
+            "&evidenceType=upload&evidenceKeyword=MATCH&evidencePage=2" +
+            "&auditAction=Created&auditKeyword=MATCH&auditPage=2");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out var tables));
+        Assert.All(new[] { tables.Activities.Pagination, tables.Workforces.Pagination, tables.Equipment.Pagination,
+            tables.Materials.Pagination, tables.Evidence.Pagination, tables.Audit.Pagination }, page =>
+            { Assert.Equal(22, page.TotalCount); Assert.Equal(2, page.Page); Assert.Equal(2, page.TotalPages); });
+        Assert.Equal(2, tables.Activities.Items.Count);
+        Assert.Equal(2, tables.Workforces.Items.Count);
+        Assert.Equal(2, tables.Equipment.Items.Count);
+        Assert.Equal(2, tables.Materials.Items.Count);
+        Assert.Equal(2, tables.Evidence.Items.Count);
+        Assert.Equal(2, tables.Audit.Items.Count);
+        Assert.Equal(26, tables.AllEvidence.Count);
+
+        log.Workforces.Add(new() { RoleOrTrade = "Both", ConstructionTeamId = 1, EmployeeId = 1 });
+        context.Request.QueryString = new QueryString("?workforceKind=team&workforceKeyword=Both");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out tables));
+        Assert.Single(tables.Workforces.Items);
+        context.Request.QueryString = new QueryString("?workforceKind=employee&workforceKeyword=Both");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out tables));
+        Assert.Single(tables.Workforces.Items);
+        context.Request.QueryString = new QueryString("?evidenceType=upload");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out tables));
+        Assert.Equal(23, tables.Evidence.Pagination.TotalCount);
+        Assert.Contains(tables.Evidence.Items, item => item.Attachment is null);
+        context.Request.QueryString = new QueryString("?evidenceType=document");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out tables));
+        Assert.Equal(3, tables.Evidence.Pagination.TotalCount);
+        context.Request.QueryString = new QueryString("?auditPage=0");
+        Assert.False(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out _));
+        context.Request.QueryString = new QueryString("?evidenceType=invalid");
+        Assert.False(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out _));
+    }
+
+    [Theory]
+    [InlineData("image", "photo.JPG", true)]
+    [InlineData("image", "photo.jpeg", true)]
+    [InlineData("image", "photo.PNG", true)]
+    [InlineData("image", "photo.webp", true)]
+    [InlineData("pdf", "report.PDF", true)]
+    [InlineData("excel", "report.XLS", true)]
+    [InlineData("excel", "report.xlsx", true)]
+    [InlineData("powerpoint", "slides.PPT", true)]
+    [InlineData("powerpoint", "slides.pptx", true)]
+    [InlineData("other", "document.DOCX", true)]
+    [InlineData("other", "no-extension", true)]
+    [InlineData("other", "report.pdf", false)]
+    public void DetailTables_FilterEvidenceByFormatAndSource(string format, string fileName, bool matches)
+    {
+        var log = new ConstructionLog
+        {
+            CreatedById = "actor", AttachmentStorageName = "legacy", AttachmentFileName = fileName,
+            Attachments = [new ConstructionLogAttachment { Id = 1, FileName = fileName, ProjectDocumentId = 123 },
+                new ConstructionLogAttachment { Id = 2, FileName = "different.pdf" }]
+        };
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString($"?evidenceFormat={format}&evidenceType=document&evidenceKeyword={Uri.EscapeDataString(fileName)}");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out var tables));
+        Assert.Equal(matches ? 1 : 0, tables.Evidence.Pagination.TotalCount);
+        Assert.Equal(3, tables.AllEvidence.Count);
+        context.Request.QueryString = new QueryString($"?evidenceFormat={format}&evidenceType=upload&evidenceKeyword={Uri.EscapeDataString(fileName)}");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out tables));
+        Assert.Equal(matches ? 1 : 0, tables.Evidence.Pagination.TotalCount);
+        context.Request.QueryString = new QueryString("?evidenceFormat=invalid");
+        Assert.False(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out _));
+    }
+
+    [Fact]
     public async Task TC10_01_ProjectScope_IsolatesLogsAcrossProjects()
     {
         await using var db = fixture.CreateDb();
@@ -649,7 +737,12 @@ public sealed class Task10ConstructionLogTests(
 
         log.Status = ConstructionLogStatus.Submitted;
         await db.SaveChangesAsync();
-        Assert.Empty((await service.GetLogDetailsAsync(clientPrincipal, log.Id))!.Attachments);
+        var restricted = (await service.GetLogDetailsAsync(clientPrincipal, log.Id))!;
+        Assert.Empty(restricted.Attachments);
+        var documentQuery = new DefaultHttpContext();
+        documentQuery.Request.QueryString = new QueryString("?evidenceType=document");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(restricted, documentQuery.Request.Query, out var restrictedTables));
+        Assert.Empty(restrictedTables.Evidence.Items);
         Assert.Null(await service.GetAttachmentFileAsync(clientPrincipal, log.Id, attachmentId, download: true));
         var hiddenPage = await service.GetPagedLogsAsync(clientPrincipal, new ConstructionLogFilterViewModel { ProjectId = project.Id });
         Assert.Empty(Assert.Single(hiddenPage.Logs).Attachments);

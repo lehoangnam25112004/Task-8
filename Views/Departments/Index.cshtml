@@ -1,16 +1,21 @@
-@model IReadOnlyList<ConstructionProjectManagement.Models.Department>
+@model ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.Department>
 @{ ViewData["Title"] = "Phòng ban"; }
 <h1 class="h3">Phòng ban</h1>
 <partial name="_HrMessages" />
-<a asp-action="Create" class="btn btn-primary mb-3">Tạo phòng ban</a>
-<table class="table">
+<a asp-action="Create" class="btn btn-success mb-3">Tạo phòng ban</a>
+<partial name="_TableSearchBar" model="Model.Pagination" />
+<table id="departments" class="table">
     <thead><tr><th>Mã</th><th>Tên</th><th>Mô tả</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
     <tbody>
-    @foreach (var department in Model)
+    @if (Model.Items.Count == 0)
+    {
+        <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr>
+    }
+    @foreach (var department in Model.Items)
     {
         <tr><td>@department.Id</td><td>@department.Name</td><td>@department.Description</td>
-            <td>@(department.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</td>
-            <td><a asp-action="Edit" asp-route-id="@department.Id" class="btn btn-sm btn-outline-primary">Sửa</a>
+            <td><span class="badge @(department.IsActive ? "text-bg-primary" : "text-bg-secondary")">@(department.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span></td>
+            <td><a asp-action="Edit" asp-route-id="@department.Id" class="btn btn-sm btn-primary">Sửa</a>
                 <form asp-action="ToggleStatus" method="post" class="d-inline">
                     <input name="id" value="@department.Id" type="hidden" />
                     <button class="btn btn-sm btn-outline-secondary">@(department.IsActive ? "Ngừng hoạt động" : "Kích hoạt lại")</button>
@@ -20,3 +25,4 @@
     }
     </tbody>
 </table>
+<partial name="_TablePagination" model="Model.Pagination" />

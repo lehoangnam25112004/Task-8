@@ -18,7 +18,7 @@ public sealed class ProgressSnapshotController(ApplicationDbContext db, Progress
     UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index(CancellationToken ct)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
@@ -40,7 +40,9 @@ public sealed class ProgressSnapshotController(ApplicationDbContext db, Progress
         var today = Task12Rules.LocalDate(DateTime.UtcNow);
         ViewBag.DefaultStart = new DateTime(today.Year, today.Month, 1).ToString("yyyy-MM-dd");
         ViewBag.DefaultEnd = today.ToString("yyyy-MM-dd");
-        return View(visible);
+        return View(PagedTableViewModel<ProgressSnapshotRead>.FromVisible(visible, keyword, page, entry =>
+            entry.Payload.Projects.Select(x => x.Report.ProjectCode)
+                .Concat([entry.GeneratedBy, entry.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố"])));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -61,7 +63,22 @@ public sealed class ProgressSnapshotController(ApplicationDbContext db, Progress
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
         var (snapshot, _) = await snapshots.GetAsync(id, userId, ct);
-        return snapshot is null ? NotFound() : View(snapshot);
+        if (snapshot is null) return NotFound();
+        var pages = new Dictionary<(int ProjectId, bool Cancelled), PagedTableViewModel<ProgressReportRow>>();
+        foreach (var project in snapshot.Payload.Projects)
+        {
+            foreach (var cancelled in new[] { false, true })
+            {
+                var name = $"project{project.ProjectId}{(cancelled ? "Cancelled" : "Active")}";
+                if (!PagedTableViewModel<ProgressReportRow>.TryFromQuery(
+                    project.Report.Tasks.Where(row => (row.Status == Models.TaskStatus.Cancelled) == cancelled),
+                    Request.Query, name, name, row => row.SearchFields(), out var page))
+                    return BadRequest("Trang báo cáo tiến độ không hợp lệ.");
+                pages[(project.ProjectId, cancelled)] = page;
+            }
+        }
+        ViewBag.TaskPages = pages;
+        return View(snapshot);
     }
 
     [HttpGet]

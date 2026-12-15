@@ -1,6 +1,10 @@
 @model ConstructionProjectManagement.ViewModels.QualitySnapshotRead
-@{ ViewData["Title"] = "Báo cáo chất lượng đã chốt"; var preview = ViewBag.Preview == true; }
-<h1 class="h3">@(preview ? "Bản chất lượng công bố cho khách hàng" : "Báo cáo chất lượng đã chốt")</h1>
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Báo cáo chất lượng đã chốt"; var preview = ViewBag.Preview == true;
+    var tables = (IReadOnlyDictionary<int, QualitySnapshotTables>)ViewBag.Tables;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">@(preview ? "Bản chất lượng công bố cho khách hàng" : "Báo cáo chất lượng đã chốt")</h1><partial name="_DetailsBackButton" /></div>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 <p>Kỳ từ @Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy") đến hết @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy") (UTC+07).</p>
@@ -25,25 +29,36 @@
 }
 @foreach (var project in Model.Projects)
 {
+    var table = tables[project.ProjectId];
     <h2 class="h5 mt-3">@project.Report.ProjectCode</h2>
     <p>Truy xuất lúc UTC @project.Report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</p>
-    <h3 class="h5">Sự cố (@project.Report.Incidents.Count)</h3>
+    <h3 id="@table.Incidents.Pagination.Fragment" class="h5">Sự cố (@project.Report.Incidents.Count)</h3>
+    <partial name="_TableSearchBar" model="table.Incidents.Pagination" />
     <table class="table table-sm"><thead><tr><th>Ngày xảy ra / tạo (UTC+07)</th><th>Sự cố</th><th>Trạng thái</th></tr></thead><tbody>
-    @foreach (var row in project.Report.Incidents) { <tr><td>@row.OccurredAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Title</td><td>@row.Status</td></tr> }
+    @if (table.Incidents.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var row in table.Incidents.Items) { <tr><td>@row.OccurredAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Title</td><td><span class="badge @row.Status.StatusBadgeClass()">@row.Status.DisplayName()</span></td></tr> }
     </tbody></table>
-    <h3 class="h5">RFI (@project.Report.Rfis.Count)</h3>
+    <partial name="_TablePagination" model="table.Incidents.Pagination" />
+    <h3 id="@table.Rfis.Pagination.Fragment" class="h5">RFI (@project.Report.Rfis.Count)</h3>
+    <partial name="_TableSearchBar" model="table.Rfis.Pagination" />
     <table class="table table-sm"><thead><tr><th>Ngày tạo (UTC+07)</th><th>RFI</th><th>Trạng thái</th></tr></thead><tbody>
-    @foreach (var row in project.Report.Rfis) { <tr><td>@row.CreatedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Subject</td><td>@row.Status</td></tr> }
+    @if (table.Rfis.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var row in table.Rfis.Items) { <tr><td>@row.CreatedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Subject</td><td><span class="badge @row.Status.StatusBadgeClass()">@row.Status.DisplayName()</span></td></tr> }
     </tbody></table>
+    <partial name="_TablePagination" model="table.Rfis.Pagination" />
     <h3 class="h5">Lịch sử kiểm tra trong kỳ và trạng thái mới nhất</h3>
     @foreach (var group in project.Report.Inspections)
     {
-        <h4 class="h6">@group.TaskTitle</h4>
+        var history = table.Histories[group.TaskId];
+        <h4 id="@history.Pagination.Fragment" class="h6">@group.TaskTitle</h4>
         @if (group.LatestVisible && group.Latest is not null)
-        { <p>Mới nhất: @group.Latest.Result — @group.Latest.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") (UTC+07)</p> }
+        { <p>Mới nhất: <span class="badge @group.Latest.Result.StatusBadgeClass()">@group.Latest.Result.DisplayName()</span> — @group.Latest.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") (UTC+07)</p> }
         else { <p>Mới nhất: Không thể hiển thị theo quyền.</p> }
+        <partial name="_TableSearchBar" model="history.Pagination" />
         <table class="table table-sm"><thead><tr><th>Yêu cầu (UTC+07)</th><th>Kết quả</th></tr></thead><tbody>
-        @foreach (var row in group.History) { <tr><td>@row.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Result</td></tr> }
+        @if (history.Items.Count == 0) { <tr><td colspan="2" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var row in history.Items) { <tr><td>@row.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td><span class="badge @row.Result.StatusBadgeClass()">@row.Result.DisplayName()</span></td></tr> }
         </tbody></table>
+        <partial name="_TablePagination" model="history.Pagination" />
     }
 }

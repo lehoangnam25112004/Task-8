@@ -51,6 +51,67 @@ public sealed class Task02ProjectServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task VisiblePage_FiltersBeforePagingAndRespectsScope()
+    {
+        for (var i = 0; i < 25; i++)
+        {
+            var project = NewProject($"PAGE-{i:00}");
+            project.Name = "DỰ ÁN kiểm thử";
+            project.ProjectManagerId = _actorId;
+            _db.Projects.Add(project);
+        }
+        var excluded = NewProject("PAGE-OTHER");
+        excluded.Name = "DỰ ÁN kiểm thử";
+        _db.Projects.Add(excluded);
+        await _db.SaveChangesAsync();
+
+        var result = await _projects.GetVisiblePageAsync(_actorId, false, "dự án", 99, 20);
+        Assert.Equal(25, result.Total);
+        Assert.Equal(2, result.Page);
+        Assert.Equal(5, result.Items.Count);
+        Assert.DoesNotContain(result.Items, project => project.ProjectCode == "PAGE-OTHER");
+        Assert.Equal(0, (await _projects.GetVisiblePageAsync(_actorId, false, "không khớp", 1, 20)).Total);
+    }
+
+    [Fact]
+    public async Task VisiblePage_FiltersStatusAndManagerBeforePagingAndKeepsOptionsScoped()
+    {
+        for (var i = 0; i < 21; i++)
+        {
+            var project = NewProject($"FILTER-{i:00}");
+            project.ProjectManagerId = _actorId;
+            project.Status = ProjectStatus.InProgress;
+            _db.Projects.Add(project);
+        }
+        var completed = NewProject("FILTER-DONE");
+        completed.ProjectManagerId = _actorId;
+        completed.Status = ProjectStatus.Completed;
+        var other = NewProject("FILTER-OTHER");
+        other.ProjectManagerId = _employee2.UserId;
+        var unassigned = NewProject("FILTER-UNASSIGNED");
+        _db.Projects.AddRange(completed, other, unassigned);
+        await _db.SaveChangesAsync();
+
+        var filtered = await _projects.GetVisiblePageAsync(_actorId, false, "FILTER", 2, 20,
+            status: ProjectStatus.InProgress, managerId: _actorId);
+        Assert.Equal(21, filtered.Total);
+        Assert.Equal(2, filtered.Page);
+        Assert.Single(filtered.Items);
+        Assert.Equal(1, (await _projects.GetVisiblePageAsync(_actorId, false, "FILTER", 1, 20,
+            status: ProjectStatus.Completed, managerId: _actorId)).Total);
+        Assert.Equal(1, (await _projects.GetVisiblePageAsync(_actorId, true, "FILTER", 1, 20,
+            managerId: "")).Total);
+        Assert.Equal(0, (await _projects.GetVisiblePageAsync(_actorId, false, "FILTER", 1, 20,
+            managerId: _employee2.UserId)).Total);
+        var options = await _projects.GetVisibleManagersAsync(_actorId, false);
+        Assert.Single(options);
+        Assert.Equal(_actorId, options.Single().Id);
+        var allOptions = await _projects.GetVisibleManagersAsync(_actorId, true);
+        Assert.Contains(allOptions, option => option.Id is null);
+        Assert.Contains(allOptions, option => option.Id == _employee2.UserId);
+    }
+
+    [Fact]
     public async Task CreateAsync_AllowsProjectWithoutPrimaryManager()
     {
         var result = await _projects.CreateAsync(NewProject("QA-P-001"), null, null);

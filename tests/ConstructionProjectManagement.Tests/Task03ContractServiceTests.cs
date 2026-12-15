@@ -1,6 +1,7 @@
 using ConstructionProjectManagement.Data;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
+using ConstructionProjectManagement.Services.Interfaces;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,100 @@ public sealed class Task03ContractServiceTests : IAsyncLifetime
     {
         await _db.DisposeAsync();
         await _connection.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task VisiblePage_FiltersBeforePagingAndRespectsScope()
+    {
+        var project = await AddProjectAsync();
+        var otherProject = await AddProjectAsync();
+        var user = new ApplicationUser { Id = "pagination-manager", UserName = "pagination-manager" };
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        await AddRoleAsync(user.Id, "Project Manager");
+        _db.ProjectMembers.Add(new ProjectMember { ProjectId = project.Id, UserId = user.Id, IsActive = true });
+        for (var i = 0; i < 26; i++)
+        {
+            var linkedProject = i == 25 ? otherProject : project;
+            _db.Contracts.Add(new Contract
+            {
+                ContractNumber = $"PAGE-{i:00}", Title = "HỢP ĐỒNG thử",
+#pragma warning disable CS0618
+                ProjectId = linkedProject.Id, CreatedById = user.Id, Status = ContractStatus.Draft,
+#pragma warning restore CS0618
+                ContractProjects = [new ContractProject { ProjectId = linkedProject.Id }]
+            });
+        }
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetVisiblePageAsync(user.Id, false, false, "hợp đồng thử",
+            ContractStatus.Draft, null, 99, 20);
+        Assert.Equal(25, result.Total);
+        Assert.Equal(2, result.Page);
+        Assert.Equal(5, result.Items.Count);
+        Assert.DoesNotContain(result.Items, contract => contract.ContractNumber == "PAGE-25");
+    }
+
+    [Fact]
+    public async Task VisiblePage_CombinesFiltersAndHandlesValueBoundariesAndScopedYears()
+    {
+        var project = await AddProjectAsync();
+        var other = await AddProjectAsync();
+        project.Name = "Dự án liên kết";
+        var user = new ApplicationUser { Id = "filter-manager", UserName = "filter-manager" };
+        _db.Users.Add(user);
+        await _db.SaveChangesAsync();
+        await AddRoleAsync(user.Id, "Project Manager");
+        _db.ProjectMembers.Add(new ProjectMember { ProjectId = project.Id, UserId = user.Id, IsActive = true });
+        var values = new[] { 499_999_999m, 500_000_000m, 2_000_000_000m, 2_000_000_001m };
+        for (var index = 0; index < values.Length; index++)
+        {
+            _db.Contracts.Add(new Contract
+            {
+                ContractNumber = $"FILTER-{index}", Title = "Kiểm thử", ClientName = "Đối tác thử",
+#pragma warning disable CS0618
+                ProjectId = project.Id,
+#pragma warning restore CS0618
+                CurrentValue = values[index], EffectiveDate = new DateTime(2023, 5, 1),
+                Status = ContractStatus.InProgress, ContractType = ContractType.Construction,
+                IsArchived = index == 3,
+                ContractProjects = [new ContractProject { ProjectId = project.Id }]
+            });
+        }
+        _db.Contracts.Add(new Contract
+        {
+            ContractNumber = "FILTER-OUTSIDE", Title = "Ngoài phạm vi",
+#pragma warning disable CS0618
+            ProjectId = other.Id,
+#pragma warning restore CS0618
+            CurrentValue = 500_000_000m, EffectiveDate = new DateTime(2045, 1, 1),
+            ContractProjects = [new ContractProject { ProjectId = other.Id }]
+        });
+        await _db.SaveChangesAsync();
+
+        async Task<(IReadOnlyCollection<Contract> Items, int Total, int Page)> Find(
+            ContractValueRange? range = null, bool archived = false, string? keyword = null,
+            int? year = null, int? selectedProject = null, ContractStatus? status = null,
+            ContractType? type = null, int page = 1) =>
+            await _service.GetVisiblePageAsync(user.Id, false, archived, keyword, status, type,
+                page, 1, projectId: selectedProject, valueRange: range, effectiveYear: year);
+
+        Assert.Equal(1, (await Find(ContractValueRange.Below500Million)).Total);
+        var middle = await Find(ContractValueRange.From500MillionTo2Billion, keyword: "đối tác",
+            year: 2023, selectedProject: project.Id, status: ContractStatus.InProgress,
+            type: ContractType.Construction, page: 2);
+        Assert.Equal(2, middle.Total);
+        Assert.Equal(2, middle.Page);
+        Assert.Contains(Assert.Single(middle.Items).CurrentValue, new[] { 500_000_000m, 2_000_000_000m });
+        Assert.Equal(0, (await Find(ContractValueRange.Above2Billion)).Total);
+        Assert.Equal(1, (await Find(ContractValueRange.Above2Billion, archived: true)).Total);
+        Assert.Equal(3, (await Find(keyword: "dự án liên kết")).Total);
+        Assert.Equal(3, (await Find(keyword: project.ProjectCode)).Total);
+        Assert.Equal(0, (await Find(year: 2045)).Total);
+        Assert.Equal(0, (await Find(selectedProject: other.Id)).Total);
+        Assert.Equal(0, (await Find(status: ContractStatus.Completed)).Total);
+        Assert.Equal(0, (await Find(type: ContractType.Survey)).Total);
+        Assert.Equal(new[] { 2023 }, await _service.GetVisibleEffectiveYearsAsync(user.Id, false));
     }
 
     [Fact]

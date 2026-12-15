@@ -1,6 +1,10 @@
 @model ConstructionProjectManagement.ViewModels.ProgressSnapshotRead
-@{ ViewData["Title"] = "Báo cáo tiến độ đã chốt"; }
-<h1 class="h3">Báo cáo tiến độ đã chốt</h1>
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Báo cáo tiến độ đã chốt";
+    var pages = (IReadOnlyDictionary<(int ProjectId, bool Cancelled), PagedTableViewModel<ProgressReportRow>>)ViewBag.TaskPages;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">Báo cáo tiến độ đã chốt</h1><partial name="_DetailsBackButton" /></div>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 <p>Kỳ từ @Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy") đến hết @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy") (UTC+07).</p>
@@ -26,12 +30,14 @@
     <p>Truy xuất lúc UTC @project.Report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</p>
     @foreach (var cancelled in new[] { false, true })
     {
-        var rows = project.Report.Tasks.Where(x => (x.Status == ConstructionProjectManagement.Models.TaskStatus.Cancelled) == cancelled).ToList();
-        <h3 class="h6">@(cancelled ? "Công việc đã hủy" : "Công việc chưa hủy") (@rows.Count)</h3>
+        var rows = pages[(project.ProjectId, cancelled)];
+        <h3 id="@rows.Pagination.Fragment" class="h6">@(cancelled ? "Công việc đã hủy" : "Công việc chưa hủy") (@rows.Pagination.TotalCount)</h3>
+        <partial name="_TableSearchBar" model="rows.Pagination" />
         <table class="table table-sm"><thead><tr><th>WBS</th><th>Công việc</th><th>Kế hoạch</th><th>Thực tế bắt đầu</th><th>Thực tế kết thúc</th><th>Trạng thái</th><th>Hoàn thành (%)</th></tr></thead><tbody>
-        @foreach (var task in rows.Take(100))
-        { <tr><td>@task.WbsCode</td><td>@task.Title</td><td>@task.PlannedStart.ToString("dd/MM/yyyy") – @task.PlannedEnd.ToString("dd/MM/yyyy")</td><td>@task.ActualStart?.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@task.ActualEnd?.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@task.Status</td><td>@task.PercentComplete</td></tr> }
+        @if (rows.Items.Count == 0) { <tr><td colspan="7" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var task in rows.Items)
+        { <tr><td>@task.WbsCode</td><td>@task.Title</td><td>@task.PlannedStart.ToString("dd/MM/yyyy") – @task.PlannedEnd.ToString("dd/MM/yyyy")</td><td>@task.ActualStart?.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@task.ActualEnd?.ToString("yyyy-MM-dd HH:mm:ss")</td><td><span class="badge @task.Status.StatusBadgeClass()">@task.Status.DisplayName()</span></td><td>@task.PercentComplete</td></tr> }
         </tbody></table>
-        @if (rows.Count > 100) { <p>Đang hiển thị 100 / @rows.Count dòng.</p> }
+        <partial name="_TablePagination" model="rows.Pagination" />
     }
 }

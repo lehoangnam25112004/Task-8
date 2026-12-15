@@ -1,4 +1,4 @@
-@model IReadOnlyList<ConstructionProjectManagement.ViewModels.CostSnapshotRead>
+@model ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.ViewModels.CostSnapshotRead>
 @{ ViewData["Title"] = "Báo cáo chi phí đã chốt"; }
 <h1 class="h3">Báo cáo chi phí đã chốt</h1>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
@@ -14,12 +14,15 @@
         <button class="btn btn-primary mt-3">Chốt báo cáo chi phí</button>
     </form>
 }
+<partial name="_TableSearchBar" model="Model.Pagination" />
 <table class="table"><thead><tr><th>Chốt lúc UTC</th><th>Người tạo</th><th>Dự án</th><th>Công bố</th><th></th></tr></thead><tbody>
-@foreach (var entry in Model)
+@if (Model.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+@foreach (var entry in Model.Items)
 {
     <tr><td>@entry.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@entry.GeneratedBy</td>
     <td>@string.Join(", ", entry.Projects.Select(x => x.ProjectCode))</td>
     <td>@(entry.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố")</td>
-    <td><a asp-action="Details" asp-route-id="@entry.Id">Xem</a></td></tr>
+    <td><a asp-action="Details" asp-route-id="@entry.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Xem</a></td></tr>
 }
 </tbody></table>
+<partial name="_TablePagination" model="Model.Pagination" />

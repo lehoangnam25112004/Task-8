@@ -7,6 +7,7 @@
     var canUpdateStatus = (bool)ViewData["CanUpdateStatus"]!;
     var canArchiveRestore = (bool)ViewData["CanArchiveRestore"]!;
     var item = Model.Item;
+    var returnUrl = Context.Request.Query["returnUrl"].FirstOrDefault();
 }
 
 <li class="list-group-item">
@@ -16,7 +17,7 @@
             <span class="badge text-bg-primary">@item.WbsCode</span>
             <strong class="ms-2">@item.Name</strong>
             <span class="badge text-bg-light border ms-1">Cấp @Model.Depth</span>
-            <span class="badge text-bg-secondary ms-1">@WbsStatusLabels.For(item.Status)</span>
+            <span class="badge @item.Status.StatusBadgeClass() ms-1">@item.Status.DisplayName()</span>
             @if (item.IsArchived)
             {
                 <span class="badge text-bg-dark ms-1">Đã lưu trữ</span>
@@ -30,11 +31,11 @@
         <div class="d-flex align-items-center gap-2">
             @if (canManageStructure && !item.IsArchived)
             {
-                <a class="btn btn-sm btn-outline-primary" asp-action="EditItem" asp-route-id="@item.Id">Sửa</a>
+                <a class="btn btn-sm btn-primary" asp-action="EditItem" asp-route-id="@item.Id" asp-route-returnUrl="@returnUrl">Sửa</a>
             }
             @if (canUpdateStatus && !item.IsArchived)
             {
-                <form asp-action="UpdateStatus" method="post" class="d-flex align-items-center gap-1">
+                <form asp-action="UpdateStatus" asp-route-returnUrl="@returnUrl" method="post" class="d-flex align-items-center gap-1">
                     <input type="hidden" name="id" value="@item.Id" />
                     <select class="form-select form-select-sm" name="status" aria-label="Trạng thái hạng mục">
                         @foreach (var status in Enum.GetValues<WbsItemStatus>().Where(status => status != WbsItemStatus.Archived))
@@ -42,12 +43,12 @@
                             <option value="@status" selected="@(item.Status == status)">@WbsStatusLabels.For(status)</option>
                         }
                     </select>
-                    <button class="btn btn-sm btn-outline-secondary" type="submit">Cập nhật</button>
+                    <button class="btn btn-sm btn-primary" type="submit">Cập nhật</button>
                 </form>
             }
             @if (canArchiveRestore)
             {
-                <form asp-action="@(item.IsArchived ? "RestoreItem" : "ArchiveItem")" method="post">
+                <form asp-action="@(item.IsArchived ? "RestoreItem" : "ArchiveItem")" asp-route-returnUrl="@returnUrl" method="post">
                     <input type="hidden" name="id" value="@item.Id" />
                     <input type="hidden" name="projectId" value="@projectId" />
                     <button class="btn btn-sm @(item.IsArchived ? "btn-success" : "btn-outline-danger")" type="submit">

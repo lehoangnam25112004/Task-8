@@ -48,6 +48,10 @@ public sealed class Task12QualitySnapshotUiTests(WbsUiFixture fixture) : IClassF
         var preview = await director.Locator("main").InnerTextAsync();
         Assert.Contains(publicTitle, preview);
         Assert.DoesNotContain(privateTitle, preview);
+        await director.Locator($"#table-search-project{fixture.ActiveId}IncidentsPage").FillAsync(privateTitle);
+        await director.Locator($"#table-search-project{fixture.ActiveId}IncidentsPage").PressAsync("Enter");
+        Assert.DoesNotContain(privateTitle, await director.Locator("tbody").First.InnerTextAsync());
+        Assert.Contains("trên tổng 0 mục", await director.Locator(".table-pagination").First.InnerTextAsync());
         await director.GetByRole(AriaRole.Button, new() { Name = "Công bố cho khách hàng" }).ClickAsync();
         Assert.Contains("Đã công bố báo cáo chất lượng", await director.Locator("main").InnerTextAsync());
         await using (var db = fixture.OpenDb())

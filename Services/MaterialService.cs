@@ -24,7 +24,8 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
         var stock = access.CanSeeStock;
         var materials = await db.Materials.AsNoTracking().OrderBy(item => item.MaterialCode)
             .Select(item => new MaterialCatalogRow(item.Id, item.MaterialCode, item.Name, item.Unit,
-                item.IsActive, stock ? item.CurrentStock : null)).ToListAsync(cancellationToken);
+                item.IsActive, stock ? item.CurrentStock : null, item.Category)).ToListAsync(cancellationToken);
+        var groups = await new MaterialCategoryService(db).ListAsync(actorUserId, cancellationToken);
         var requests = access.CanReadRequests
             ? await Requests().Where(request => access.ProjectIds.Contains(request.ProjectId))
                 .OrderByDescending(request => request.RequestedAt).ToListAsync(cancellationToken)
@@ -33,7 +34,8 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
         {
             Materials = materials, Requests = requests.Select(request => Row(request, access)).ToList(),
             CanManageCatalog = access.CanManageCatalog, CanCreateRequests = access.CanCreateRequests,
-            CanReadRequests = access.CanReadRequests, CanReadHistory = access.CanReadHistory, CanSeeStock = stock
+            CanReadRequests = access.CanReadRequests, CanReadHistory = access.CanReadHistory, CanSeeStock = stock,
+            CanAdjustStock = access.CanAdjustStock, Categories = groups
         };
     }
 
@@ -44,7 +46,7 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
         return await db.Materials.AsNoTracking().Where(item => item.Id == id).Select(item => new MaterialEditViewModel
         {
             Id = item.Id, MaterialCode = item.MaterialCode, Name = item.Name, Unit = item.Unit,
-            CurrentStock = item.CurrentStock, IsActive = item.IsActive, ConcurrencyStamp = item.ConcurrencyStamp
+            Category = item.Category, CurrentStock = item.CurrentStock, IsActive = item.IsActive, ConcurrencyStamp = item.ConcurrencyStamp
         }).SingleOrDefaultAsync(cancellationToken);
     }
 
@@ -130,6 +132,21 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
                 return (false, Conflict);
             if (model.Id != 0 && model.CurrentStock != material.CurrentStock)
                 return (false, "Không được sửa tồn kho qua danh mục. Hãy tải lại dữ liệu và sử dụng giao dịch kho.");
+            var categoryName = string.IsNullOrWhiteSpace(model.Category) ? null : MaterialCategoryService.Clean(model.Category);
+            if (categoryName is not null)
+            {
+                var categoryKey = MaterialCategoryService.Normalize(categoryName);
+                var group = await db.MaterialCategories.SingleOrDefaultAsync(item => item.NormalizedName == categoryKey, cancellationToken);
+                if (group is null)
+                {
+                    group = new MaterialCategory { Name = categoryName, NormalizedName = categoryKey };
+                    db.MaterialCategories.Add(group);
+                }
+                else if (!group.IsActive && (model.Id == 0 || material.Category is null ||
+                             MaterialCategoryService.Normalize(material.Category) != categoryKey))
+                    return (false, "Nhóm vật tư đã ngừng hoạt động.");
+                categoryName = group.Name;
+            }
             if (model.Id == 0 && model.CurrentStock > 0)
             {
                 if (!model.OpeningProjectId.HasValue) return (false, "Vui lòng chọn dự án cho giao dịch tồn đầu.");
@@ -140,6 +157,7 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
             if (model.Id == 0) db.Materials.Add(material);
             material.MaterialCode = code;
             material.Name = name;
+            material.Category = categoryName;
             material.Unit = model.Unit.Trim();
             material.IsActive = model.IsActive;
             if (model.Id == 0) material.CurrentStock = model.CurrentStock;
@@ -163,6 +181,39 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
             return (true, null);
         }, cancellationToken);
     }
+
+    public Task<(bool Succeeded, string? Error)> AdjustStockAsync(MaterialAdjustmentViewModel model,
+        string actorUserId, CancellationToken cancellationToken = default) => WriteAsync(async () =>
+    {
+        var access = await MaterialAccess.LoadAsync(db, actorUserId, cancellationToken);
+        MaterialAccess.Require(access.CanManageCatalog && access.CanViewProject(model.ProjectId));
+        if (!access.CanWriteProject(model.ProjectId)) return (false, ClosedProject);
+        if (HrSupport.Validate(model) is { } validation) return (false, validation);
+        if (!model.Kind.HasValue || !Enum.IsDefined(model.Kind.Value) ||
+            !MaterialQuantity.IsValid(model.Quantity, false) || string.IsNullOrWhiteSpace(model.Reason))
+            return (false, "Loại giao dịch, số lượng hoặc lý do không hợp lệ.");
+        var material = await db.Materials.SingleOrDefaultAsync(item => item.Id == model.MaterialId, cancellationToken);
+        if (material is null || !material.IsActive) return (false, "Vật tư không tồn tại hoặc đã ngừng hoạt động.");
+        await db.Entry(material).ReloadAsync(cancellationToken);
+        if (!material.IsActive) return (false, "Vật tư đã ngừng hoạt động.");
+        if (material.ConcurrencyStamp != model.ConcurrencyStamp) return (false, Conflict);
+        var before = material.CurrentStock;
+        var quantity = model.Kind == MaterialAdjustmentKind.Decrease ? -model.Quantity : model.Quantity;
+        var after = before + quantity;
+        if (!MaterialQuantity.IsValid(after, true))
+            return (false, "Tồn sau giao dịch không được âm hoặc vượt giới hạn cho phép.");
+        material.CurrentStock = after;
+        var reason = model.Reason.Trim();
+        db.MaterialTransactions.Add(new MaterialTransaction
+        {
+            MaterialId = material.Id, ProjectId = model.ProjectId, Type = MaterialTransactionType.Adjustment,
+            AdjustmentKind = model.Kind, Quantity = quantity, QuantityBefore = before, QuantityAfter = after,
+            PerformedById = actorUserId, Notes = reason
+        });
+        Audit("Material", material.Id, "AdjustStock", actorUserId, model.ProjectId,
+            new { Stock = before }, new { Stock = after, Quantity = quantity, Kind = model.Kind.ToString(), Reason = reason });
+        return (true, null);
+    }, cancellationToken);
 
     public Task<(bool Succeeded, string? Error)> CreateRequestAsync(MaterialRequestCreateViewModel model,
         string actorUserId, CancellationToken cancellationToken = default) =>
@@ -327,7 +378,7 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
     private static MaterialRequestRow Row(MaterialRequest request, MaterialAccess access) =>
         new(request, access.CanEdit(request), access.CanReview(request), access.CanIssue(request));
     private static MaterialCatalogRow Snapshot(Material material) =>
-        new(material.Id, material.MaterialCode, material.Name, material.Unit, material.IsActive, material.CurrentStock);
+        new(material.Id, material.MaterialCode, material.Name, material.Unit, material.IsActive, material.CurrentStock, material.Category);
     private async Task<MaterialRequest?> LoadRequestAsync(int id, CancellationToken ct)
     {
         var request = await db.MaterialRequests.SingleOrDefaultAsync(item => item.Id == id, ct);

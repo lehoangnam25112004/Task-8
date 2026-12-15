@@ -3,9 +3,20 @@
 @{
     var options = (MaterialOptionsViewModel)ViewBag.Options;
     ViewData["Title"] = Model.Id == 0 ? "Tạo phiếu yêu cầu vật tư" : "Sửa phiếu yêu cầu vật tư";
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Materials", new { materialTab = "requests" });
+    var linesPagination = new TableSearchPaginationViewModel
+    {
+        FormId = "material-lines-search-form",
+        PageName = "linePage",
+        KeywordName = "lineKeyword",
+        Keyword = ViewData.ModelState.IsValid ? Context.Request.Query["lineKeyword"].ToString() : "",
+        TotalCount = Model.Items.Count
+    };
 }
 <h1 class="h3">@ViewData["Title"]</h1>
-<form asp-action="@(Model.Id == 0 ? "CreateRequest" : "EditRequest")" asp-route-id="@(Model.Id == 0 ? null : Model.Id)" method="post" id="material-request-form">
+<form id="material-lines-search-form" method="get"></form>
+<form asp-action="@(Model.Id == 0 ? "CreateRequest" : "EditRequest")" asp-route-id="@(Model.Id == 0 ? null : Model.Id)" asp-route-returnUrl="@returnUrl" method="post" id="material-request-form">
     <div asp-validation-summary="All" class="text-danger"></div>
     <input asp-for="Id" type="hidden" /><input asp-for="ConcurrencyStamp" type="hidden" />
     <div class="mb-3">
@@ -26,6 +37,7 @@
         <span asp-validation-for="TaskId" class="text-danger"></span>
     </div>
     <div class="mb-3"><label asp-for="Notes">Ghi chú</label><textarea asp-for="Notes" class="form-control"></textarea><span asp-validation-for="Notes" class="text-danger"></span></div>
+    <div id="material-lines-search"><partial name="_TableSearchBar" model="linesPagination" /></div>
     <table class="table"><thead><tr><th>Vật tư</th><th>Số lượng</th><th></th></tr></thead>
         <tbody id="material-lines">
         @for (var index = 0; index < Model.Items.Count; index++)
@@ -41,11 +53,13 @@
                 </select><span asp-validation-for="Items[index].MaterialId" class="text-danger"></span></td>
                 <td><input asp-for="Items[index].QuantityRequested" type="number" step="0.001" min="0.001" class="form-control" />
                     <span asp-validation-for="Items[index].QuantityRequested" class="text-danger"></span></td>
-                <td><button type="button" class="btn btn-outline-danger remove-material-line">Xóa dòng</button></td>
+                <td><button type="button" class="btn btn-danger remove-material-line">Xóa dòng</button></td>
             </tr>
         }
         </tbody>
     </table>
+    <div id="material-lines-empty" class="text-muted mb-2" hidden>Không tìm thấy dữ liệu phù hợp.</div>
+    <div id="material-lines-pagination"><partial name="_TablePagination" model="linesPagination" /></div>
     <template id="material-line-template">
         <tr>
             <td><select name="Items[__index__].MaterialId" class="form-select" required>
@@ -55,11 +69,14 @@
             <td><input name="Items[__index__].QuantityRequested" type="number" step="0.001" min="0.001" required class="form-control" />
                 <input type="hidden" name="__Invariant" value="Items[__index__].QuantityRequested" />
                 <span data-valmsg-for="Items[__index__].QuantityRequested" class="text-danger"></span></td>
-            <td><button type="button" class="btn btn-outline-danger remove-material-line">Xóa dòng</button></td>
+            <td><button type="button" class="btn btn-danger remove-material-line">Xóa dòng</button></td>
         </tr>
     </template>
-    <button type="button" class="btn btn-outline-secondary" id="add-material-line">Thêm dòng vật tư</button>
-    <button type="submit" class="btn btn-primary">Lưu phiếu</button>
+    <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-success" id="add-material-line">Thêm dòng vật tư</button>
+        <button type="submit" class="btn btn-primary text-white w-auto">Lưu phiếu</button>
+        <a class="btn btn-secondary text-white w-auto" href="@cancelUrl">Hủy</a>
+    </div>
 </form>
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

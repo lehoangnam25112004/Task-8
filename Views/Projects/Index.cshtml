@@ -8,7 +8,7 @@
     <h1 class="h3">Quản lý dự án</h1>
     @if (User.IsInRole("Admin") || User.IsInRole("Project Director"))
     {
-        <a class="btn btn-primary" asp-action="Create">Tạo dự án</a>
+        <a class="btn btn-success" asp-action="Create">Tạo dự án</a>
     }
 </div>
 
@@ -17,6 +17,7 @@
     <div class="alert alert-success">@successMessage</div>
 }
 
+<partial name="_TableSearchBar" model="Model.Pagination" />
 <div class="card">
     <div class="table-responsive">
         <table class="table table-hover mb-0">
@@ -34,7 +35,7 @@
             @if (Model.Projects.Count == 0)
             {
                 <tr>
-                    <td colspan="6" class="text-center text-muted py-4">Không có dự án phù hợp.</td>
+                    <td colspan="6" class="text-center text-muted py-4">Không tìm thấy dữ liệu phù hợp.</td>
                 </tr>
             }
             else
@@ -47,24 +48,13 @@
                         <td>@(project.ProjectManager?.FullName ?? "Chưa bổ nhiệm")</td>
                         <td>@project.StartDate.ToString("dd/MM/yyyy") - @project.ExpectedEndDate.ToString("dd/MM/yyyy")</td>
                         <td>
-                            <span class="badge text-bg-primary">
-                                @(project.Status switch
-                                {
-                                    ProjectStatus.Draft => "Nháp",
-                                    ProjectStatus.Planning => "Lập kế hoạch",
-                                    ProjectStatus.InProgress => "Đang thực hiện",
-                                    ProjectStatus.OnHold => "Tạm dừng",
-                                    ProjectStatus.Completed => "Hoàn thành",
-                                    ProjectStatus.Cancelled => "Đã hủy",
-                                    _ => project.Status.ToString()
-                                })
-                            </span>
+                            <span class="badge @project.Status.StatusBadgeClass()">@project.Status.DisplayName()</span>
                         </td>
                         <td class="text-end">
-                            <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@project.Id">Chi tiết</a>
+                            <a class="btn btn-sm btn-info text-dark" asp-action="Details" asp-route-id="@project.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
                             @if (User.IsInRole("Admin") || User.IsInRole("Project Director"))
                             {
-                                <a class="btn btn-sm btn-outline-secondary" asp-action="Edit" asp-route-id="@project.Id">Sửa</a>
+                                <a class="btn btn-sm btn-primary" asp-action="Edit" asp-route-id="@project.Id">Sửa</a>
                             }
                         </td>
                     </tr>
@@ -73,4 +63,5 @@
             </tbody>
         </table>
     </div>
+    <partial name="_TablePagination" model="Model.Pagination" />
 </div>

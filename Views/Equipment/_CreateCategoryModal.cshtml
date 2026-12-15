@@ -1,0 +1,14 @@
+@model ConstructionProjectManagement.ViewModels.EquipmentCategoryEditViewModel
+<div class="modal fade" id="equipment-category-modal" tabindex="-1" aria-labelledby="equipment-category-title" aria-hidden="true">
+<div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title fs-5" id="equipment-category-title">Thêm nhóm thiết bị</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
+    <form asp-action="CreateCategory" method="post" data-equipment-category-form>
+        <div class="modal-body">
+            <div asp-validation-summary="All" class="text-danger"></div>
+            <label asp-for="Name" class="form-label">Tên nhóm</label><input asp-for="Name" class="form-control" required maxlength="100" />
+            <label asp-for="Description" class="form-label mt-2">Mô tả / Ghi chú</label><textarea asp-for="Description" class="form-control" maxlength="500"></textarea>
+            <div class="form-check mt-2"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label">Đang hoạt động</label></div>
+        </div>
+        <div class="modal-footer"><button type="submit" class="btn btn-primary text-white w-auto">Lưu</button><button type="button" class="btn btn-secondary text-white w-auto" data-bs-dismiss="modal">Hủy</button></div>
+    </form>
+</div></div></div>

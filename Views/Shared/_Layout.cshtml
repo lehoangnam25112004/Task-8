@@ -1,4 +1,15 @@
-﻿<!DOCTYPE html>
+@using ConstructionProjectManagement.Data
+@using ConstructionProjectManagement.Services.Interfaces
+@using ConstructionProjectManagement.ViewModels
+@inject ApplicationDbContext NavigationDb
+@inject IMaterialService NavigationMaterials
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var navigation = await NavigationViewModel.CreateAsync(NavigationDb, NavigationMaterials, User,
+        controller, action, Context.Request.Query["kind"].FirstOrDefault(), Context.RequestAborted);
+}
+<!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
@@ -12,68 +23,55 @@
 <body>
     <div class="app-shell">
         <aside class="sidebar">
-            <a class="sidebar-brand" asp-controller="Home" asp-action="Index">CPMS</a>
-            <nav class="nav flex-column">
-                <a class="nav-link" asp-controller="Dashboard" asp-action="Index">Tổng quan</a>
-                <a class="nav-link" asp-controller="Account" asp-action="Profile">Thông tin cá nhân</a>
-                @if (User.IsInRole("Admin"))
+            <a class="sidebar-brand" asp-area="" asp-controller="Home" asp-action="Index">CPMS</a>
+            <nav class="nav flex-column" aria-label="Điều hướng chính">
+                @if (navigation.Common.Count > 0)
                 {
-                    <a class="nav-link" asp-controller="Account" asp-action="Index">Tài khoản và phân quyền</a>
+                    <span class="sidebar-heading">Nhóm chung</span>
+                    @foreach (var item in navigation.Common)
+                    {
+                        <a class="nav-link @(item.Active ? "active" : "")" asp-area="" asp-controller="@item.Link.Controller"
+                           asp-action="@item.Link.Action" aria-current="@(item.Active ? "page" : null)">
+                            <img class="sidebar-icon" src="~/lib/bootstrap-icons/icons/@(item.Icon).svg" alt="" />
+                            <span>@item.Label</span>
+                        </a>
+                    }
+                    @if (navigation.Business.Count > 0)
+                    {
+                        <span class="sidebar-heading sidebar-heading-business">Nhóm nghiệp vụ</span>
+                        @foreach (var item in navigation.Business)
+                        {
+                            <a class="nav-link @(item.Active ? "active" : "")"
+                               href="@(Url.Action(item.Link.Action, item.Link.Controller, new { area = "" }) + (item.Link.Fragment is null ? "" : "#" + item.Link.Fragment))"
+                               aria-current="@(item.Active ? "page" : null)">
+                                <img class="sidebar-icon" src="~/lib/bootstrap-icons/icons/@(item.Icon).svg" alt="" />
+                                <span>@item.Label</span>
+                            </a>
+                        }
+                    }
                 }
-                <span class="sidebar-heading">Nghiệp vụ</span>
-                <a class="nav-link" asp-controller="Projects" asp-action="Index">Quản lý dự án</a>
-                @if (!User.IsInRole("Worker"))
-                {
-                    <a class="nav-link" asp-controller="Contracts" asp-action="Index">Hợp đồng</a>
-                }
-                <a class="nav-link" asp-controller="Documents" asp-action="Index">Tài liệu</a>
-                <a class="nav-link" asp-controller="Wbs" asp-action="Index">Cấu trúc WBS</a>
-                <a class="nav-link" asp-controller="Tasks" asp-action="Index">Quản lý công việc</a>
-                <a class="nav-link" asp-controller="Progress" asp-action="Index">Theo dõi tiến độ</a>
-                <a class="nav-link" asp-controller="ProgressSnapshot" asp-action="Index">Báo cáo tiến độ đã chốt</a>
-                <a class="nav-link" asp-controller="QualitySnapshot" asp-action="Index">Báo cáo chất lượng đã chốt</a>
-                <a class="nav-link" asp-controller="ResourceSnapshot" asp-action="Index">Báo cáo nguồn lực đã chốt</a>
-                <a class="nav-link" asp-controller="CostSnapshot" asp-action="Index">Báo cáo chi phí đã chốt</a>
-                @if (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager") ||
-                     User.IsInRole("Site Manager") || User.IsInRole("Supervising Engineer") || User.IsInRole("Materials Staff") ||
-                     User.IsInRole("Worker"))
-                {
-                    <a class="nav-link" asp-controller="ProgressReport" asp-action="Index">Báo cáo tiến độ</a>
-                    <a class="nav-link" asp-controller="QualityReport" asp-action="Index">Báo cáo chất lượng</a>
-                    <a class="nav-link" asp-controller="ResourceReport" asp-action="Index">Báo cáo nguồn lực</a>
-                    <a class="nav-link" asp-controller="HandoverReport" asp-action="Index">Báo cáo bàn giao</a>
-                }
-                @if (User.IsInRole("Admin") || User.IsInRole("Project Director"))
-                {
-                    <a class="nav-link" asp-controller="Departments" asp-action="Index">Phòng ban</a>
-                }
-                @if (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager"))
-                {
-                    <a class="nav-link" asp-controller="Employees" asp-action="Index">Nhân sự</a>
-                }
-                @if (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager") ||
-                     User.IsInRole("Site Manager") || User.IsInRole("Supervising Engineer") || User.IsInRole("Worker"))
-                {
-                    <a class="nav-link" asp-controller="Teams" asp-action="Index">Đội thi công</a>
-                }
-                @await Component.InvokeAsync("MaterialNavigation")
-                <a class="nav-link" asp-controller="Equipment" asp-action="Index">Quản lý thiết bị</a>
-                <a class="nav-link" asp-controller="ConstructionLogs" asp-action="Index">Nhật ký thi công</a>
-                <a class="nav-link" asp-controller="Quality" asp-action="Index">Sự cố, RFI và nghiệm thu</a>
-                <a class="nav-link" asp-controller="Completion" asp-action="Index">Chi phí, bàn giao và báo cáo</a>
             </nav>
         </aside>
         <div class="content-wrapper">
             <header class="topbar border-bottom">
                 <span class="text-muted">Hệ thống quản lý dự án thi công xây dựng</span>
-                <partial name="_LoginPartial" />
+                <div class="d-flex align-items-center gap-3">
+                    @if (navigation.CanManageAccounts)
+                    {
+                        <a asp-area="" asp-controller="Account" asp-action="Index" class="small">Tài khoản và phân quyền</a>
+                    }
+                    <partial name="_LoginPartial" />
+                </div>
             </header>
             <main role="main" class="container-fluid py-4">
+                @if (!controller.Equals("Quality", StringComparison.OrdinalIgnoreCase) || !action.Equals("Index", StringComparison.OrdinalIgnoreCase))
+                {
+                    <partial name="_ModuleTabs" model="navigation" />
+                }
                 @RenderBody()
             </main>
         </div>
     </div>
-
     <footer class="border-top footer text-muted">
         <div class="container-fluid text-center">
             &copy; 2026 - Construction Project Management System

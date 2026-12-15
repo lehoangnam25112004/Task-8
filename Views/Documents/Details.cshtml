@@ -1,17 +1,12 @@
 @model ConstructionProjectManagement.ViewModels.DocumentDetailsViewModel
 @{
     ViewData["Title"] = "Chi tiết tài liệu";
+    ViewData["BackButtonClass"] = "btn btn-secondary text-white no-print";
     var document = Model.Document;
+    var versions = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<DocumentVersion>)ViewData["VersionPage"]!;
+    var approvals = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<DocumentApprovalLog>)ViewData["ApprovalPage"]!;
+    var audits = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<DocumentAuditLog>)ViewData["AuditPage"]!;
     var previewable = document.ContentType is "application/pdf" or "image/png" or "image/jpeg";
-    string StatusName(DocumentApprovalStatus status) => status switch
-    {
-        DocumentApprovalStatus.Draft => "Bản nháp",
-        DocumentApprovalStatus.PendingReview => "Chờ kiểm tra cấp 1",
-        DocumentApprovalStatus.PendingApproval => "Chờ phê duyệt",
-        DocumentApprovalStatus.Approved => "Đã phê duyệt",
-        DocumentApprovalStatus.Rejected => "Bị từ chối",
-        _ => status.ToString()
-    };
     string ActionName(string action) => action switch
     {
         "Created" => "Tạo tài liệu",
@@ -34,29 +29,29 @@
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
-        <a asp-action="Index" class="text-decoration-none">&larr; Danh sách tài liệu</a>
         <h1 class="h3 mb-0 mt-1">@document.Title</h1>
         <span class="text-muted">@document.DocumentCode</span>
     </div>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="document-detail-actions d-flex flex-wrap align-items-center gap-2">
+        <partial name="_DetailsBackButton" />
         @if (Model.Permissions.CanDownload)
         {
-            <a class="btn btn-outline-primary" asp-action="Download" asp-route-id="@document.Id">Tải xuống</a>
+            <a class="btn btn-primary text-white" asp-action="Download" asp-route-id="@document.Id">Tải xuống</a>
             @if (previewable)
             {
-                <a class="btn btn-outline-secondary" asp-action="Preview" asp-route-id="@document.Id" target="_blank" rel="noopener">Xem trước</a>
+                <a class="btn btn-primary text-white" asp-action="Preview" asp-route-id="@document.Id" target="_blank" rel="noopener">Xem trước</a>
             }
         }
         @if (Model.Permissions.CanEdit)
         {
-            <a class="btn btn-primary" asp-action="Edit" asp-route-id="@document.Id">Sửa / phiên bản mới</a>
+            <a class="btn btn-primary text-white" asp-action="Edit" asp-route-id="@document.Id">Sửa / phiên bản mới</a>
         }
         @if (Model.Permissions.CanSubmit)
         {
             <form asp-action="Submit" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@document.Id" />
-                <button class="btn btn-outline-primary" type="submit">Gửi duyệt</button>
+                <button class="btn btn-primary text-white" type="submit">Gửi duyệt</button>
             </form>
         }
         @if (Model.Permissions.CanReview)
@@ -64,7 +59,7 @@
             <form asp-action="Review" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@document.Id" />
-                <button class="btn btn-outline-success" type="submit">Thông qua cấp 1</button>
+                <button class="btn btn-success text-white" type="submit">Thông qua cấp 1</button>
             </form>
         }
         @if (Model.Permissions.CanApprove)
@@ -77,20 +72,20 @@
         }
         @if (Model.Permissions.CanReview || Model.Permissions.CanApprove)
         {
-            <form asp-action="Reject" method="post" class="d-flex gap-1">
+            <form asp-action="Reject" method="post" class="d-flex flex-wrap align-items-center gap-2">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@document.Id" />
-                <input class="form-control form-control-sm" name="reason" maxlength="1000" required placeholder="Lý do từ chối" />
-                <button class="btn btn-outline-danger btn-sm" type="submit">Từ chối</button>
+                <input class="form-control" name="reason" maxlength="1000" required placeholder="Lý do từ chối" />
+                <button class="btn btn-danger text-white text-nowrap" type="submit">Từ chối</button>
             </form>
         }
         @if (Model.Permissions.CanArchive)
         {
-            <form asp-action="Archive" method="post" class="d-flex gap-1" onsubmit="return confirm('Lưu trữ tài liệu này?')">
+            <form asp-action="Archive" method="post" class="d-flex flex-wrap align-items-center gap-2" onsubmit="return confirm('Lưu trữ tài liệu này?')">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@document.Id" />
-                <input class="form-control form-control-sm" name="reason" maxlength="500" required placeholder="Lý do lưu trữ" />
-                <button class="btn btn-outline-danger" type="submit">Lưu trữ</button>
+                <input class="form-control" name="reason" maxlength="500" required placeholder="Lý do lưu trữ" />
+                <button class="btn btn-danger text-white text-nowrap" type="submit">Lưu trữ</button>
             </form>
         }
         @if (Model.Permissions.CanRestore)
@@ -130,8 +125,14 @@
     </div>
 }
 
-<div class="row g-3">
-    <div class="col-xl-7">
+<ul id="document-detail-tabs" class="nav nav-tabs mb-3" role="tablist" aria-label="Chi tiết tài liệu">
+    <li class="nav-item" role="presentation"><button id="document-info-tab" class="nav-link active" data-bs-toggle="tab" data-bs-target="#document-info" type="button" role="tab" aria-controls="document-info" aria-selected="true">Thông tin tài liệu</button></li>
+    <li class="nav-item" role="presentation"><button id="document-versions-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#document-versions" type="button" role="tab" aria-controls="document-versions" aria-selected="false">Lịch sử phiên bản</button></li>
+    <li class="nav-item" role="presentation"><button id="document-approvals-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#document-approvals" type="button" role="tab" aria-controls="document-approvals" aria-selected="false">Lịch sử phê duyệt</button></li>
+    <li class="nav-item" role="presentation"><button id="document-audit-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#document-audit" type="button" role="tab" aria-controls="document-audit" aria-selected="false">Lịch sử thao tác</button></li>
+</ul>
+<div class="tab-content">
+    <div id="document-info" class="tab-pane fade show active" role="tabpanel" aria-labelledby="document-info-tab" tabindex="0">
         <div class="card">
             <div class="card-header fw-semibold">Thông tin tài liệu</div>
             <div class="card-body">
@@ -155,7 +156,7 @@
                     <dt class="col-sm-4">Phiên bản</dt>
                     <dd class="col-sm-8">v@(document.CurrentVersionNumber)</dd>
                     <dt class="col-sm-4">Trạng thái</dt>
-                    <dd class="col-sm-8">@StatusName(document.ApprovalStatus)</dd>
+                    <dd class="col-sm-8"><span class="badge @document.ApprovalStatus.StatusBadgeClass()">@document.ApprovalStatus.DisplayName()</span></dd>
                     <dt class="col-sm-4">Người tải lên</dt>
                     <dd class="col-sm-8">@(document.UploadedBy?.FullName ?? document.UploadedBy?.UserName ?? document.UploadedById)</dd>
                     <dt class="col-sm-4">Ngày tạo</dt>
@@ -182,14 +183,16 @@
         </div>
     </div>
 
-    <div class="col-xl-5">
-        <div class="card mb-3">
+    <div id="document-versions" class="tab-pane fade" role="tabpanel" aria-labelledby="document-versions-tab" tabindex="0">
+        <div class="card">
             <div class="card-header fw-semibold">Lịch sử phiên bản</div>
+            <partial name="_TableSearchBar" model="versions.Pagination" />
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Phiên bản</th><th>Tệp</th><th>Trạng thái</th><th></th></tr></thead>
                     <tbody>
-                    @foreach (var version in Model.Versions)
+                    @if (versions.Items.Count == 0) { <tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+                    @foreach (var version in versions.Items)
                     {
                         <tr>
                             <td>v@(version.VersionNumber) @(version.IsCurrent ? "(hiện tại)" : "")</td>
@@ -197,54 +200,59 @@
                                 @version.OriginalFileName
                                 <div class="small text-muted">@version.UploadedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
                             </td>
-                            <td>@StatusName(version.ApprovalStatus)</td>
+                            <td><span class="badge @version.ApprovalStatus.StatusBadgeClass()">@version.ApprovalStatus.DisplayName()</span></td>
                             <td class="text-end">
-                                <a class="btn btn-sm btn-outline-primary" asp-action="Download" asp-route-id="@document.Id" asp-route-version="@version.VersionNumber">Tải</a>
+                                <a class="btn btn-sm btn-primary" asp-action="Download" asp-route-id="@document.Id" asp-route-version="@version.VersionNumber">Tải</a>
                             </td>
                         </tr>
                     }
                     </tbody>
                 </table>
             </div>
+            <partial name="_TablePagination" model="versions.Pagination" />
         </div>
-
+    </div>
+    <div id="document-approvals" class="tab-pane fade" role="tabpanel" aria-labelledby="document-approvals-tab" tabindex="0">
         <div class="card">
             <div class="card-header fw-semibold">Lịch sử phê duyệt</div>
-            <div class="list-group list-group-flush">
-                @if (Model.ApprovalLogs.Count == 0)
+            <partial name="_TableSearchBar" model="approvals.Pagination" />
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Thời gian</th><th>Thao tác</th><th>Bước</th><th>Người thực hiện</th><th>Ghi chú</th></tr></thead>
+                    <tbody>
+                @if (approvals.Items.Count == 0)
                 {
-                    <div class="list-group-item text-muted">Chưa có hoạt động phê duyệt.</div>
+                    <tr><td colspan="5" class="text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr>
                 }
-                @foreach (var log in Model.ApprovalLogs)
+                @foreach (var log in approvals.Items)
                 {
-                    <div class="list-group-item">
-                        <div class="fw-semibold">@ActionName(log.Action)</div>
-                        <div class="small text-muted">
-                            Bước @log.StepNumber · @(log.Actor?.FullName ?? log.Actor?.UserName ?? log.ActorUserId) ·
-                            @log.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
-                        </div>
-                        @if (!string.IsNullOrWhiteSpace(log.CommentOrReason))
-                        {
-                            <div>@log.CommentOrReason</div>
-                        }
-                    </div>
+                    <tr>
+                        <td class="text-nowrap">@log.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@ActionName(log.Action)</td><td>@log.StepNumber</td>
+                        <td>@(log.Actor?.FullName ?? log.Actor?.UserName ?? log.ActorUserId)</td>
+                        <td>@log.CommentOrReason</td>
+                    </tr>
                 }
+                    </tbody>
+                </table>
             </div>
+            <partial name="_TablePagination" model="approvals.Pagination" />
         </div>
     </div>
 
-    <div class="col-12">
+    <div id="document-audit" class="tab-pane fade" role="tabpanel" aria-labelledby="document-audit-tab" tabindex="0">
         <div class="card">
             <div class="card-header fw-semibold">Lịch sử thao tác (chỉ đọc)</div>
+            <partial name="_TableSearchBar" model="audits.Pagination" />
             <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Thời gian</th><th>Thao tác</th><th>Người thực hiện</th><th>Ghi chú</th></tr></thead>
                     <tbody>
-                    @if (Model.AuditLogs.Count == 0)
+                    @if (audits.Items.Count == 0)
                     {
-                        <tr><td colspan="4" class="text-muted">Chưa có lịch sử.</td></tr>
+                        <tr><td colspan="4" class="text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr>
                     }
-                    @foreach (var log in Model.AuditLogs)
+                    @foreach (var log in audits.Items)
                     {
                         <tr>
                             <td class="text-nowrap">@log.PerformedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
@@ -256,6 +264,7 @@
                     </tbody>
                 </table>
             </div>
+            <partial name="_TablePagination" model="audits.Pagination" />
         </div>
     </div>
 </div>

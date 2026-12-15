@@ -1,8 +1,15 @@
 @model ConstructionProjectManagement.ViewModels.EquipmentEditViewModel
-@{ ViewData["Title"] = "Thêm thiết bị"; }
+@{
+    ViewData["Title"] = "Thêm thiết bị";
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Equipment");
+}
 <h1 class="h3 mb-3">Thêm thiết bị</h1>
-<form asp-action="Create" method="post" class="card card-body">
+<form asp-action="Create" asp-route-returnUrl="@(Context.Request.Query["returnUrl"])" method="post" class="card card-body">
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
     <partial name="_Form" model="Model" />
-    <button class="btn btn-primary" type="submit">Lưu</button>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary text-white w-auto" type="submit">Lưu</button>
+        <a class="btn btn-secondary text-white w-auto" href="@cancelUrl">Hủy</a>
+    </div>
 </form>

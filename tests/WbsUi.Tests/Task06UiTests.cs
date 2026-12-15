@@ -31,6 +31,7 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         var page = await fixture.LoginAsync(context, "Project Manager");
         await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Details/{taskId}");
         Assert.Equal(1, await page.Locator("h1 .badge").CountAsync());
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Trao đổi" }).ClickAsync();
         var first = page.Locator("div.mb-3").Filter(new() { HasText = "Vướng mắc thứ nhất" });
         await first.GetByRole(AriaRole.Button, new() { Name = "Đã giải quyết" }).ClickAsync();
         Assert.Contains("Đã giải quyết vướng mắc", await page.Locator(".alert-success").InnerTextAsync());
@@ -44,6 +45,7 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             Assert.Equal(1, await row.Locator(".badge").Filter(new() { HasText = "Vướng mắc" }).CountAsync());
         }
         await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Details/{taskId}");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Trao đổi" }).ClickAsync();
         await page.Locator("div.mb-3").Filter(new() { HasText = "Vướng mắc thứ hai" })
             .GetByRole(AriaRole.Button, new() { Name = "Đã giải quyết" }).ClickAsync();
         Assert.Equal(0, await page.Locator("h1 .badge").CountAsync());
@@ -96,6 +98,8 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await using var context = await fixture.Browser.NewContextAsync();
         var page = await fixture.LoginAsync(context, role);
         await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Details/{taskId}");
+        if (await page.Locator("#task-comments-tab").CountAsync() != 0)
+            await page.Locator("#task-comments-tab").ClickAsync();
         Assert.Equal(allowed ? 1 : 0, await page.GetByRole(AriaRole.Button, new() { Name = "Đã giải quyết" }).CountAsync());
         var token = await page.Locator("form[action*='/Account/Logout'] input[name='__RequestVerificationToken']").First.GetAttributeAsync("value");
         async Task AssertForbidden(int targetTaskId, int targetCommentId)
@@ -137,6 +141,7 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await using var context = await fixture.Browser.NewContextAsync();
         var page = await fixture.LoginAsync(context, "Worker");
         await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Details/{taskId}");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Trao đổi" }).ClickAsync();
         Assert.Equal(1, await page.GetByRole(AriaRole.Button, new() { Name = "Đã giải quyết" }).CountAsync());
         await page.GetByRole(AriaRole.Button, new() { Name = "Đã giải quyết" }).ClickAsync();
         Assert.Equal(1, await page.Locator("h1 .badge").CountAsync());
@@ -481,18 +486,26 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         }
 
         Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Progress/Details/{assignedId}"))!.Status);
-        var text = await page.Locator("main").InnerTextAsync();
-        Assert.Contains("T06-HISTORY", text);
-        Assert.Contains("T06-COMMENT", text);
-        Assert.Equal(audit, text.Contains("T06-AUDIT", StringComparison.Ordinal));
+        await page.Locator("#task-history-tab").ClickAsync();
+        Assert.Contains("T06-HISTORY", await page.Locator("#task-history").InnerTextAsync());
+        await page.Locator("#task-comments-tab").ClickAsync();
+        Assert.Contains("T06-COMMENT", await page.Locator("#task-comments").InnerTextAsync());
+        Assert.Equal(audit ? 1 : 0, await page.Locator("#task-audit").CountAsync());
+        if (audit)
+        {
+            await page.Locator("#task-audit-tab").ClickAsync();
+            Assert.Contains("T06-AUDIT", await page.Locator("#task-audit").InnerTextAsync());
+        }
         Assert.Equal(comment ? 1 : 0, await page.Locator("#commentContent").CountAsync());
         Assert.Equal(dependencies ? 1 : 0, await page.Locator("#predecessorId").CountAsync());
         var token = await page.Locator("form[action*='/Account/Logout'] input[name='__RequestVerificationToken']").First.GetAttributeAsync("value");
         Assert.NotNull(token);
         if (comment)
         {
+            await page.Locator("#task-comments-tab").ClickAsync();
             await page.Locator("#commentContent").FillAsync($"{marker}-POSTED");
             await page.GetByRole(AriaRole.Button, new() { Name = "Gửi bình luận" }).ClickAsync();
+            await page.Locator("#task-comments p").Filter(new() { HasText = $"{marker}-POSTED" }).WaitForAsync();
             Assert.Contains($"{marker}-POSTED", await page.Locator("main").InnerTextAsync());
         }
         else
@@ -505,8 +518,10 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         }
         if (dependencies)
         {
+            await page.Locator("#task-dependencies-tab").ClickAsync();
             await page.Locator("#predecessorId").SelectOptionAsync(predecessorId.ToString());
             await page.GetByRole(AriaRole.Button, new() { Name = "Thêm phụ thuộc" }).ClickAsync();
+            await page.Locator("#task-dependencies").GetByText($"{marker}-PREDECESSOR", new() { Exact = false }).First.WaitForAsync();
             Assert.Contains($"{marker}-PREDECESSOR", await page.Locator("main").InnerTextAsync());
         }
         else
@@ -769,11 +784,11 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         var page = await fixture.LoginAsync(context, "Project Manager");
         Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Progress"))!.Status);
         await page.Locator("#ProjectId").SelectOptionAsync(fixture.ActiveId.ToString());
-        await page.Locator("#Keyword").FillAsync(marker);
+        await page.Locator(".table-search-bar input[type=search]").FillAsync(marker);
         await page.Locator("input[name=OnlyOverdue]").CheckAsync();
-        await page.GetByRole(AriaRole.Button, new() { Name = "Lọc" }).ClickAsync();
+        await page.Locator(".table-search-bar button[type=submit]").ClickAsync();
         Assert.Equal(20, await page.Locator("tbody tr").CountAsync());
-        Assert.Contains("25 công việc", await page.Locator("nav[aria-label='Phân trang tiến độ']").InnerTextAsync());
+        Assert.Contains("trên tổng 25 mục", await page.Locator(".table-pagination").InnerTextAsync());
         await page.GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
         Assert.Equal(5, await page.Locator("tbody tr").CountAsync());
     }
@@ -839,7 +854,9 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         Assert.Contains("Bị chặn", await row.InnerTextAsync());
         Assert.Equal(0, await row.Locator("input[type=number][name=PercentComplete]").CountAsync());
         Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Progress/Details/{taskId}"))!.Status);
-        Assert.Contains($"{marker}-predecessor", await page.Locator("main").InnerTextAsync());
+        await page.Locator("#task-dependencies-tab").ClickAsync();
+        Assert.Contains($"{marker}-predecessor", await page.Locator("#task-dependencies").InnerTextAsync());
+        await page.Locator("#task-comments-tab").ClickAsync();
         await page.Locator("#commentContent").FillAsync("Vướng mắc cần xử lý");
         await page.Locator("input[name=isBlocker]").CheckAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Gửi bình luận" }).ClickAsync();

@@ -3,13 +3,19 @@
 @{
     ViewData["Title"] = "Chi tiết hợp đồng";
     var contract = Model.Contract;
+    var amendments = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ContractAmendment>)ViewData["AmendmentPage"]!;
+    var documents = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ProjectDocument>)ViewData["DocumentPage"]!;
+    var values = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ContractValueHistory>)ViewData["ValuePage"]!;
+    var audits = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ContractAuditLog>)ViewData["AuditPage"]!;
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
         <h1 class="h3 mb-1">@contract.ContractNumber</h1>
         <div class="text-muted">@contract.Title</div>
     </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+    <partial name="_DetailsBackButton" />
     @if (contract.IsArchived &&
          (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
     {
@@ -21,8 +27,9 @@
     }
     @if (!contract.IsArchived && (User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
     {
-        <a class="btn btn-outline-primary" asp-action="Edit" asp-route-id="@contract.Id">Cập nhật</a>
+        <a class="btn btn-primary" asp-action="Edit" asp-route-id="@contract.Id">Cập nhật</a>
     }
+    </div>
 </div>
 
 @if (contract.IsArchived)
@@ -43,7 +50,7 @@
 @if (TempData["SuccessMessage"] is string successMessage) { <div class="alert alert-success">@successMessage</div> }
 @if (TempData["ErrorMessage"] is string errorMessage) { <div class="alert alert-danger">@errorMessage</div> }
 
-<ul class="nav nav-tabs mb-3" role="tablist">
+<ul id="contract-detail-tabs" class="nav nav-tabs mb-3" role="tablist">
     <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#general" type="button">Thông tin chung</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#amendments" type="button">Phụ lục hợp đồng</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#documents" type="button">Tài liệu</button></li>
@@ -62,10 +69,10 @@
                 <dt class="col-sm-3">Ngày ký / hiệu lực / hết hạn</dt><dd class="col-sm-9">@contract.SignedDate?.ToString("dd/MM/yyyy") / @contract.EffectiveDate?.ToString("dd/MM/yyyy") / @contract.EndDate?.ToString("dd/MM/yyyy")</dd>
                 <dt class="col-sm-3">Trạng thái</dt>
                 <dd class="col-sm-9">
-                    @contract.Status
+                    <span class="badge @contract.Status.StatusBadgeClass()">@contract.Status.DisplayName()</span>
                     @if (contract.Status == ContractStatus.InProgress && contract.EffectiveDate.HasValue)
                     {
-                        <span class="badge @(DateTime.Today < contract.EffectiveDate.Value.Date ? "text-bg-warning" : "text-bg-success")">
+                        <span class="badge @(DateTime.Today < contract.EffectiveDate.Value.Date ? "text-bg-warning" : "text-bg-primary")">
                             @(DateTime.Today < contract.EffectiveDate.Value.Date ? "Chưa đến ngày hiệu lực" : "Đang hiệu lực")
                         </span>
                     }
@@ -92,46 +99,53 @@
                     <div class="col-md-2"><input class="form-control" type="number" step="0.01" name="valueAdjustment" value="0" /></div>
                     <div class="col-md-2"><input class="form-control" type="date" name="newExpirationDate" /></div>
                     <div class="col-md-12"><textarea class="form-control" name="changeDescription" placeholder="Nội dung thay đổi" required></textarea></div>
-                    <div class="col-md-12"><button class="btn btn-primary">Tạo phụ lục</button></div>
+                    <div class="col-md-12"><button class="btn btn-success">Tạo phụ lục</button></div>
                 </div>
             </form>
         }
+        <partial name="_TableSearchBar" model="amendments.Pagination" />
         <div class="card"><div class="table-responsive"><table class="table mb-0">
             <thead><tr><th>Số phụ lục</th><th>Tiêu đề</th><th>Điều chỉnh</th><th>Hết hạn mới</th><th>Trạng thái</th></tr></thead>
             <tbody>
-            @foreach (var amendment in contract.Amendments)
+            @if (amendments.Items.Count == 0) { <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+            @foreach (var amendment in amendments.Items)
             {
                 <tr>
                     <td>@amendment.AmendmentNumber</td><td>@amendment.Title</td>
-                    <td>@amendment.ValueAdjustment.ToString("N0")</td><td>@amendment.NewExpirationDate?.ToString("dd/MM/yyyy")</td><td>@amendment.ApprovalStatus</td>
+                    <td>@amendment.ValueAdjustment.ToString("N0")</td><td>@amendment.NewExpirationDate?.ToString("dd/MM/yyyy")</td><td><span class="badge @amendment.ApprovalStatus.StatusBadgeClass()">@amendment.ApprovalStatus.DisplayName()</span></td>
                 </tr>
             }
             </tbody>
         </table></div></div>
+        <partial name="_TablePagination" model="amendments.Pagination" />
     </div>
 
     <div class="tab-pane fade" id="documents">
+        <partial name="_TableSearchBar" model="documents.Pagination" />
         <div class="card"><div class="list-group list-group-flush">
-        @foreach (var document in contract.Documents)
+        @if (documents.Items.Count == 0) { <div class="list-group-item">Không tìm thấy dữ liệu phù hợp.</div> }
+        @foreach (var document in documents.Items)
         {
-            <div class="list-group-item d-flex justify-content-between"><span>@document.FileName</span><a asp-action="DownloadDocument" asp-route-id="@document.Id">Tải xuống</a></div>
+            <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"><span>@document.FileName</span><a class="btn btn-sm btn-primary" asp-action="DownloadDocument" asp-route-id="@document.Id">Tải xuống</a></div>
         }
         </div></div>
+        <partial name="_TablePagination" model="documents.Pagination" />
     </div>
 
     <div class="tab-pane fade" id="history">
-        <h2 class="h5">Lịch sử biến động giá trị</h2>
-        @if (contract.ValueHistories.Count == 0)
-        {
-            <p class="text-muted">Chưa có biến động giá trị.</p>
-        }
-        else
-        {
+        <ul id="contract-history-tabs" class="nav nav-pills gap-2 mb-3" role="tablist" aria-label="Lịch sử hợp đồng">
+            <li class="nav-item" role="presentation"><button id="history-values-tab" class="nav-link active" data-bs-toggle="tab" data-bs-target="#history-values" type="button" role="tab" aria-controls="history-values" aria-selected="true">Lịch sử biến động giá trị</button></li>
+            <li class="nav-item" role="presentation"><button id="history-audits-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#history-audits" type="button" role="tab" aria-controls="history-audits" aria-selected="false">Lịch sử thao tác</button></li>
+        </ul>
+        <div class="tab-content">
+        <div class="tab-pane fade show active" id="history-values" role="tabpanel" aria-labelledby="history-values-tab" tabindex="0">
+        <partial name="_TableSearchBar" model="values.Pagination" />
             <div class="table-responsive mb-4">
                 <table class="table table-sm">
                     <thead><tr><th>Thời điểm</th><th>Giá trị trước</th><th>Điều chỉnh</th><th>Giá trị sau</th><th>Người ghi nhận</th><th>Ghi chú</th></tr></thead>
                     <tbody>
-                    @foreach (var entry in contract.ValueHistories.OrderByDescending(item => item.RecordedAt))
+                    @if (values.Items.Count == 0) { <tr><td colspan="6">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+                    @foreach (var entry in values.Items)
                     {
                         <tr>
                             <td>@entry.RecordedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
@@ -145,20 +159,16 @@
                     </tbody>
                 </table>
             </div>
-        }
-
-        <h2 class="h5">Lịch sử thao tác</h2>
-        @if (contract.AuditLogs.Count == 0)
-        {
-            <p class="text-muted">Chưa có lịch sử thao tác.</p>
-        }
-        else
-        {
+        <partial name="_TablePagination" model="values.Pagination" />
+        </div>
+        <div class="tab-pane fade" id="history-audits" role="tabpanel" aria-labelledby="history-audits-tab" tabindex="0">
+        <partial name="_TableSearchBar" model="audits.Pagination" />
             <div class="table-responsive">
                 <table class="table table-sm">
                     <thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Người thực hiện</th><th>Ghi chú</th></tr></thead>
                     <tbody>
-                    @foreach (var entry in contract.AuditLogs.OrderByDescending(item => item.PerformedAt))
+                    @if (audits.Items.Count == 0) { <tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+                    @foreach (var entry in audits.Items)
                     {
                         <tr>
                             <td>@entry.PerformedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
@@ -170,7 +180,9 @@
                     </tbody>
                 </table>
             </div>
-        }
+        <partial name="_TablePagination" model="audits.Pagination" />
+        </div>
+        </div>
     </div>
 </div>
 

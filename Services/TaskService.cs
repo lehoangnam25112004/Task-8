@@ -2,6 +2,7 @@ using ConstructionProjectManagement.Data;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 using TaskEntity = ConstructionProjectManagement.Models.Task;
 using TaskStatusModel = ConstructionProjectManagement.Models.TaskStatus;
 
@@ -11,6 +12,29 @@ public sealed class TaskService(
     ApplicationDbContext dbContext,
     IWbsService wbsService) : ITaskService
 {
+    public async System.Threading.Tasks.Task<(IReadOnlyCollection<TaskEntity> Items, int Total, int Page)> GetVisiblePageAsync(
+        TaskAccess access, int? projectId, TaskStatusModel? status, TaskPriority? priority, string? keyword,
+        int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var query = VisibleQuery(access);
+        if (projectId.HasValue) query = query.Where(task => task.ProjectId == projectId.Value);
+        if (status.HasValue) query = query.Where(task => task.Status == status.Value);
+        if (priority.HasValue) query = query.Where(task => task.Priority == priority.Value);
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var search = "(?i)" + Regex.Escape(keyword.Trim());
+            query = query.Where(task => Regex.IsMatch(task.Title, search) ||
+                task.Description != null && Regex.IsMatch(task.Description, search) ||
+                Regex.IsMatch(task.Project.ProjectCode, search) ||
+                task.WorkItem != null && Regex.IsMatch(task.WorkItem.WbsCode, search));
+        }
+        var total = await query.CountAsync(cancellationToken);
+        page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling((double)total / pageSize)));
+        var items = await query.OrderBy(task => task.PlannedEndDate).ThenBy(task => task.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return (items, total, page);
+    }
+
     public async System.Threading.Tasks.Task<IReadOnlyCollection<TaskEntity>> GetVisibleAsync(
         string userId,
         IReadOnlyCollection<string> roles,

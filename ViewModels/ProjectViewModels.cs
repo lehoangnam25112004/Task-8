@@ -51,6 +51,7 @@ public sealed class ProjectEditViewModel
 public sealed class ProjectListViewModel
 {
     public required IReadOnlyCollection<Project> Projects { get; init; }
+    public TableSearchPaginationViewModel Pagination { get; init; } = new();
 }
 
 public sealed class ProjectMemberViewModel

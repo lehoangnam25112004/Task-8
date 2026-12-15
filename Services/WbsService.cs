@@ -127,6 +127,13 @@ public sealed class WbsService(ApplicationDbContext dbContext) : IWbsService
         return await GetProjectTreeAsync(projectId, userId, roles, cancellationToken: cancellationToken);
     }
 
+    public Task<WbsOperationResult<Project>> AuthorizeProjectViewAsync(
+        int projectId,
+        string userId,
+        IReadOnlyCollection<string> roles,
+        CancellationToken cancellationToken = default) =>
+        AuthorizeProjectAsync(projectId, userId, roles, WbsPermission.View, cancellationToken);
+
     public async Task<WbsOperationResult<WbsProjectTree>> GetProjectTreeAsync(
         int projectId,
         string userId,
@@ -134,12 +141,7 @@ public sealed class WbsService(ApplicationDbContext dbContext) : IWbsService
         bool includeArchived = false,
         CancellationToken cancellationToken = default)
     {
-        var access = await AuthorizeProjectAsync(
-            projectId,
-            userId,
-            roles,
-            WbsPermission.View,
-            cancellationToken);
+        var access = await AuthorizeProjectViewAsync(projectId, userId, roles, cancellationToken);
         if (!access.Succeeded)
         {
             return CopyFailure<Project, WbsProjectTree>(access);

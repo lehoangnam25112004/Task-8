@@ -13,7 +13,12 @@ public sealed class ProgressReportFilter
 
 public sealed record ProgressReportRow(int Id, string Title, string? WbsCode, DateTime PlannedStart,
     DateTime PlannedEnd, DateTime? ActualStart, DateTime? ActualEnd, TaskStatus Status, decimal PercentComplete,
-    Guid SourceVersion);
+    Guid SourceVersion)
+{
+    public IEnumerable<string?> SearchFields() =>
+        [WbsCode, Title, Status.ToString(), PlannedStart.ToString("dd/MM/yyyy"), PlannedEnd.ToString("dd/MM/yyyy"),
+            ActualStart?.ToString("yyyy-MM-dd HH:mm:ss"), ActualEnd?.ToString("yyyy-MM-dd HH:mm:ss"), PercentComplete.ToString()];
+}
 
 public sealed class ProgressReportViewModel
 {

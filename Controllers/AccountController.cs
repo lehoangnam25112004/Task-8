@@ -32,7 +32,11 @@ public class AccountController(
             });
         }
 
-        return View(new AccountListViewModel { Accounts = accounts });
+        if (!PagedTableViewModel<AccountListItemViewModel>.TryFromQuery(accounts, Request.Query, "account", "accounts",
+                account => [account.FullName, account.UserName, string.Join(" ", account.Roles),
+                    account.IsActive ? "Đang hoạt động" : "Đã khóa"], out var page))
+            return BadRequest("Trang không hợp lệ.");
+        return View(page);
     }
 
     [Authorize(Roles = "Admin")]

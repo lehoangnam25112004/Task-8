@@ -12,6 +12,9 @@ public class Material
     [MaxLength(200)]
     public required string Name { get; set; }
 
+    [MaxLength(100)]
+    public string? Category { get; set; }
+
     [MaxLength(200)]
     public string NormalizedName { get; set; } = string.Empty;
 

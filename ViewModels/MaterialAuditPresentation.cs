@@ -27,6 +27,7 @@ public static class MaterialAuditPresentation
         "UpdateMaterial" => "Cập nhật vật tư",
         "ToggleMaterialActive" => "Thay đổi trạng thái vật tư",
         "OpeningReceipt" => "Nhập tồn đầu kỳ",
+        "AdjustStock" => "Nhập bổ sung / điều chỉnh tồn",
         "CreateRequest" => "Tạo phiếu",
         "UpdateRequest" => "Sửa phiếu",
         "ApproveRequest" => "Duyệt phiếu",
@@ -55,6 +56,7 @@ public static class MaterialAuditPresentation
                 case "UpdateMaterial":
                     AddChange(parts, "Mã", Text(oldValue, "MaterialCode"), Text(newValue, "MaterialCode"));
                     AddChange(parts, "Tên", Text(oldValue, "Name"), Text(newValue, "Name"));
+                    AddChange(parts, "Nhóm", Text(oldValue, "Category"), Text(newValue, "Category"));
                     AddChange(parts, "Đơn vị", Text(oldValue, "Unit"), Text(newValue, "Unit"));
                     AddChange(parts, "Trạng thái", ActiveStatus(oldValue), ActiveStatus(newValue));
                     break;
@@ -72,6 +74,11 @@ public static class MaterialAuditPresentation
                         newStock.ValueKind == JsonValueKind.Number && newStock.TryGetDecimal(out var newQuantity) &&
                         oldQuantity >= 0 && newQuantity > oldQuantity)
                         parts.Add($"Nhập: {(newQuantity - oldQuantity).ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+                    break;
+                case "AdjustStock":
+                    AddChange(parts, "Tồn kho", Number(oldValue, "Stock"), Number(newValue, "Stock"));
+                    Add(parts, "Biến động", Number(newValue, "Quantity"));
+                    Add(parts, "Lý do", Text(newValue, "Reason"));
                     break;
                 case "CreateRequest":
                 case "UpdateRequest":

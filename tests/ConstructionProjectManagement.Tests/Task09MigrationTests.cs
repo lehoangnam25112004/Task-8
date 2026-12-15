@@ -12,6 +12,26 @@ public sealed class Task09MigrationTests
     private const string Previous = "20261125102506_Task08MaterialsCompletion";
 
     [Fact]
+    public async Task CategoryCatalog_ImportsLegacyValuesWithoutChangingEquipment()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = Open(connection);
+        await db.GetService<IMigrator>().MigrateAsync("20261215060152_MaterialCategoryCatalog");
+        await db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "Equipment" ("EquipmentCode","Name","Category","Status","IsActive","ConcurrencyStamp")
+            VALUES ('LEGACY-GROUP-1','Legacy 1','  Nhóm   cũ  ',0,1,'00000000-0000-0000-0000-000000000001'),
+                   ('LEGACY-GROUP-2','Legacy 2','nhóm cũ',0,1,'00000000-0000-0000-0000-000000000002');
+            """);
+        await db.Database.MigrateAsync();
+        await db.Database.MigrateAsync();
+        Assert.Equal(1, await db.EquipmentCategories.CountAsync(item => item.NormalizedName == "NHÓM CŨ"));
+        Assert.Equal("  Nhóm   cũ  ", (await db.Equipment.SingleAsync(item => item.EquipmentCode == "LEGACY-GROUP-1")).Category);
+        Assert.Equal(6, await db.EquipmentCategories.CountAsync(item => item.NormalizedName != "NHÓM CŨ"));
+        Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
     public async Task Upgrade_PreservesLegacyAssignmentsWithoutInventingHistory()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

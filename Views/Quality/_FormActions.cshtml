@@ -1,0 +1,10 @@
+@{
+    var label = (string)ViewData["QualityActionLabel"]!;
+    var cancelUrl = (string)ViewData["QualityCancelUrl"]!;
+    var color = ViewData["QualityActionColor"] as string ?? "primary";
+    var size = Equals(ViewData["QualitySmallButtons"], true) ? "btn-sm" : "";
+}
+<div class="d-flex flex-nowrap align-items-center gap-2">
+    <button type="submit" class="btn btn-@color @size text-white w-auto">@label</button>
+    <a href="@cancelUrl" class="btn btn-secondary @size text-white w-auto">Hủy</a>
+</div>

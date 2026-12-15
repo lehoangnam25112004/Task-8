@@ -15,6 +15,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         if (Database.GetDbConnection() is SqliteConnection connection)
         {
             connection.CreateFunction<string, string>("cpms_normalize_name", HrText.NormalizeName, isDeterministic: true);
+            connection.CreateFunction<string, string>("cpms_normalize_material_category",
+                MaterialCategoryService.Normalize, isDeterministic: true);
+            connection.CreateFunction<string, string>("cpms_clean_material_category",
+                MaterialCategoryService.Clean, isDeterministic: true);
             connection.CreateFunction<string, string>("cpms_normalize_employee_code",
                 value => value.Trim().ToUpperInvariant(), isDeterministic: true);
             connection.CreateFunction<string, bool>("cpms_valid_material_quantity", value =>
@@ -82,6 +86,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<HrAuditLog> HrAuditLogs => Set<HrAuditLog>();
 
     public DbSet<Material> Materials => Set<Material>();
+    public DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
 
     public DbSet<MaterialRequest> MaterialRequests => Set<MaterialRequest>();
 
@@ -91,6 +96,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<MaterialAuditLog> MaterialAuditLogs => Set<MaterialAuditLog>();
 
     public DbSet<Equipment> Equipment => Set<Equipment>();
+
+    public DbSet<EquipmentCategory> EquipmentCategories => Set<EquipmentCategory>();
 
     public DbSet<EquipmentAssignment> EquipmentAssignments => Set<EquipmentAssignment>();
 
@@ -566,6 +573,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             .IsUnique();
 
         builder.Entity<Material>().HasIndex(material => material.NormalizedName).IsUnique();
+        builder.Entity<MaterialCategory>().HasIndex(category => category.NormalizedName).IsUnique();
+        builder.Entity<MaterialCategory>().Property(category => category.ConcurrencyStamp).IsConcurrencyToken();
+        builder.Entity<EquipmentCategory>().HasIndex(category => category.NormalizedName).IsUnique();
+        builder.Entity<EquipmentCategory>().Property(category => category.ConcurrencyStamp).IsConcurrencyToken();
         builder.Entity<Material>().Property(material => material.ConcurrencyStamp).IsConcurrencyToken();
         builder.Entity<Material>().ToTable(table => table.HasCheckConstraint(
             "CK_Materials_Stock", "CAST(\"CurrentStock\" AS REAL) >= 0"));

@@ -74,6 +74,21 @@ public class DocumentsController(
         if (User.IsInRole("Worker") || User.IsInRole("Client Representative"))
             versions = versions.Where(item => item.ApprovalStatus == DocumentApprovalStatus.Approved).ToList();
 
+        if (!PagedTableViewModel<DocumentVersion>.TryFromQuery(versions, Request.Query, "version", "document-versions",
+                item => [item.VersionNumber.ToString(), item.OriginalFileName, item.ApprovalStatus.ToString(),
+                    GetApprovalStatusName(item.ApprovalStatus),
+                    item.UploadedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")], out var versionPage) ||
+            !PagedTableViewModel<DocumentApprovalLog>.TryFromQuery(document.ApprovalLogs.OrderByDescending(item => item.CreatedAt),
+                Request.Query, "approval", "document-approvals",
+                item => [item.Action, item.StepNumber.ToString(), item.Actor?.FullName, item.Actor?.UserName,
+                    item.ActorUserId, item.CommentOrReason], out var approvalPage) ||
+            !PagedTableViewModel<DocumentAuditLog>.TryFromQuery(document.AuditLogs.OrderByDescending(item => item.PerformedAt),
+                Request.Query, "audit", "document-audit",
+                item => [item.Action, item.ActorDisplayName, item.ActorRole, item.Reason, item.Comment], out var auditPage))
+            return BadRequest("Trang không hợp lệ.");
+        ViewData["VersionPage"] = versionPage;
+        ViewData["ApprovalPage"] = approvalPage;
+        ViewData["AuditPage"] = auditPage;
         return View(new DocumentDetailsViewModel
         {
             Document = document,
@@ -402,7 +417,14 @@ public class DocumentsController(
     [Authorize(Roles = "Admin")]
     [HttpGet]
     public async Task<IActionResult> Categories(CancellationToken cancellationToken)
-        => View(await documentService.GetCategoriesAsync(includeInactive: true, cancellationToken));
+    {
+        var categories = await documentService.GetCategoriesAsync(includeInactive: true, cancellationToken);
+        if (!PagedTableViewModel<DocumentCategory>.TryFromQuery(categories, Request.Query, "category", "categories",
+                category => [category.Code, category.Name, category.Description, category.AllowedExtensions,
+                    category.IsActive ? "Đang hoạt động" : "Đã ngừng"], out var page))
+            return BadRequest("Trang không hợp lệ.");
+        return View(page);
+    }
 
     [Authorize(Roles = "Admin")]
     [HttpGet]
@@ -476,6 +498,19 @@ public class DocumentsController(
             .ToDictionary(group => group.Key, group => group.Count());
         ViewBag.TotalFiles = documents.Count;
         ViewBag.TotalBytes = documents.Sum(item => item.FileSize);
+        bool AddPage(string name, string fragment, IEnumerable<KeyValuePair<string, int>> entries)
+        {
+            if (!PagedTableViewModel<KeyValuePair<string, int>>.TryFromQuery(entries.OrderBy(item => item.Key),
+                    Request.Query, name, fragment, item => [item.Key, item.Value.ToString()], out var page))
+                return false;
+            ViewData[name + "Page"] = page;
+            return true;
+        }
+        if (!AddPage("status", "statistics-status", (IDictionary<string, int>)ViewBag.ByStatus) ||
+            !AddPage("category", "statistics-category", (IDictionary<string, int>)ViewBag.ByCategory) ||
+            !AddPage("project", "statistics-project", (IDictionary<string, int>)ViewBag.ByProject) ||
+            !AddPage("month", "statistics-month", (IDictionary<string, int>)ViewBag.ByMonth))
+            return BadRequest("Trang không hợp lệ.");
         return View(documents);
     }
 

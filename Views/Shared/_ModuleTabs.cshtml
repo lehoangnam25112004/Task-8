@@ -1,0 +1,20 @@
+@model ConstructionProjectManagement.ViewModels.NavigationViewModel
+@foreach (var row in Model.TabRows)
+{
+    <nav class="module-tabs d-flex flex-wrap gap-2 mb-3" aria-label="Chuyển mục">
+        @foreach (var tab in row)
+        {
+            <a class="btn @(tab.Active ? "btn-primary" : "btn-outline-primary")"
+               href="@(Url.Action(tab.Action, tab.Controller, new { area = "" }) + (tab.Fragment is null ? "" : "#" + tab.Fragment))"
+               aria-current="@(tab.Active ? "page" : null)">@tab.Label</a>
+        }
+    </nav>
+}
+@if (Model.CanManageDepartments && Model.TabRows.Any(row => row.Any(tab => tab.Controller == "Employees")))
+{
+    <div class="mb-3"><a asp-area="" asp-controller="Departments" asp-action="Index">Quản lý phòng ban</a></div>
+}
+@if (Model.ShowCompletion)
+{
+    <div class="mb-3"><a asp-area="" asp-controller="Completion" asp-action="Index">Hoàn thành và lưu trữ dự án</a></div>
+}

@@ -1,11 +1,19 @@
 @model ConstructionProjectManagement.ViewModels.MaterialEditViewModel
 @{
     ViewData["Title"] = "Thêm vật tư";
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Materials");
 }
 <h1 class="h3 mb-3">Thêm vật tư</h1>
-<form asp-action="Create" method="post" class="card card-body">
+<form asp-action="Create" asp-route-returnUrl="@returnUrl" method="post" class="card card-body">
     <div asp-validation-summary="All" class="text-danger"></div>
     <partial name="_Form" model="Model" />
-    <button class="btn btn-primary" type="submit">Lưu</button>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary text-white w-auto" type="submit">Lưu</button>
+        <a class="btn btn-secondary text-white w-auto" href="@cancelUrl">Hủy</a>
+    </div>
 </form>
-@section Scripts { <partial name="_ValidationScriptsPartial" /> }
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/material-category-select.js" asp-append-version="true"></script>
+}

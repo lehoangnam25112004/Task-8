@@ -2,8 +2,17 @@ using ConstructionProjectManagement.Models;
 
 namespace ConstructionProjectManagement.Services.Interfaces;
 
+public sealed record ProjectManagerOption(string? Id, string? Name);
+
 public interface IProjectService
 {
+    Task<(IReadOnlyCollection<Project> Items, int Total, int Page)> GetVisiblePageAsync(
+        string userId, bool isAdmin, string? keyword, int page, int pageSize,
+        CancellationToken cancellationToken = default, ProjectStatus? status = null, string? managerId = null);
+
+    Task<IReadOnlyCollection<ProjectManagerOption>> GetVisibleManagersAsync(
+        string userId, bool isAdmin, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyCollection<Project>> GetVisibleProjectsAsync(
         string userId,
         bool isAdmin,

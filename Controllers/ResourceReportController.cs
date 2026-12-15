@@ -17,7 +17,9 @@ public sealed class ResourceReportController(ApplicationDbContext db, ResourceRe
     ResourceReportExportService exports, UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index([FromQuery] ResourceReportFilter filter, CancellationToken ct)
+    public async Task<IActionResult> Index([FromQuery] ResourceReportFilter filter, CancellationToken ct,
+        string? totalsKeyword = null, int totalsPage = 1, string? rowsKeyword = null, int rowsPage = 1,
+        string? equipmentKeyword = null, int equipmentPage = 1)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
@@ -40,7 +42,21 @@ public sealed class ResourceReportController(ApplicationDbContext db, ResourceRe
         if (ModelState.IsValid)
         {
             var (report, error) = await reports.GetAsync(filter, userId, ct);
-            if (report is not null) ViewBag.Report = report;
+            if (report is not null)
+            {
+                ViewBag.Report = report;
+                ViewBag.TotalsPage = PagedTableViewModel<ResourceQuantityTotal>.FromVisible(
+                    report.Totals, totalsKeyword, totalsPage, row => [row.Source, row.Name, row.Unit, row.Quantity.ToString()],
+                    "totalsKeyword", "totalsPage", "resource-totals");
+                ViewBag.RowsPage = PagedTableViewModel<ResourceQuantityRow>.FromVisible(
+                    report.Rows, rowsKeyword, rowsPage, row => [row.Date.ToString("dd/MM/yyyy"), row.Source,
+                        row.Name, row.Unit, row.Quantity.ToString()], "rowsKeyword", "rowsPage", "resource-rows");
+                ViewBag.EquipmentPage = PagedTableViewModel<ResourceEquipmentAssignmentRow>.FromVisible(
+                    report.EquipmentAssignments, equipmentKeyword, equipmentPage, row =>
+                        [row.Equipment, row.HandedOverAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm"),
+                            row.ReturnedAtUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm")],
+                    "equipmentKeyword", "equipmentPage", "resource-equipment");
+            }
             else ModelState.AddModelError(string.Empty, error!);
         }
         return View(filter);

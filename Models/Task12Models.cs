@@ -4,13 +4,13 @@ namespace ConstructionProjectManagement.Models;
 
 public enum ExpenseCategory { Labor, Materials, Equipment, Subcontractor, SiteOverhead, Contingency, Other }
 public enum ExpenseDiscipline { General, Site, Technical, Materials }
-public enum ExpenseStatus { Draft = 0, Submitted = 1, Confirmed = 2, Rejected = 3 }
+public enum ExpenseStatus { [Display(Name = "Nháp")] Draft = 0, [Display(Name = "Chờ xác nhận")] Submitted = 1, [Display(Name = "Đã xác nhận")] Confirmed = 2, [Display(Name = "Bị từ chối")] Rejected = 3 }
 public enum CorrectionDirection { Increase, Decrease }
-public enum BudgetVersionStatus { Draft, Approved, Superseded }
+public enum BudgetVersionStatus { [Display(Name = "Nháp")] Draft, [Display(Name = "Đã phê duyệt")] Approved, [Display(Name = "Đã thay thế")] Superseded }
 public enum HandoverType { InternalHandover = 0, ClientHandover = 1 }
-public enum HandoverStatus { Draft = 0, Submitted = 1, Accepted = 2, Rejected = 3 }
+public enum HandoverStatus { [Display(Name = "Nháp")] Draft = 0, [Display(Name = "Chờ nghiệm thu")] Submitted = 1, [Display(Name = "Đã nghiệm thu")] Accepted = 2, [Display(Name = "Bị từ chối")] Rejected = 3 }
 public enum ChecklistDomain { General, Site, Technical, Materials }
-public enum ChecklistCheckStatus { Pending, Passed, NotApplicable }
+public enum ChecklistCheckStatus { [Display(Name = "Chờ kiểm tra")] Pending, [Display(Name = "Đạt")] Passed, [Display(Name = "Không áp dụng")] NotApplicable }
 public enum ProjectReportType { Cost, Progress, Quality, Handover, Resources }
 
 public sealed class Task12AuditLog

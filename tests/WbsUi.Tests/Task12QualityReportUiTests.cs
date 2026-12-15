@@ -42,7 +42,7 @@ public sealed class Task12QualityReportUiTests(WbsUiFixture fixture) : IClassFix
                     RequestedAt = new DateTime(2026, 3, 4), Result = InspectionResult.Failed, IsMaterialsRelated = false });
             await db.SaveChangesAsync();
         }
-        var url = $"{fixture.BaseUrl}/QualityReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03";
+        var url = $"{fixture.BaseUrl}/QualityReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&incidentKeyword={marker}&rfiKeyword={marker}";
         foreach (var role in RoleNames.All)
         {
             await using var context = await fixture.Browser.NewContextAsync();
@@ -58,7 +58,7 @@ public sealed class Task12QualityReportUiTests(WbsUiFixture fixture) : IClassFix
                 if (role == RoleNames.MaterialsStaff)
                 {
                     Assert.Contains("Không thể hiển thị theo quyền", html);
-                    Assert.DoesNotContain("Failed", html);
+                    Assert.DoesNotContain("Không đạt", System.Net.WebUtility.HtmlDecode(html));
                 }
             }
         }

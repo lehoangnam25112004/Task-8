@@ -38,12 +38,25 @@ public class CompletionController(
                 !e.IsDeleted && e.Status != ExpenseStatus.Rejected).ToListAsync(cancellationToken))
                 .GroupBy(e => e.CurrencyCode).Select(g => new DashboardCurrencyTotal(g.Key, g.Sum(Task12Rules.SignedAmount))).ToArray()
             : null;
+        var handovers = await dbContext.ProjectHandovers.AsNoTracking().Include(h => h.Project)
+            .Where(h => projectIds.Contains(h.ProjectId)).OrderByDescending(h => h.HandoverDate).Take(100).ToListAsync(cancellationToken);
+        if (!PagedTableViewModel<ProjectExpense>.TryFromQuery(expenses, Request.Query, "expense", "completion-expenses",
+                item => [item.Project.ProjectCode, item.ExpenseDate.ToString("dd/MM/yyyy"), item.Category,
+                    item.Description, item.Amount.ToString(), item.CurrencyCode], out var expensePage) ||
+            !PagedTableViewModel<ProjectHandover>.TryFromQuery(handovers, Request.Query, "handover", "completion-handovers",
+                item => [item.Project.ProjectCode, item.Title, item.ReceivedByName, item.Status?.ToString()], out var handoverPage) ||
+            !PagedTableViewModel<ConstructionProjectManagement.Models.Task>.TryFromQuery(openTasks, Request.Query, "task", "completion-tasks",
+                item => [item.Project.ProjectCode, item.Title, item.PlannedEndDate.ToString("dd/MM/yyyy"),
+                    item.Status.DisplayName()], out var taskPage))
+            return BadRequest("Trang không hợp lệ.");
+        ViewData["ExpensePage"] = expensePage;
+        ViewData["HandoverPage"] = handoverPage;
+        ViewData["TaskPage"] = taskPage;
         return View(new CompletionIndexViewModel
         {
             Projects = await dbContext.Projects.Where(p => projectIds.Contains(p.Id) && !p.IsArchived).OrderBy(p => p.ProjectCode).ToListAsync(cancellationToken),
             Expenses = expenses,
-            Handovers = await dbContext.ProjectHandovers.AsNoTracking().Include(h => h.Project)
-                .Where(h => projectIds.Contains(h.ProjectId)).OrderByDescending(h => h.HandoverDate).Take(100).ToListAsync(cancellationToken),
+            Handovers = handovers,
             OpenTasks = openTasks,
             RecordedExpenseByCurrency = totals
         });

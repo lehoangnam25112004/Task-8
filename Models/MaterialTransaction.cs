@@ -30,6 +30,8 @@ public class MaterialTransaction
 
     public MaterialTransactionType Type { get; set; }
 
+    public MaterialAdjustmentKind? AdjustmentKind { get; set; }
+
     public required string PerformedById { get; set; }
 
     public ApplicationUser PerformedBy { get; set; } = null!;

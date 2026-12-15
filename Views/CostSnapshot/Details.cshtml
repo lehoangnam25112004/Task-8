@@ -1,6 +1,10 @@
 @model ConstructionProjectManagement.ViewModels.CostSnapshotRead
-@{ ViewData["Title"] = "Báo cáo chi phí đã chốt"; var preview = ViewBag.Preview == true; }
-<h1 class="h3">@(preview ? "Bản chi phí dự kiến công bố" : "Báo cáo chi phí đã chốt")</h1>
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Báo cáo chi phí đã chốt"; var preview = ViewBag.Preview == true;
+    var tables = (IReadOnlyDictionary<int, CostSnapshotTables>)ViewBag.Tables;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">@(preview ? "Bản chi phí dự kiến công bố" : "Báo cáo chi phí đã chốt")</h1><partial name="_DetailsBackButton" /></div>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 <p>Kỳ từ @Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy") đến hết @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy") (UTC+07).</p>
@@ -31,27 +35,40 @@
     }
     else if (project.Internal is { } report)
     {
+        var table = tables[project.ProjectId];
         <p>Truy xuất lúc UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss") · @report.CurrencyCode</p>
         <p>Ghi nhận trong kỳ: @report.RecordedInPeriod.ToString("N2") · Xác nhận lũy kế: @report.ConfirmedToCutoff.ToString("N2") ·
             Dự toán: @(report.Baseline?.ToString("N2") ?? "Không xác định") · Chênh lệch: @(report.Variance?.ToString("N2") ?? "Không xác định")</p>
         <p>Xác nhận trong kỳ: @report.ConfirmedInPeriod.ToString("N2") · Dự toán phiên bản: @(report.BaselineVersion?.ToString() ?? "Không xác định") ·
             Chưa phân bổ WBS: @report.UnallocatedRecorded.ToString("N2") ghi nhận, @report.UnallocatedConfirmed.ToString("N2") xác nhận.</p>
-        <h3 class="h5">Danh mục</h3>
+        <h3 id="@table.Categories.Pagination.Fragment" class="h5">Danh mục</h3>
+        <partial name="_TableSearchBar" model="table.Categories.Pagination" />
         <table class="table table-sm"><thead><tr><th>Danh mục</th><th>Ghi nhận</th><th>Xác nhận</th></tr></thead><tbody>
-        @foreach (var row in report.Categories) { <tr><td>@row.Category</td><td>@row.Recorded.ToString("N2")</td><td>@row.Confirmed.ToString("N2")</td></tr> }
+        @if (table.Categories.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var row in table.Categories.Items) { <tr><td>@row.Category</td><td>@row.Recorded.ToString("N2")</td><td>@row.Confirmed.ToString("N2")</td></tr> }
         </tbody></table>
-        <h3 class="h5">WBS</h3>
+        <partial name="_TablePagination" model="table.Categories.Pagination" />
+        <h3 id="@table.WorkItems.Pagination.Fragment" class="h5">WBS</h3>
+        <partial name="_TableSearchBar" model="table.WorkItems.Pagination" />
         <table class="table table-sm"><thead><tr><th>Hạng mục</th><th>Ghi nhận trực tiếp / cả cây</th><th>Xác nhận trực tiếp / cả cây</th><th>Dự toán cả cây</th></tr></thead><tbody>
-        @foreach (var row in report.WorkItems) { <tr><td>@row.Code @row.Name</td><td>@row.DirectRecorded.ToString("N2") / @row.SubtreeRecorded.ToString("N2")</td><td>@row.DirectConfirmed.ToString("N2") / @row.SubtreeConfirmed.ToString("N2")</td><td>@row.SubtreeBudget.ToString("N2")</td></tr> }
+        @if (table.WorkItems.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var row in table.WorkItems.Items) { <tr><td>@row.Code @row.Name</td><td>@row.DirectRecorded.ToString("N2") / @row.SubtreeRecorded.ToString("N2")</td><td>@row.DirectConfirmed.ToString("N2") / @row.SubtreeConfirmed.ToString("N2")</td><td>@row.SubtreeBudget.ToString("N2")</td></tr> }
         </tbody></table>
-        <h3 class="h5">Chi phí</h3>
+        <partial name="_TablePagination" model="table.WorkItems.Pagination" />
+        <h3 id="@table.Expenses.Pagination.Fragment" class="h5">Chi phí</h3>
+        <partial name="_TableSearchBar" model="table.Expenses.Pagination" />
         <table class="table table-sm"><thead><tr><th>Ngày</th><th>Danh mục</th><th>Mô tả</th><th>Trạng thái</th><th>Số tiền</th></tr></thead><tbody>
-        @foreach (var row in report.Expenses) { <tr><td>@row.ExpenseDate.ToString("dd/MM/yyyy")</td><td>@row.Category</td><td>@row.Description</td><td>@(row.Status?.ToString() ?? "Legacy")</td><td>@row.Amount.ToString("N2")</td></tr> }
+        @if (table.Expenses.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var row in table.Expenses.Items) { <tr><td>@row.ExpenseDate.ToString("dd/MM/yyyy")</td><td>@row.Category</td><td>@row.Description</td><td>@if (row.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy</span> }</td><td>@row.Amount.ToString("N2")</td></tr> }
         </tbody></table>
-        <h3 class="h5">Bảo trì tham chiếu (không cộng vào chi phí)</h3>
+        <partial name="_TablePagination" model="table.Expenses.Pagination" />
+        <h3 id="@table.Maintenance.Pagination.Fragment" class="h5">Bảo trì tham chiếu (không cộng vào chi phí)</h3>
+        <partial name="_TableSearchBar" model="table.Maintenance.Pagination" />
         <table class="table table-sm"><thead><tr><th>Thiết bị</th><th>Ngày</th><th>Loại</th><th>Chi phí tham chiếu</th></tr></thead><tbody>
-        @foreach (var row in report.Maintenance) { <tr><td>@row.EquipmentCode @row.EquipmentName</td><td>@row.PerformedAt.ToString("dd/MM/yyyy")</td><td>@row.MaintenanceType</td><td>@row.Cost.ToString("N2")</td></tr> }
+        @if (table.Maintenance.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var row in table.Maintenance.Items) { <tr><td>@row.EquipmentCode @row.EquipmentName</td><td>@row.PerformedAt.ToString("dd/MM/yyyy")</td><td>@row.MaintenanceType</td><td>@row.Cost.ToString("N2")</td></tr> }
         </tbody></table>
+        <partial name="_TablePagination" model="table.Maintenance.Pagination" />
     }
     else { <p>Nội dung chi phí nội bộ không được hiển thị cho tài khoản có vai trò khách hàng.</p> }
 }

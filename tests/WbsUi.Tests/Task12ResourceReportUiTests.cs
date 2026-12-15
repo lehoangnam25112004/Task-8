@@ -29,7 +29,7 @@ public sealed class Task12ResourceReportUiTests(WbsUiFixture fixture) : IClassFi
                 Materials = [new ConstructionLogMaterial { MaterialNameSnapshot = material, Unit = "kg", QuantityUsed = 7 }] });
             await db.SaveChangesAsync();
         }
-        var url = $"{fixture.BaseUrl}/ResourceReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03";
+        var url = $"{fixture.BaseUrl}/ResourceReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&totalsKeyword={marker}&rowsKeyword={marker}";
         foreach (var role in RoleNames.All)
         {
             await using var context = await fixture.Browser.NewContextAsync();

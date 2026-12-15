@@ -1,6 +1,11 @@
 @model ConstructionProjectManagement.ViewModels.CompletionIndexViewModel
 @using ConstructionProjectManagement.Models
-@{ ViewData["Title"] = "Chi phí, hoàn thành và bàn giao"; }
+@{
+    ViewData["Title"] = "Chi phí, hoàn thành và bàn giao";
+    var expenses = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ProjectExpense>)ViewData["ExpensePage"]!;
+    var handovers = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ProjectHandover>)ViewData["HandoverPage"]!;
+    var tasks = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.Task>)ViewData["TaskPage"]!;
+}
 <div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3">Chi phí, hoàn thành và bàn giao</h1><div><a asp-controller="Cost" asp-action="Index" class="btn btn-outline-primary">Chi phí</a> <a asp-controller="Handover" asp-action="Index" class="btn btn-primary">Bàn giao</a></div></div>
 @if(TempData["SuccessMessage"] is string success){<div class="alert alert-success">@success</div>}@if(TempData["ErrorMessage"] is string error){<div class="alert alert-danger">@error</div>}
 @if (Model.RecordedExpenseByCurrency is not null)
@@ -8,14 +13,20 @@
     <div class="alert alert-info">Chi phí đã ghi nhận:
         @foreach (var total in Model.RecordedExpenseByCurrency) { <strong>@total.RecordedExpense.ToString("N2") @total.CurrencyCode</strong> }
     </div>
-    <h2 class="h5">Chi phí gần đây</h2><table class="table table-sm"><thead><tr><th>Dự án</th><th>Ngày</th><th>Loại</th><th>Mô tả</th><th>Số tiền</th></tr></thead><tbody>@foreach(var e in Model.Expenses){<tr><td>@e.Project.ProjectCode</td><td>@e.ExpenseDate.ToString("dd/MM/yyyy")</td><td>@e.Category</td><td>@e.Description</td><td>@e.Amount.ToString("N2") @e.CurrencyCode</td></tr>}</tbody></table>
+    <h2 class="h5">Chi phí gần đây</h2>
+    <partial name="_TableSearchBar" model="expenses.Pagination" />
+    <table id="completion-expenses" class="table table-sm"><thead><tr><th>Dự án</th><th>Ngày</th><th>Loại</th><th>Mô tả</th><th>Số tiền</th></tr></thead><tbody>@if(expenses.Items.Count == 0){<tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr>}@foreach(var e in expenses.Items){<tr><td>@e.Project.ProjectCode</td><td>@e.ExpenseDate.ToString("dd/MM/yyyy")</td><td>@e.Category</td><td>@e.Description</td><td>@e.Amount.ToString("N2") @e.CurrencyCode</td></tr>}</tbody></table>
+    <partial name="_TablePagination" model="expenses.Pagination" />
 }
-<h2 class="h5 mt-4">Bàn giao</h2><table class="table table-sm"><thead><tr><th>Dự án</th><th>Tiêu đề</th><th>Người nhận</th><th>Trạng thái</th><th></th></tr></thead><tbody>
-@foreach (var h in Model.Handovers)
+<h2 class="h5 mt-4">Bàn giao</h2>
+<partial name="_TableSearchBar" model="handovers.Pagination" />
+<table id="completion-handovers" class="table table-sm"><thead><tr><th>Dự án</th><th>Tiêu đề</th><th>Người nhận</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+@if(handovers.Items.Count == 0){<tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr>}
+@foreach (var h in handovers.Items)
 {
     var qualifyingHandover = h.Status == HandoverStatus.Accepted && h.HandoverType == HandoverType.ClientHandover && h.WorkItemId == null ||
         h.Status == null && h.IsConfirmed;
-    <tr><td>@h.Project.ProjectCode</td><td><a asp-controller="Handover" asp-action="Details" asp-route-id="@h.Id">@h.Title</a></td><td>@h.ReceivedByName</td><td>@(h.Status?.ToString() ?? (h.IsConfirmed ? "Legacy - đã xác nhận" : "Legacy - chưa xác nhận"))</td><td>
+    <tr><td>@h.Project.ProjectCode</td><td><a asp-controller="Handover" asp-action="Details" asp-route-id="@h.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#completion-handovers")">@h.Title</a></td><td>@h.ReceivedByName</td><td>@if (h.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(h.IsConfirmed ? "Legacy - đã xác nhận" : "Legacy - chưa xác nhận")</span> }</td><td>
     @if (qualifyingHandover && !h.Project.IsArchived && h.Project.Status is not (ProjectStatus.Completed or ProjectStatus.Cancelled))
     {
         <form asp-action="Archive" method="post"><input type="hidden" name="id" value="@h.ProjectId" /><label>Lý do (bắt buộc với Admin) <input name="reason" maxlength="1000" /></label> <button class="btn btn-sm btn-outline-danger">Lưu trữ dự án</button></form>
@@ -23,4 +34,8 @@
     </td></tr>
 }
 </tbody></table>
-<h2 class="h5 mt-4">Công việc còn mở</h2><table class="table table-sm"><thead><tr><th>Dự án</th><th>Công việc</th><th>Hạn kế hoạch</th><th>Trạng thái</th></tr></thead><tbody>@foreach(var t in Model.OpenTasks){<tr><td>@t.Project.ProjectCode</td><td>@t.Title</td><td>@t.PlannedEndDate.ToString("dd/MM/yyyy")</td><td>@t.Status.DisplayName()</td></tr>}</tbody></table>
+<partial name="_TablePagination" model="handovers.Pagination" />
+<h2 class="h5 mt-4">Công việc còn mở</h2>
+<partial name="_TableSearchBar" model="tasks.Pagination" />
+<table id="completion-tasks" class="table table-sm"><thead><tr><th>Dự án</th><th>Công việc</th><th>Hạn kế hoạch</th><th>Trạng thái</th></tr></thead><tbody>@if(tasks.Items.Count == 0){<tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr>}@foreach(var t in tasks.Items){<tr><td>@t.Project.ProjectCode</td><td>@t.Title</td><td>@t.PlannedEndDate.ToString("dd/MM/yyyy")</td><td><span class="badge @t.Status.StatusBadgeClass()">@t.Status.DisplayName()</span></td></tr>}</tbody></table>
+<partial name="_TablePagination" model="tasks.Pagination" />

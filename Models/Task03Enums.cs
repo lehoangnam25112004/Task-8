@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ConstructionProjectManagement.Models;
 
 public enum ContractType
@@ -24,18 +26,18 @@ public enum ContractPartyRole
 
 public enum DocumentApprovalStatus
 {
-    Draft,
-    PendingReview,
-    PendingApproval,
-    Approved,
-    Rejected
+    [Display(Name = "Bản nháp")] Draft,
+    [Display(Name = "Chờ kiểm tra cấp 1")] PendingReview,
+    [Display(Name = "Chờ phê duyệt")] PendingApproval,
+    [Display(Name = "Đã phê duyệt")] Approved,
+    [Display(Name = "Bị từ chối")] Rejected
 }
 
 public enum AmendmentApprovalStatus
 {
-    Draft,
-    PendingReview,
-    PendingApproval,
-    Approved,
-    Rejected
+    [Display(Name = "Nháp")] Draft,
+    [Display(Name = "Chờ kiểm tra")] PendingReview,
+    [Display(Name = "Chờ phê duyệt")] PendingApproval,
+    [Display(Name = "Đã phê duyệt")] Approved,
+    [Display(Name = "Bị từ chối")] Rejected
 }

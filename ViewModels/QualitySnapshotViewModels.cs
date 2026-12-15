@@ -7,3 +7,5 @@ public sealed record QualitySnapshotProjectRead(int ProjectId, QualityReportView
 public sealed record QualitySnapshotRead(int Id, DateTime StartUtc, DateTime EndUtc, DateTime GeneratedAt,
     string GeneratedBy, DateTime? PublishedAt, Guid RowVersion, bool CanPublish,
     IReadOnlyList<QualitySnapshotProjectRead> Projects, bool CanExport = false);
+public sealed record QualitySnapshotTables(PagedTableViewModel<QualityIncidentRow> Incidents,
+    PagedTableViewModel<QualityRfiRow> Rfis, IReadOnlyDictionary<int, PagedTableViewModel<QualityInspectionRow>> Histories);

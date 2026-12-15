@@ -25,9 +25,17 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await using var context = await fixture.Browser.NewContextAsync();
         var page = await fixture.LoginAsync(context, role);
         await page.GotoAsync(fixture.BaseUrl);
-        Assert.Equal(readsEmployees ? 1 : 0, await page.Locator("nav a[href='/Employees']").CountAsync());
-        Assert.Equal(managesHr ? 1 : 0, await page.Locator("nav a[href='/Departments']").CountAsync());
-        Assert.Equal(readsTeams ? 1 : 0, await page.Locator("nav a[href='/Teams']").CountAsync());
+        var personnel = page.Locator("nav[aria-label='Điều hướng chính']")
+            .GetByRole(AriaRole.Link, new() { Name = "Nhân sự & Đội thi công", Exact = true });
+        Assert.Equal(readsEmployees || readsTeams ? 1 : 0, await personnel.CountAsync());
+        if (readsEmployees || readsTeams)
+        {
+            Assert.Equal(readsEmployees ? "/Employees" : "/Teams", await personnel.GetAttributeAsync("href"));
+            await personnel.ClickAsync();
+            Assert.Equal(readsEmployees ? 1 : 0, await page.Locator(".module-tabs a[href='/Employees']").CountAsync());
+            Assert.Equal(readsTeams ? 1 : 0, await page.Locator(".module-tabs a[href='/Teams']").CountAsync());
+            Assert.Equal(managesHr ? 1 : 0, await page.Locator("main a[href='/Departments']").CountAsync());
+        }
         var token = await page.Locator("form[action*='/Account/Logout'] input[name='__RequestVerificationToken']").InputValueAsync();
         foreach (var (path, allowed) in new[]
         {
@@ -189,7 +197,7 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         Assert.DoesNotContain("Liên hệ", await page.Locator("thead").InnerTextAsync());
         Assert.Equal(0, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo hồ sơ nhân viên" }).CountAsync());
         Assert.Equal(0, await page.GetByRole(AriaRole.Link, new() { Name = "Sửa", Exact = true }).CountAsync());
-        await page.GetByRole(AriaRole.Link, new() { Name = "Sau", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Sau »", Exact = true }).ClickAsync();
         Assert.Equal(4, await page.Locator("tbody tr").CountAsync());
         Assert.Contains("keyword=", page.Url);
         Assert.Contains("departmentId=1", page.Url);
@@ -218,14 +226,14 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await using var context = await fixture.Browser.NewContextAsync();
         var page = await fixture.LoginAsync(context, "Admin");
         await page.GotoAsync(fixture.BaseUrl + "/Teams");
-        await page.GetByRole(AriaRole.Textbox, new() { Name = "Tìm đội", Exact = true }).FillAsync(marker);
+        await page.Locator(".table-search-bar input[type=search]").FillAsync(marker);
         await page.GetByRole(AriaRole.Spinbutton, new() { Name = "Mã dự án", Exact = true })
             .FillAsync(fixture.ActiveId.ToString());
         await page.GetByRole(AriaRole.Combobox, new() { Name = "Trạng thái đội", Exact = true })
             .SelectOptionAsync(active ? "true" : "false");
-        await page.GetByRole(AriaRole.Button, new() { Name = "Lọc", Exact = true }).ClickAsync();
+        await page.Locator(".table-search-bar button[type=submit]").ClickAsync();
         Assert.Equal(20, await page.Locator("section[data-team-id]").CountAsync());
-        await page.GetByRole(AriaRole.Link, new() { Name = "Sau", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Sau »", Exact = true }).ClickAsync();
         Assert.Equal(1, await page.Locator("section[data-team-id]").CountAsync());
         Assert.Contains("keyword=", page.Url);
         Assert.Contains("projectId=" + fixture.ActiveId, page.Url);

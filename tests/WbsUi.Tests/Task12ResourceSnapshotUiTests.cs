@@ -40,6 +40,12 @@ public sealed class Task12ResourceSnapshotUiTests(WbsUiFixture fixture) : IClass
         var detail = $"{fixture.BaseUrl}/ResourceSnapshot/Details/{id}";
         var download = $"{fixture.BaseUrl}/ResourceSnapshot/Download/{id}?format=xlsx";
         Assert.Contains(stock, await manager.Locator("main").InnerTextAsync());
+        var rowsSearch = manager.Locator($"#table-search-project{fixture.ActiveId}RowsPage");
+        await rowsSearch.FillAsync(stock);
+        await rowsSearch.PressAsync("Enter");
+        Assert.Contains(stock, await manager.Locator("main").InnerTextAsync());
+        Assert.Contains($"project{fixture.ActiveId}RowsKeyword=", manager.Url);
+        Assert.Contains("trên tổng 1 mục", await manager.Locator(".table-pagination").Nth(1).InnerTextAsync());
         await using var clientContext = await fixture.Browser.NewContextAsync();
         await fixture.LoginAsync(clientContext, RoleNames.ClientRepresentative);
         Assert.Equal(404, (await clientContext.APIRequest.GetAsync(detail)).Status);

@@ -1,0 +1,37 @@
+@model ConstructionProjectManagement.ViewModels.MaterialAdjustmentViewModel
+@using ConstructionProjectManagement.Models
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Nhập bổ sung / điều chỉnh tồn";
+    var material = (MaterialEditViewModel)ViewBag.Material;
+    var options = (MaterialOptionsViewModel)ViewBag.Options;
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Materials");
+}
+<h1 class="h3 mb-3">@ViewData["Title"]</h1>
+<form asp-action="AdjustStock" asp-route-id="@Model.MaterialId" asp-route-returnUrl="@returnUrl" method="post" class="card card-body">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input asp-for="MaterialId" type="hidden" />
+    <input asp-for="ConcurrencyStamp" type="hidden" />
+    <p>@material.MaterialCode - @material.Name (@material.Unit) · Tồn hiện tại: @material.CurrentStock</p>
+    <label asp-for="ProjectId" class="form-label">Dự án</label>
+    <select asp-for="ProjectId" class="form-select"><option value="">-- Chọn dự án --</option>
+        @foreach (var project in options.Projects) { <option value="@project.Id">@project.ProjectCode - @project.Name</option> }
+    </select>
+    <label asp-for="Kind" class="form-label mt-2">Loại giao dịch</label>
+    <select asp-for="Kind" class="form-select">
+        <option value="">-- Chọn loại --</option>
+        <option value="@MaterialAdjustmentKind.Restock">Nhập bổ sung</option>
+        <option value="@MaterialAdjustmentKind.Increase">Điều chỉnh tăng</option>
+        <option value="@MaterialAdjustmentKind.Decrease">Điều chỉnh giảm</option>
+    </select>
+    <label asp-for="Quantity" class="form-label mt-2">Số lượng</label>
+    <input asp-for="Quantity" type="number" step="0.001" min="0.001" class="form-control" />
+    <label asp-for="Reason" class="form-label mt-2">Lý do</label>
+    <textarea asp-for="Reason" maxlength="500" class="form-control"></textarea>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        <button type="submit" class="btn btn-primary text-white w-auto">Lưu</button>
+        <a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a>
+    </div>
+</form>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

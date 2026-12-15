@@ -8,7 +8,10 @@ public sealed class WbsProjectListViewModel
 {
     public required IReadOnlyList<WbsProjectTree> Projects { get; init; }
 
+    public bool CanModifyActiveProjects { get; init; }
+
     public string? Search { get; init; }
+    public TableSearchPaginationViewModel Pagination { get; init; } = new();
 }
 
 public sealed class WbsIndexViewModel

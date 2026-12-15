@@ -1,0 +1,65 @@
+@model ConstructionProjectManagement.ViewModels.ProjectResourceViewModel
+@{
+    var back = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#project-equipment";
+}
+<ul class="nav nav-tabs mb-3" id="project-resource-tabs" role="tablist">
+    <li class="nav-item"><button class="nav-link active" id="project-materials-button" data-bs-toggle="tab" data-bs-target="#project-materials" type="button" role="tab">Vật tư dự án</button></li>
+    <li class="nav-item"><button class="nav-link" id="project-equipment-button" data-bs-toggle="tab" data-bs-target="#project-equipment" type="button" role="tab">Thiết bị dự án</button></li>
+</ul>
+<div class="tab-content" id="project-resource-content">
+<section class="tab-pane fade show active" id="project-materials" role="tabpanel" data-material-table data-manual-filter-submit>
+@if (Model.Materials is null)
+{
+    <p class="text-muted">Bạn không có quyền xem vật tư dự án.</p>
+}
+else
+{
+    <partial name="_TableSearchBar" model="Model.Materials.Pagination" view-data="@(new ViewDataDictionary(ViewData) { ["SearchBeforeFilters"] = true })" />
+    <div class="material-tab-results" role="region" aria-label="Vật tư dự án" tabindex="0">
+    <div class="table-responsive"><table class="table"><thead><tr>
+        <th>Mã vật tư</th><th>Tên vật tư</th><th>Đơn vị</th>
+        @if (Model.CanSeeMaterialQuantities) { <th>Tổng đã xuất</th><th>Tổng đã dùng (Nhật ký)</th><th>Ước tính còn lại</th><th>Cảnh báo</th> }
+    </tr></thead><tbody>
+    @foreach (var row in Model.Materials.Items)
+    {
+        <tr><td>@(row.Code ?? "—")</td><td>@row.Name @if (row.Unlinked) { <span class="badge text-bg-secondary">Ghi tự do</span> }</td><td>@row.Unit</td>
+        @if (Model.CanSeeMaterialQuantities)
+        {
+            <td>@(row.Issued?.ToString() ?? "—")</td><td>@(row.Used?.ToString() ?? "—")</td><td>@(row.Remaining?.ToString() ?? "—")</td>
+            <td>@if (row.UnitMismatch) { <span class="badge text-bg-warning">Đơn vị khác danh mục</span> }
+                else if (row.Remaining < 0) { <span class="badge text-bg-danger">Vượt mức xuất</span> }
+                @if (row.Unlinked) { <span class="badge text-bg-secondary">Chưa liên kết kho</span> }</td>
+        }
+        </tr>
+    }
+    @if (Model.Materials.Items.Count == 0) { <tr><td colspan="7" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    </tbody></table></div></div>
+    <partial name="_TablePagination" model="Model.Materials.Pagination" />
+    <p class="text-muted">Chỉ tính nhật ký đã xác nhận hoặc đã khóa mà bạn được phép xem; không cộng dòng tiếp nhận tại bãi. Vật tư ghi tự do chưa được đối chiếu với danh mục.</p>
+}
+</section>
+<section class="tab-pane fade" id="project-equipment" role="tabpanel" data-material-table data-manual-filter-submit>
+    <partial name="_TableSearchBar" model="Model.Equipment.Pagination" view-data="@(new ViewDataDictionary(ViewData) { ["SearchBeforeFilters"] = true })" />
+    <div class="material-tab-results" role="region" aria-label="Thiết bị dự án" tabindex="0">
+    <div class="table-responsive"><table class="table"><thead><tr>
+        <th>Mã thiết bị</th><th>Tên thiết bị</th><th>Nhóm</th><th>Người nhận</th><th>Bàn giao lúc</th>
+        <th>Trạng thái sử dụng</th><th>Giờ chạy / dừng</th><th>Thao tác</th>
+    </tr></thead><tbody>
+    @foreach (var row in Model.Equipment.Items)
+    {
+        var assignment = row.Assignment;
+        <tr><td>@assignment.Equipment.EquipmentCode</td><td>@assignment.Equipment.Name</td><td>@assignment.Equipment.Category</td>
+            <td>@assignment.AssignedTo.FullName</td><td>@assignment.HandedOverAt.ToLocalTime()</td>
+            <td>@(assignment.ReturnedAt.HasValue ? "Đã thu hồi" : "Đang sử dụng")</td>
+            <td>@row.OperatingHours / @row.DowntimeHours</td>
+            <td class="text-nowrap"><span class="d-inline-flex gap-1">
+                @if (row.CanReturn) { <a class="btn btn-sm btn-primary" asp-controller="Equipment" asp-action="Return" asp-route-id="@assignment.Id" asp-route-returnUrl="@back">Thu hồi</a> }
+                <a class="btn btn-sm btn-secondary" asp-controller="Equipment" asp-action="History" asp-route-id="@assignment.EquipmentId" asp-route-returnUrl="@back">Lịch sử</a>
+            </span></td></tr>
+    }
+    @if (Model.Equipment.Items.Count == 0) { <tr><td colspan="8" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    </tbody></table></div></div>
+    <partial name="_TablePagination" model="Model.Equipment.Pagination" />
+    <p class="text-muted">Giờ chạy và dừng chỉ tính nhật ký đã xác nhận hoặc đã khóa mà bạn được phép xem, gắn với từng phiếu bàn giao.</p>
+</section>
+</div>

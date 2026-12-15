@@ -17,7 +17,8 @@ public sealed class ProgressReportController(ApplicationDbContext db, ProgressRe
     UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index([FromQuery] ProgressReportFilter filter, CancellationToken ct)
+    public async Task<IActionResult> Index([FromQuery] ProgressReportFilter filter, CancellationToken ct,
+        string? activeKeyword = null, int activePage = 1, string? cancelledKeyword = null, int cancelledPage = 1)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
@@ -38,7 +39,16 @@ public sealed class ProgressReportController(ApplicationDbContext db, ProgressRe
         if (ModelState.IsValid)
         {
             var (report, error) = await reports.GetAsync(filter, userId, ct);
-            if (report is not null) ViewBag.Report = report;
+            if (report is not null)
+            {
+                ViewBag.Report = report;
+                ViewBag.ActiveTasks = PagedTableViewModel<ProgressReportRow>.FromVisible(
+                    report.Tasks.Where(row => row.Status != Models.TaskStatus.Cancelled), activeKeyword, activePage, row => row.SearchFields(),
+                    "activeKeyword", "activePage", "active-tasks");
+                ViewBag.CancelledTasks = PagedTableViewModel<ProgressReportRow>.FromVisible(
+                    report.Tasks.Where(row => row.Status == Models.TaskStatus.Cancelled), cancelledKeyword, cancelledPage, row => row.SearchFields(),
+                    "cancelledKeyword", "cancelledPage", "cancelled-tasks");
+            }
             else ModelState.AddModelError(string.Empty, error!);
         }
         return View(filter);

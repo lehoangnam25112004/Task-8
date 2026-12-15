@@ -17,7 +17,8 @@ public sealed class HandoverReportController(ApplicationDbContext db, HandoverRe
     HandoverReportExportService exports, UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index([FromQuery] HandoverReportFilter filter, CancellationToken ct)
+    public async Task<IActionResult> Index([FromQuery] HandoverReportFilter filter, CancellationToken ct,
+        string? keyword = null, int page = 1)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
@@ -40,7 +41,14 @@ public sealed class HandoverReportController(ApplicationDbContext db, HandoverRe
         if (ModelState.IsValid)
         {
             var (report, error) = await reports.GetAsync(filter, userId, ct);
-            if (report is not null) ViewBag.Report = report;
+            if (report is not null)
+            {
+                ViewBag.Report = report;
+                ViewBag.Handovers = PagedTableViewModel<HandoverReadViewModel>.FromVisible(
+                    report.Handovers, keyword, page, entry =>
+                        [entry.Title, entry.HandoverDate.ToString("dd/MM/yyyy"), entry.HandoverType.ToString(),
+                            entry.Status?.ToString() ?? (entry.IsConfirmed ? "Legacy (đã xác nhận)" : "Legacy (chưa xác nhận)")]);
+            }
             else ModelState.AddModelError(string.Empty, error!);
         }
         return View(filter);

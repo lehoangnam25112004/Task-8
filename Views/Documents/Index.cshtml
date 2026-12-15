@@ -1,23 +1,20 @@
 @model ConstructionProjectManagement.ViewModels.DocumentListViewModel
+@using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Quản lý tài liệu";
-    string StatusName(DocumentApprovalStatus status) => status switch
+    var pagination = new TableSearchPaginationViewModel
     {
-        DocumentApprovalStatus.Draft => "Bản nháp",
-        DocumentApprovalStatus.PendingReview => "Chờ kiểm tra cấp 1",
-        DocumentApprovalStatus.PendingApproval => "Chờ phê duyệt",
-        DocumentApprovalStatus.Approved => "Đã phê duyệt",
-        DocumentApprovalStatus.Rejected => "Bị từ chối",
-        _ => status.ToString()
+        Page = Model.Page, PageSize = Model.PageSize, TotalCount = Model.TotalItems, Keyword = Model.Keyword,
+        FormId = "document-filters", ResetFilterNames = ["ProjectId", "CategoryId", "ContractId", "ApprovalStatus", "UploadedById", "UploadedFrom", "UploadedTo", "ShowArchived"]
     };
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0">Quản lý tài liệu</h1>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
         @if (Model.CanCreate)
         {
-            <a class="btn btn-primary" asp-action="Create">Tạo tài liệu</a>
+            <a class="btn btn-success" asp-action="Create">Tạo tài liệu</a>
         }
         @if (User.IsInRole("Admin"))
         {
@@ -25,11 +22,11 @@
         }
         @if (Model.CanExport)
         {
-            <a class="btn btn-outline-info" asp-action="Statistics">Thống kê</a>
+            <a class="btn btn-info text-dark" asp-action="Statistics">Thống kê</a>
         }
         @if (Model.CanExport)
         {
-            <a class="btn btn-outline-success"
+            <a class="btn btn-primary"
                asp-action="ExportExcel"
                asp-route-keyword="@Model.Keyword"
                asp-route-projectId="@Model.ProjectId"
@@ -40,7 +37,7 @@
                asp-route-uploadedFrom="@Model.UploadedFrom?.ToString("yyyy-MM-dd")"
                asp-route-uploadedTo="@Model.UploadedTo?.ToString("yyyy-MM-dd")"
                asp-route-showArchived="@Model.ShowArchived">Xuất Excel</a>
-            <a class="btn btn-outline-danger"
+            <a class="btn btn-danger"
                asp-action="ExportPdf"
                asp-route-keyword="@Model.Keyword"
                asp-route-projectId="@Model.ProjectId"
@@ -69,12 +66,9 @@
     <div class="alert alert-warning">Đang xem tài liệu đã lưu trữ. Tài liệu này không xuất hiện trong danh sách hoạt động.</div>
 }
 
-<form method="get" asp-action="Index" class="card card-body mb-3">
+@{
+    Func<dynamic, object> filterForm = @<form id="document-filters" method="get" asp-action="Index" class="table-search-filter-form">
     <div class="row g-2 align-items-end">
-        <div class="col-md-6 col-xl-3">
-            <label for="keyword" class="form-label">Từ khóa</label>
-            <input id="keyword" name="Keyword" value="@Model.Keyword" class="form-control" placeholder="Mã, tiêu đề hoặc mô tả" />
-        </div>
         <div class="col-md-6 col-xl-3">
             <label for="projectId" class="form-label">Dự án</label>
             <select id="projectId" name="ProjectId" class="form-select">
@@ -134,11 +128,11 @@
                 {
                     if (Model.ApprovalStatus == status)
                     {
-                        <option value="@status" selected>@StatusName(status)</option>
+                        <option value="@status" selected>@status.DisplayName()</option>
                     }
                     else
                     {
-                        <option value="@status">@StatusName(status)</option>
+                        <option value="@status">@status.DisplayName()</option>
                     }
                 }
             </select>
@@ -186,16 +180,15 @@
             </div>
         </div>
         }
-        <div class="col-12 d-flex gap-2">
-            <button type="submit" class="btn btn-primary">Lọc</button>
-            <a class="btn btn-outline-secondary" asp-action="Index">Xóa bộ lọc</a>
-        </div>
     </div>
-</form>
+</form>;
+}
 
+<partial name="_TableSearchBar" model="pagination" view-data='new ViewDataDictionary(ViewData) { ["TableSearchFilterForm"] = filterForm(Model) }' />
 <div class="card">
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-hover align-middle mb-0 document-list-table">
+            <colgroup><col /><col /><col /><col /><col class="document-version-column" /><col /><col class="document-actions-column" /></colgroup>
             <thead>
                 <tr>
                     <th>Mã</th>
@@ -210,12 +203,12 @@
             <tbody>
             @if (Model.Documents.Count == 0)
             {
-                <tr><td colspan="7" class="text-center text-muted py-4">Không có tài liệu phù hợp.</td></tr>
+                <tr><td colspan="7" class="text-center text-muted py-4">Không tìm thấy dữ liệu phù hợp.</td></tr>
             }
             @foreach (var document in Model.Documents)
             {
                 <tr>
-                    <td class="text-nowrap">@document.DocumentCode</td>
+                    <td>@document.DocumentCode</td>
                     <td>
                         <div class="fw-semibold">@document.Title</div>
                         @if (document.IsArchived)
@@ -226,56 +219,33 @@
                     <td>@(document.Project?.Name ?? (document.IsSystemWide ? "Toàn hệ thống" : "—"))</td>
                     <td>@(document.CategoryEntity?.Name ?? document.Category)</td>
                     <td>v@(document.CurrentVersionNumber)</td>
-                    <td>@StatusName(document.ApprovalStatus)</td>
-                    <td class="text-end text-nowrap">
-                        <a class="btn btn-sm btn-outline-primary" asp-action="Details" asp-route-id="@document.Id">Chi tiết</a>
+                    <td><span class="badge @document.ApprovalStatus.StatusBadgeClass()">@document.ApprovalStatus.DisplayName()</span></td>
+                    <td>
+                        <div class="d-flex flex-column align-items-stretch gap-2">
+                        <a class="btn btn-sm btn-info text-dark" asp-action="Details" asp-route-id="@document.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
                         @if (document.IsArchived && (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
                         {
-                            <form asp-action="Restore" method="post" class="d-inline" onsubmit="return confirm('Khôi phục tài liệu này?')">
+                            <form asp-action="Restore" method="post" onsubmit="return confirm('Khôi phục tài liệu này?')">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@document.Id" />
-                                <button type="submit" class="btn btn-sm btn-outline-success">Khôi phục</button>
+                                <button type="submit" class="btn btn-sm btn-outline-success w-100">Khôi phục</button>
                             </form>
                         }
                         @if (!document.IsArchived && (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
                         {
-                            <form asp-action="Archive" method="post" class="d-inline-flex gap-1" onsubmit="return confirm('Lưu trữ tài liệu này?')">
+                            <form asp-action="Archive" method="post" class="d-flex flex-column gap-1" onsubmit="return confirm('Lưu trữ tài liệu này?')">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@document.Id" />
-                                <input class="form-control form-control-sm" name="reason" maxlength="500" required placeholder="Lý do" aria-label="Lý do lưu trữ" />
-                                <button type="submit" class="btn btn-sm btn-outline-danger">Lưu trữ</button>
+                                <input class="form-control form-control-sm" name="reason" maxlength="500" required placeholder="Nhập lý do lưu trữ" aria-label="Nhập lý do lưu trữ" />
+                                <button type="submit" class="btn btn-sm btn-danger text-nowrap">Lưu trữ</button>
                             </form>
                         }
+                        </div>
                     </td>
                 </tr>
             }
             </tbody>
         </table>
     </div>
-    <div class="card-footer d-flex justify-content-between align-items-center">
-        <span class="text-muted">Tổng số: @Model.TotalItems</span>
-        <nav aria-label="Phân trang tài liệu">
-            <ul class="pagination pagination-sm mb-0">
-                <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
-                    <a class="page-link" asp-action="Index" asp-route-page="@(Model.Page - 1)" asp-route-pageSize="@Model.PageSize"
-                       asp-route-keyword="@Model.Keyword" asp-route-projectId="@Model.ProjectId"
-                       asp-route-categoryId="@Model.CategoryId" asp-route-contractId="@Model.ContractId"
-                       asp-route-approvalStatus="@Model.ApprovalStatus" asp-route-uploadedById="@Model.UploadedById"
-                       asp-route-uploadedFrom="@Model.UploadedFrom?.ToString("yyyy-MM-dd")"
-                       asp-route-uploadedTo="@Model.UploadedTo?.ToString("yyyy-MM-dd")"
-                       asp-route-showArchived="@Model.ShowArchived">Trước</a>
-                </li>
-                <li class="page-item disabled"><span class="page-link">@Model.Page / @Model.TotalPages</span></li>
-                <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
-                    <a class="page-link" asp-action="Index" asp-route-page="@(Model.Page + 1)" asp-route-pageSize="@Model.PageSize"
-                       asp-route-keyword="@Model.Keyword" asp-route-projectId="@Model.ProjectId"
-                       asp-route-categoryId="@Model.CategoryId" asp-route-contractId="@Model.ContractId"
-                       asp-route-approvalStatus="@Model.ApprovalStatus" asp-route-uploadedById="@Model.UploadedById"
-                       asp-route-uploadedFrom="@Model.UploadedFrom?.ToString("yyyy-MM-dd")"
-                       asp-route-uploadedTo="@Model.UploadedTo?.ToString("yyyy-MM-dd")"
-                       asp-route-showArchived="@Model.ShowArchived">Sau</a>
-                </li>
-            </ul>
-        </nav>
-    </div>
+    <partial name="_TablePagination" model="pagination" />
 </div>

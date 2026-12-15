@@ -6,3 +6,5 @@ public sealed record ResourceSnapshotProjectRead(int ProjectId, ResourceReportVi
 public sealed record ResourceSnapshotRead(int Id, DateTime StartUtc, DateTime EndUtc, DateTime GeneratedAt,
     string GeneratedBy, DateTime? PublishedAt, Guid RowVersion, bool CanPublish, bool CanExport,
     IReadOnlyList<ResourceSnapshotProjectRead> Projects);
+public sealed record ResourceSnapshotTables(PagedTableViewModel<ResourceQuantityTotal> Totals,
+    PagedTableViewModel<ResourceQuantityRow> Rows, PagedTableViewModel<ResourceEquipmentAssignmentRow> Equipment);

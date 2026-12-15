@@ -116,6 +116,7 @@ public sealed class ConstructionLogPageViewModel
 public sealed class ConstructionLogDetailsViewModel
 {
     public required ConstructionLog Log { get; init; }
+    public required ConstructionLogDetailsTables Tables { get; init; }
     public bool CanEdit { get; init; }
     public bool CanSubmit { get; init; }
     public bool CanRequestRevision { get; init; }

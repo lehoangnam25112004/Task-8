@@ -9,6 +9,32 @@ namespace WbsUi.Tests;
 public sealed class Task12ProgressReportUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
+    public async Task ProgressReport_SearchesAndPagesWithinSelectedProjectAndPeriod()
+    {
+        var marker = "REPORT-PAGING-" + Guid.NewGuid().ToString("N");
+        await using (var db = fixture.OpenDb())
+        {
+            for (var index = 0; index < 25; index++)
+                db.Tasks.Add(NewTask($"{marker}-{index:D2}"));
+            await db.SaveChangesAsync();
+        }
+
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.Admin);
+        await page.GotoAsync($"{fixture.BaseUrl}/ProgressReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&activeKeyword={marker}");
+        Assert.Contains("Hiển thị 1–20 trên tổng 25 mục", await page.Locator(".table-pagination").First.InnerTextAsync());
+        await page.Locator(".table-pagination").First.GetByRole(Microsoft.Playwright.AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        Assert.Contains("Hiển thị 21–25 trên tổng 25 mục", await page.Locator(".table-pagination").First.InnerTextAsync());
+        Assert.Contains($"ProjectId={fixture.ActiveId}", page.Url);
+        Assert.Contains("activeKeyword=" + marker, page.Url);
+        Assert.Contains("StartDate=2026-03-01", page.Url);
+        await page.Locator("#table-search-activePage").FillAsync(marker + "-00");
+        await page.Locator("#table-search-activePage").PressAsync("Enter");
+        Assert.Contains("trên tổng 1 mục", await page.Locator(".table-pagination").First.InnerTextAsync());
+        Assert.DoesNotContain("activePage=2", page.Url);
+    }
+
+    [Fact]
     public async Task ProgressDirectUrlHonorsRolesClientHybridAndProjectScope()
     {
         var marker = Guid.NewGuid().ToString("N");
@@ -33,7 +59,7 @@ public sealed class Task12ProgressReportUiTests(WbsUiFixture fixture) : IClassFi
             await db.SaveChangesAsync();
         }
 
-        var url = $"{fixture.BaseUrl}/ProgressReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03";
+        var url = $"{fixture.BaseUrl}/ProgressReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&activeKeyword={marker}";
         foreach (var role in RoleNames.All)
         {
             await using var context = await fixture.Browser.NewContextAsync();

@@ -5,6 +5,12 @@ namespace ConstructionProjectManagement.Services.Interfaces;
 
 public interface IWbsService
 {
+    Task<WbsOperationResult<Project>> AuthorizeProjectViewAsync(
+        int projectId,
+        string userId,
+        IReadOnlyCollection<string> roles,
+        CancellationToken cancellationToken = default);
+
     Task<WbsOperationResult<IReadOnlyList<WbsProjectTree>>> GetVisibleProjectTreesAsync(
         string userId,
         IReadOnlyCollection<string> roles,

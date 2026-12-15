@@ -1,5 +1,6 @@
 using ConstructionProjectManagement.Data;
 using ConstructionProjectManagement.Models;
+using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -13,23 +14,44 @@ namespace ConstructionProjectManagement.Controllers;
 [Authorize]
 public class ProjectsController(
     IProjectService projectService,
+    IWbsService wbsService,
     UserManager<ApplicationUser> userManager,
-    ApplicationDbContext dbContext) : Controller
+    ApplicationDbContext dbContext,
+    ProjectResourceService resources) : Controller
 {
-    public async Task<IActionResult> Index(CancellationToken cancellationToken)
+    public async Task<IActionResult> Index(CancellationToken cancellationToken, string? keyword = null, int page = 1,
+        ProjectStatus? status = null, string? manager = null)
     {
+        if (!ModelState.IsValid || (status.HasValue && !Enum.IsDefined(status.Value)) ||
+            (!string.IsNullOrEmpty(manager) && manager != "unassigned" &&
+             (!manager.StartsWith("id:", StringComparison.Ordinal) || manager.Length == 3)))
+            return BadRequest();
+
         var currentUser = await userManager.GetUserAsync(User);
         if (currentUser is null)
         {
             return Challenge();
         }
 
-        var projects = await projectService.GetVisibleProjectsAsync(
-            currentUser.Id,
-            User.IsInRole("Admin") || User.IsInRole("Project Director"),
-            cancellationToken);
+        const int pageSize = 20;
+        var canViewAll = User.IsInRole("Admin") || User.IsInRole("Project Director");
+        var managerId = string.IsNullOrEmpty(manager) ? null : manager == "unassigned" ? "" : manager[3..];
+        var (projects, total, currentPage) = await projectService.GetVisiblePageAsync(
+            currentUser.Id, canViewAll, keyword, page, pageSize, cancellationToken, status, managerId);
+        var managers = await projectService.GetVisibleManagersAsync(currentUser.Id, canViewAll, cancellationToken);
+        var statusOptions = new List<TableFilterOption> { new("", "Tất cả trạng thái") };
+        statusOptions.AddRange(Enum.GetValues<ProjectStatus>().Select(value =>
+            new TableFilterOption(value.ToString(), value.DisplayName())));
+        var managerOptions = new List<TableFilterOption> { new("", "Tất cả Project Manager") };
+        managerOptions.AddRange(managers.Select(option => option.Id is null
+            ? new TableFilterOption("unassigned", "Chưa bổ nhiệm")
+            : new TableFilterOption("id:" + option.Id, option.Name ?? option.Id)));
 
-        return View(new ProjectListViewModel { Projects = projects });
+        return View(new ProjectListViewModel { Projects = projects,
+            Pagination = new() { Page = currentPage, PageSize = pageSize, TotalCount = total, Keyword = keyword,
+                SearchPlaceholder = "Tìm theo mã dự án, tên dự án, Project Manager...",
+                Filters = [new("status", "Trạng thái", status?.ToString(), statusOptions),
+                    new("manager", "Project Manager", manager, managerOptions)] } });
     }
 
     public async Task<IActionResult> Details(int id, CancellationToken cancellationToken)
@@ -56,6 +78,21 @@ public class ProjectsController(
             currentUser.Id,
             User.IsInRole("Admin") || User.IsInRole("Project Director"),
             cancellationToken);
+        var wbsAccess = await wbsService.AuthorizeProjectViewAsync(
+            id, currentUser.Id, RoleNames.All.Where(User.IsInRole).ToArray(), cancellationToken);
+        if (!wbsAccess.Succeeded && wbsAccess.Failure is not (WbsFailureKind.Forbidden or WbsFailureKind.NotFound))
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+        ViewBag.CanViewWbs = wbsAccess.Succeeded;
+        var summary = await resources.GetAsync(id, User, cancellationToken);
+        if (summary.HasValue)
+        {
+            if (!ProjectResourcePages.TryCreate(summary.Value.Materials, summary.Value.Equipment,
+                    summary.Value.CanSeeQuantities, Request.Query, out var pages))
+                return BadRequest("Bộ lọc vật tư hoặc thiết bị không hợp lệ.");
+            ViewBag.ProjectResources = pages;
+        }
         return View(project);
     }
 

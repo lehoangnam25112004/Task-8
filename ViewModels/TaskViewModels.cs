@@ -84,6 +84,7 @@ public sealed class TaskListViewModel
     public TaskStatus? Status { get; init; }
     public TaskPriority? Priority { get; init; }
     public string? Keyword { get; init; }
+    public TableSearchPaginationViewModel Pagination { get; init; } = new();
 }
 
 public sealed class TaskDetailsViewModel

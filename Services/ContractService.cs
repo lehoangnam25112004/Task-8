@@ -2,11 +2,65 @@ using ConstructionProjectManagement.Data;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 
 namespace ConstructionProjectManagement.Services;
 
 public sealed class ContractService(ApplicationDbContext dbContext) : IContractService
 {
+    public async Task<(IReadOnlyCollection<Contract> Items, int Total, int Page)> GetVisiblePageAsync(
+        string userId, bool isAdmin, bool includeArchived, string? keyword, ContractStatus? status,
+        ContractType? contractType, int page, int pageSize, CancellationToken cancellationToken = default,
+        int? projectId = null, ContractValueRange? valueRange = null, int? effectiveYear = null)
+    {
+        var query = VisibleQuery(userId, isAdmin, includeArchived);
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var search = "(?i)" + Regex.Escape(keyword.Trim());
+            query = query.Where(contract => Regex.IsMatch(contract.ContractNumber, search) ||
+                Regex.IsMatch(contract.Title, search) ||
+                contract.ClientName != null && Regex.IsMatch(contract.ClientName, search) ||
+                contract.ContractorName != null && Regex.IsMatch(contract.ContractorName, search) ||
+                contract.ClientParty != null && Regex.IsMatch(contract.ClientParty.Name, search) ||
+                contract.ContractorParty != null && Regex.IsMatch(contract.ContractorParty.Name, search) ||
+                contract.ContractProjects.Any(link => Regex.IsMatch(link.Project.Name, search) ||
+                    Regex.IsMatch(link.Project.ProjectCode, search)) ||
+#pragma warning disable CS0618
+                Regex.IsMatch(contract.Project.Name, search) || Regex.IsMatch(contract.Project.ProjectCode, search));
+#pragma warning restore CS0618
+        }
+        if (status.HasValue) query = query.Where(contract => contract.Status == status.Value);
+        if (contractType.HasValue) query = query.Where(contract => contract.ContractType == contractType.Value);
+        if (projectId.HasValue)
+#pragma warning disable CS0618
+            query = query.Where(contract => contract.ProjectId == projectId.Value ||
+                contract.ContractProjects.Any(link => link.ProjectId == projectId.Value));
+#pragma warning restore CS0618
+        if (valueRange == ContractValueRange.Below500Million)
+            query = query.Where(contract => contract.CurrentValue < 500_000_000m);
+        else if (valueRange == ContractValueRange.From500MillionTo2Billion)
+            query = query.Where(contract => contract.CurrentValue >= 500_000_000m && contract.CurrentValue <= 2_000_000_000m);
+        else if (valueRange == ContractValueRange.Above2Billion)
+            query = query.Where(contract => contract.CurrentValue > 2_000_000_000m);
+        if (effectiveYear.HasValue)
+            query = query.Where(contract => contract.EffectiveDate.HasValue && contract.EffectiveDate.Value.Year == effectiveYear.Value);
+        var total = await query.CountAsync(cancellationToken);
+        page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling((double)total / pageSize)));
+        var items = await query.Include(contract => contract.ContractProjects).ThenInclude(link => link.Project)
+            .OrderByDescending(contract => contract.CreatedAt).ThenBy(contract => contract.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return (items, total, page);
+    }
+
+    public async Task<IReadOnlyCollection<int>> GetVisibleEffectiveYearsAsync(
+        string userId, bool isAdmin, CancellationToken cancellationToken = default)
+    {
+        return await VisibleQuery(userId, isAdmin, includeArchived: true)
+            .Where(contract => contract.EffectiveDate.HasValue)
+            .Select(contract => contract.EffectiveDate!.Value.Year)
+            .Distinct().OrderByDescending(year => year).ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyCollection<Contract>> GetVisibleAsync(
         string userId,
         bool isAdmin,

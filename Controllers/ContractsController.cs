@@ -26,7 +26,11 @@ public class ContractsController(
         ContractStatus? status,
         ContractType? contractType,
         bool showArchived,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int page = 1,
+        int? projectId = null,
+        ContractValueRange? valueRange = null,
+        int? effectiveYear = null)
     {
         var user = await userManager.GetUserAsync(User);
         if (user is null)
@@ -34,26 +38,57 @@ public class ContractsController(
             return Challenge();
         }
 
-        var contracts = await contractService.GetVisibleAsync(
-            user.Id,
-            User.IsInRole("Admin"),
-            cancellationToken,
-            showArchived);
-        if (!string.IsNullOrWhiteSpace(keyword))
-            contracts = contracts.Where(item =>
-                item.ContractNumber.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                item.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (status.HasValue)
-            contracts = contracts.Where(item => item.Status == status.Value).ToList();
-        if (contractType.HasValue)
-            contracts = contracts.Where(item => item.ContractType == contractType.Value).ToList();
+        if (!ModelState.IsValid ||
+            (status.HasValue && !Enum.IsDefined(status.Value)) ||
+            (contractType.HasValue && !Enum.IsDefined(contractType.Value)) ||
+            (valueRange.HasValue && !Enum.IsDefined(valueRange.Value)) ||
+            (effectiveYear.HasValue && (effectiveYear.Value < 1 || effectiveYear.Value > 9999)))
+            return BadRequest("Bộ lọc không hợp lệ.");
+
+        var projects = await projectService.GetVisibleProjectsAsync(user.Id,
+            User.IsInRole("Admin") || User.IsInRole("Project Director"), cancellationToken);
+        if (projectId.HasValue && !projects.Any(project => project.Id == projectId.Value))
+            return NotFound();
+        var years = await contractService.GetVisibleEffectiveYearsAsync(user.Id, User.IsInRole("Admin"), cancellationToken);
+        var filters = new List<TableFilter>
+        {
+            new("projectId", "Dự án", projectId?.ToString(),
+                [new("", "Tất cả dự án"), .. projects.OrderBy(project => project.ProjectCode)
+                    .Select(project => new TableFilterOption(project.Id.ToString(), $"{project.ProjectCode} - {project.Name}"))]),
+            new("status", "Trạng thái", status.HasValue ? ((int)status.Value).ToString() : null,
+                [new("", "Tất cả trạng thái"), .. Enum.GetValues<ContractStatus>().Select(value =>
+                    new TableFilterOption(((int)value).ToString(), value.DisplayName()))]),
+            new("contractType", "Loại hợp đồng", contractType.HasValue ? ((int)contractType.Value).ToString() : null,
+                [new("", "Tất cả loại hợp đồng"), .. Enum.GetValues<ContractType>().Select(value =>
+                    new TableFilterOption(((int)value).ToString(), value switch
+                    {
+                        ContractType.Construction => "Thi công", ContractType.DesignConsulting => "Tư vấn thiết kế",
+                        ContractType.SupervisionConsulting => "Tư vấn giám sát", ContractType.Survey => "Khảo sát",
+                        ContractType.ProjectManagement => "Quản lý dự án", ContractType.MaterialSupply => "Cung cấp vật tư",
+                        ContractType.TestingInspection => "Thí nghiệm, kiểm định", ContractType.Maintenance => "Bảo trì",
+                        ContractType.Other => "Khác", _ => value.ToString()
+                    }))]),
+            new("valueRange", "Mức giá trị", valueRange?.ToString(),
+                [new("", "Tất cả mức giá trị"), new(nameof(ContractValueRange.Below500Million), "Dưới 500 triệu"),
+                 new(nameof(ContractValueRange.From500MillionTo2Billion), "Từ 500 triệu - 2 tỷ"),
+                 new(nameof(ContractValueRange.Above2Billion), "Trên 2 tỷ")]),
+            new("effectiveYear", "Năm hiệu lực", effectiveYear?.ToString(),
+                [new("", "Tất cả hiệu lực"), .. years.Select(year => new TableFilterOption(year.ToString(), year.ToString()))])
+        };
+        const int pageSize = 20;
+        var (contracts, total, currentPage) = await contractService.GetVisiblePageAsync(
+            user.Id, User.IsInRole("Admin"), showArchived, keyword, status, contractType, page, pageSize,
+            cancellationToken, projectId, valueRange, effectiveYear);
         return View(new ContractListViewModel
         {
             Contracts = contracts,
             Keyword = keyword,
             Status = status,
             ContractType = contractType,
-            ShowArchived = showArchived
+            ShowArchived = showArchived,
+            Pagination = new() { Page = currentPage, PageSize = pageSize, TotalCount = total, Keyword = keyword,
+                SearchPlaceholder = "Tìm theo số hợp đồng, tên/mã dự án, đối tác...",
+                Filters = filters, CheckboxFilters = [new("showArchived", "Hiện hợp đồng đã lưu trữ", showArchived)] }
         });
     }
 
@@ -75,6 +110,25 @@ public class ContractsController(
             return await NotFoundOrForbidAsync(id, cancellationToken);
         }
 
+        if (!PagedTableViewModel<ContractAmendment>.TryFromQuery(contract.Amendments, Request.Query, "amendment", "amendments",
+                item => [item.AmendmentNumber, item.Title, item.ValueAdjustment.ToString(),
+                    item.NewExpirationDate?.ToString("dd/MM/yyyy"), item.ApprovalStatus.ToString()], out var amendments) ||
+            !PagedTableViewModel<ProjectDocument>.TryFromQuery(contract.Documents, Request.Query, "document", "documents",
+                item => [item.FileName], out var documents) ||
+            !PagedTableViewModel<ContractValueHistory>.TryFromQuery(contract.ValueHistories.OrderByDescending(item => item.RecordedAt),
+                Request.Query, "valueHistory", "history-values",
+                item => [item.RecordedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"), item.PreviousValue.ToString(),
+                    item.AdjustmentAmount.ToString(), item.NewValue.ToString(), item.RecordedBy.FullName,
+                    item.RecordedBy.Email, item.Note], out var values) ||
+            !PagedTableViewModel<ContractAuditLog>.TryFromQuery(contract.AuditLogs.OrderByDescending(item => item.PerformedAt),
+                Request.Query, "audit", "history-audits",
+                item => [item.PerformedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"), item.Action,
+                    item.PerformedBy.FullName, item.PerformedBy.Email, item.Comment], out var audit))
+            return BadRequest("Trang không hợp lệ.");
+        ViewData["AmendmentPage"] = amendments;
+        ViewData["DocumentPage"] = documents;
+        ViewData["ValuePage"] = values;
+        ViewData["AuditPage"] = audit;
         return View(new ContractDetailsViewModel { Contract = contract });
     }
 

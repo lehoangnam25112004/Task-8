@@ -118,7 +118,7 @@
 <form asp-action="ReleaseLock" method="post">
     @Html.AntiForgeryToken()
     <input type="hidden" name="id" value="@Model.Id" />
-    <button class="btn btn-outline-warning" type="submit">Hủy sửa và nhả khóa</button>
+    <button class="btn btn-outline-secondary" type="submit">Hủy sửa và nhả khóa</button>
 </form>
 
 @section Scripts {

@@ -1,0 +1,11 @@
+@model ConstructionProjectManagement.ViewModels.QualityDetailsViewModel
+<ul id="quality-detail-tabs" class="nav nav-tabs mb-3" role="tablist" aria-label="Các mục chi tiết hồ sơ">
+    <li class="nav-item" role="presentation"><button id="quality-detail-info-tab" type="button" class="nav-link active" role="tab" aria-controls="quality-detail-info" aria-selected="true" aria-current="page" data-quality-detail-tab="quality-detail-info">Chi tiết hồ sơ</button></li>
+    <li class="nav-item" role="presentation"><button id="quality-detail-overview-tab" type="button" class="nav-link" role="tab" aria-controls="quality-detail-overview" aria-selected="false" tabindex="-1" data-quality-detail-tab="quality-detail-overview">Xử lý / Phân công</button></li>
+    <li class="nav-item" role="presentation"><button id="quality-detail-history-tab" type="button" class="nav-link" role="tab" aria-controls="quality-detail-history" aria-selected="false" tabindex="-1" data-quality-detail-tab="quality-detail-history">Lịch sử</button></li>
+    <li class="nav-item" role="presentation"><button id="quality-detail-evidence-tab" type="button" class="nav-link" role="tab" aria-controls="quality-detail-evidence" aria-selected="false" tabindex="-1" data-quality-detail-tab="quality-detail-evidence">Tài liệu / minh chứng</button></li>
+    @if (Model.Rfi is null)
+    {
+        <li class="nav-item" role="presentation"><button id="quality-detail-punch-tab" type="button" class="nav-link" role="tab" aria-controls="quality-detail-punch" aria-selected="false" tabindex="-1" data-quality-detail-tab="quality-detail-punch">Đầu việc khắc phục</button></li>
+    }
+</ul>

@@ -116,6 +116,11 @@ public sealed class QualitySearchViewModel
 {
     public int? ProjectId { get; set; }
     [MaxLength(200)] public string? Keyword { get; set; }
+    [EnumDataType(typeof(QualityRecordKind))] public QualityRecordKind? QualityView { get; set; }
+    [EnumDataType(typeof(IncidentStatus))] public IncidentStatus? IncidentStatus { get; set; }
+    [EnumDataType(typeof(IncidentSeverity))] public IncidentSeverity? IncidentSeverity { get; set; }
+    [EnumDataType(typeof(RfiStatus))] public RfiStatus? RfiStatus { get; set; }
+    [EnumDataType(typeof(InspectionResult))] public InspectionResult? InspectionResult { get; set; }
     public int IncidentPage { get; set; } = 1;
     public int RfiPage { get; set; } = 1;
     public int InspectionPage { get; set; } = 1;

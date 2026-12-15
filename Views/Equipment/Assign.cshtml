@@ -6,9 +6,11 @@
     var projects = (IReadOnlyCollection<Project>)ViewBag.Projects;
     var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks;
     var users = (IReadOnlyCollection<ApplicationUser>)ViewBag.Users;
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Equipment");
 }
 <h1 class="h3 mb-3">Bàn giao thiết bị</h1>
-<form asp-action="Assign" method="post" class="card card-body">
+<form asp-action="Assign" asp-route-returnUrl="@(Context.Request.Query["returnUrl"])" method="post" class="card card-body">
     <div asp-validation-summary="ModelOnly" class="text-danger"></div>
     <div class="row g-3">
         <div class="col-md-6"><label class="form-label">Thiết bị</label><select asp-for="EquipmentId" class="form-select"><option value="">-- Chọn --</option>@foreach (var item in equipment) { <option value="@item.Id">@item.EquipmentCode - @item.Name</option> }</select></div>
@@ -18,7 +20,10 @@
         <div class="col-md-6"><label asp-for="HandoverCondition" class="form-label">Tình trạng lúc bàn giao</label><select asp-for="HandoverCondition" asp-items="Html.GetEnumSelectList<EquipmentCondition>()" class="form-select"><option value="">-- Chọn --</option></select><span asp-validation-for="HandoverCondition" class="text-danger"></span></div>
         <div class="col-12"><label asp-for="Notes" class="form-label">Ghi chú</label><textarea asp-for="Notes" class="form-control"></textarea></div>
     </div>
-    <button class="btn btn-primary mt-3" type="submit">Bàn giao</button>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+        <button class="btn btn-primary text-white w-auto" type="submit">Bàn giao</button>
+        <a class="btn btn-secondary text-white w-auto" href="@cancelUrl">Hủy</a>
+    </div>
 </form>
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

@@ -18,7 +18,7 @@ public sealed class CostController(ApplicationDbContext db, ProjectCostService c
 {
     private string? UserId => users.GetUserId(User);
 
-    public async Task<IActionResult> Index(CancellationToken ct)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
     {
         if (UserId is null) return Challenge();
         var access = await costs.AccessAsync(UserId, ct);
@@ -30,19 +30,25 @@ public sealed class CostController(ApplicationDbContext db, ProjectCostService c
         {
             var (entry, _) = await costs.GetExpenseAsync(id, UserId, ct);
             if (entry is not null) visible.Add(entry);
-            if (visible.Count == 100) break;
         }
         ViewBag.CanCreate = CanRecord(access);
         ViewBag.CanSeeBudget = access.IsManager;
         ViewBag.CanSeeMoney = access.CanSeeMoney;
-        return View(visible);
+        return View(PagedTableViewModel<ExpenseReadViewModel>.FromVisible(visible, keyword, page, entry =>
+            [entry.ExpenseCode ?? "Legacy", entry.ProjectId.ToString(), entry.Description,
+                entry.Status?.ToString() ?? "Legacy - chỉ đọc", entry.ExpenseDate.ToString("dd/MM/yyyy")]));
     }
 
-    public async Task<IActionResult> Details(int id, CancellationToken ct)
+    public async Task<IActionResult> Details(int id, CancellationToken ct, string? historyKeyword = null, int historyPage = 1)
     {
         if (UserId is null) return Challenge();
         var (entry, _) = await costs.GetExpenseAsync(id, UserId, ct);
-        return entry is null ? NotFound() : View(entry);
+        if (entry is null) return NotFound();
+        ViewBag.History = PagedTableViewModel<ExpenseHistoryReadViewModel>.FromVisible(
+            entry.History, historyKeyword, historyPage, row => [row.Action, row.ActorName, row.CreatedAt.ToString(),
+                row.Reason, entry.Amount.HasValue ? row.Amount?.ToString("N2") : null],
+            "historyKeyword", "historyPage", "expense-history");
+        return View(entry);
     }
 
     public async Task<IActionResult> Create(CancellationToken ct)

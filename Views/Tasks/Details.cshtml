@@ -3,21 +3,23 @@
 @{
     ViewData["Title"] = "Chi tiết công việc";
     var task = Model.Task;
+    var tables = (ConstructionProjectManagement.ViewModels.TaskDetailsTables)ViewData["TaskDetailsTables"]!;
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3">
         @task.Title
         @if (Model.Comments.Any(comment => comment.IsBlocker)) { <span class="badge text-bg-danger">Vướng mắc</span> }
     </h1>
-    <div>
+    <div class="d-flex flex-wrap gap-2">
+        <partial name="_DetailsBackButton" />
         @if (Model.CanAdjustSchedule)
         {
             <a class="btn btn-outline-secondary" asp-controller="Tasks" asp-action="AdjustSchedule" asp-route-id="@task.Id">Điều chỉnh kế hoạch</a>
         }
         @if (Model.CanEdit)
         {
-            <a class="btn btn-outline-primary" asp-controller="Tasks" asp-action="Edit" asp-route-id="@task.Id">Cập nhật</a>
+            <a class="btn btn-primary" asp-controller="Tasks" asp-action="Edit" asp-route-id="@task.Id">Cập nhật</a>
         }
     </div>
 </div>
@@ -38,6 +40,21 @@
     </div>
 }
 
+<ul id="task-detail-tabs" class="nav nav-tabs mb-3" role="tablist" aria-label="Chi tiết công việc">
+    <li class="nav-item" role="presentation"><button id="task-info-tab" class="nav-link active" data-bs-toggle="tab" data-bs-target="#task-info" type="button" role="tab" aria-controls="task-info" aria-selected="true">Thông tin chung</button></li>
+    @if (Model.CanViewTracking)
+    {
+        <li class="nav-item" role="presentation"><button id="task-dependencies-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#task-dependencies" type="button" role="tab" aria-controls="task-dependencies" aria-selected="false">Công việc tiền nhiệm</button></li>
+        <li class="nav-item" role="presentation"><button id="task-history-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#task-history" type="button" role="tab" aria-controls="task-history" aria-selected="false">Lịch sử tiến độ</button></li>
+        @if (Model.CanViewAudit)
+        {
+            <li class="nav-item" role="presentation"><button id="task-audit-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#task-audit" type="button" role="tab" aria-controls="task-audit" aria-selected="false">Nhật ký thay đổi</button></li>
+        }
+        <li class="nav-item" role="presentation"><button id="task-comments-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#task-comments" type="button" role="tab" aria-controls="task-comments" aria-selected="false">Trao đổi</button></li>
+    }
+</ul>
+<div class="tab-content task-detail-tabs">
+<div id="task-info" class="tab-pane fade show active" role="tabpanel" aria-labelledby="task-info-tab" tabindex="0">
 <div class="card">
     <div class="card-body">
         <dl class="row mb-0">
@@ -48,7 +65,7 @@
             <dt class="col-sm-3">Mô tả</dt>
             <dd class="col-sm-9">@task.Description</dd>
             <dt class="col-sm-3">Ưu tiên / trạng thái</dt>
-            <dd class="col-sm-9">@task.Priority.DisplayName() / @task.Status.DisplayName()</dd>
+            <dd class="col-sm-9">@task.Priority.DisplayName() / <span class="badge @task.Status.StatusBadgeClass()">@task.Status.DisplayName()</span></dd>
             <dt class="col-sm-3">Thời gian</dt>
             <dd class="col-sm-9">@task.PlannedStartDate.ToString("dd/MM/yyyy") - @task.PlannedEndDate.ToString("dd/MM/yyyy")</dd>
             <dt class="col-sm-3">Hoàn thành</dt>
@@ -83,13 +100,16 @@
             </form>
         }
     </div>
-
+</div>
+</div>
     @if (Model.CanViewTracking)
     {
-        <section class="card mt-3">
-            <div class="card-body">
+        <section id="task-dependencies" class="tab-pane fade" role="tabpanel" aria-labelledby="task-dependencies-tab" tabindex="0">
+          <div class="card"><div class="card-body">
                 <h2 class="h5">Công việc tiền nhiệm</h2>
-                @foreach (var dependency in Model.Dependencies)
+                <partial name="_TableSearchBar" model="tables.Dependencies.Pagination" />
+                @if (tables.Dependencies.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
+                @foreach (var dependency in tables.Dependencies.Items)
                 {
                     <div>
                         @dependency.PredecessorTask.Title — @dependency.PredecessorTask.Status.DisplayName() (@dependency.PredecessorTask.PercentComplete%)
@@ -98,11 +118,12 @@
                             <form asp-controller="Progress" asp-action="RemoveDependency" method="post" class="d-inline">
                                 <input type="hidden" name="taskId" value="@task.Id" />
                                 <input type="hidden" name="dependencyId" value="@dependency.Id" />
-                                <button class="btn btn-sm btn-outline-danger">Xóa phụ thuộc</button>
+                                <button class="btn btn-sm btn-danger">Xóa phụ thuộc</button>
                             </form>
                         }
                     </div>
                 }
+                <partial name="_TablePagination" model="tables.Dependencies.Pagination" />
                 @if (Model.CanManageDependencies)
                 {
                     <form asp-controller="Progress" asp-action="AddDependency" method="post" class="mt-2">
@@ -112,40 +133,48 @@
                             <option value="">Chọn công việc</option>
                             @foreach (var predecessor in Model.Predecessors) { <option value="@predecessor.Id">@predecessor.Title</option> }
                         </select>
-                        <button class="btn btn-sm btn-primary mt-2">Thêm phụ thuộc</button>
+                        <button class="btn btn-sm btn-success mt-2">Thêm phụ thuộc</button>
                     </form>
                 }
-            </div>
+            </div></div>
         </section>
-        <section class="card mt-3">
-            <div class="card-body">
+        <section id="task-history" class="tab-pane fade" role="tabpanel" aria-labelledby="task-history-tab" tabindex="0">
+            <div class="card"><div class="card-body">
                 <h2 class="h5">Lịch sử tiến độ</h2>
-                @foreach (var history in Model.History)
+                <partial name="_TableSearchBar" model="tables.History.Pagination" />
+                @if (tables.History.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
+                @foreach (var history in tables.History.Items)
                 {
                     <p>@history.UpdatedAt.ToString("dd/MM/yyyy HH:mm") — @history.UpdatedBy.FullName:
                         @history.PreviousStatus.DisplayName() (@history.PreviousPercentComplete%) →
                         @history.NewStatus.DisplayName() (@history.NewPercentComplete%)
                         @history.DelayReason @history.Note</p>
                 }
-            </div>
+                <partial name="_TablePagination" model="tables.History.Pagination" />
+            </div></div>
         </section>
         @if (Model.CanViewAudit)
         {
-            <section class="card mt-3">
-                <div class="card-body">
+            <section id="task-audit" class="tab-pane fade" role="tabpanel" aria-labelledby="task-audit-tab" tabindex="0">
+                <div class="card"><div class="card-body">
                     <h2 class="h5">Nhật ký thay đổi</h2>
-                    @foreach (var entry in Model.Audit)
+                    <partial name="_TableSearchBar" model="tables.Audit.Pagination" />
+                    @if (tables.Audit.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
+                    @foreach (var entry in tables.Audit.Items)
                     {
                         <p>@entry.PerformedAt.ToString("dd/MM/yyyy HH:mm") — @entry.PerformedBy.FullName:
                             @entry.Action @entry.FieldName @entry.OldValue → @entry.NewValue @entry.Reason</p>
                     }
-                </div>
+                    <partial name="_TablePagination" model="tables.Audit.Pagination" />
+                </div></div>
             </section>
         }
-        <section class="card mt-3">
-            <div class="card-body">
+        <section id="task-comments" class="tab-pane fade" role="tabpanel" aria-labelledby="task-comments-tab" tabindex="0">
+            <div class="card"><div class="card-body">
                 <h2 class="h5">Trao đổi</h2>
-                @foreach (var comment in Model.Comments)
+                <partial name="_TableSearchBar" model="tables.Comments.Pagination" />
+                @if (tables.Comments.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
+                @foreach (var comment in tables.Comments.Items)
                 {
                     <div class="mb-3">
                         <strong>@comment.Author.FullName</strong> — @comment.CreatedAt.ToString("dd/MM/yyyy HH:mm")
@@ -167,14 +196,14 @@
                                 <input type="hidden" name="taskId" value="@task.Id" />
                                 <input type="hidden" name="commentId" value="@comment.Id" />
                                 <textarea name="content" class="form-control" maxlength="2000" required>@comment.Content</textarea>
-                                <button class="btn btn-sm btn-outline-primary mt-1">Sửa bình luận</button>
+                                <button class="btn btn-sm btn-primary mt-1">Sửa bình luận</button>
                             </form>
                         }
                     </div>
                 }
                 @if (Model.CanComment)
                 {
-                    <form asp-controller="Progress" asp-action="AddComment" method="post">
+                    <form asp-controller="Progress" asp-action="AddComment" method="post" class="mb-3">
                         <input type="hidden" name="taskId" value="@task.Id" />
                         <label for="commentContent">Bình luận mới</label>
                         <textarea id="commentContent" name="content" class="form-control" maxlength="2000" required></textarea>
@@ -182,7 +211,8 @@
                         <button class="btn btn-sm btn-primary">Gửi bình luận</button>
                     </form>
                 }
-            </div>
+                <partial name="_TablePagination" model="tables.Comments.Pagination" />
+            </div></div>
         </section>
     }
 </div>

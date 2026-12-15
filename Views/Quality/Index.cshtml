@@ -1,50 +1,101 @@
 @model ConstructionProjectManagement.ViewModels.QualityIndexViewModel
 @using ConstructionProjectManagement.Models
 @using ConstructionProjectManagement.ViewModels
-@{ ViewData["Title"] = "Sự cố, RFI và nghiệm thu"; var access = Model.Access!; }
-<div class="d-flex justify-content-between align-items-center mb-3">
+@{
+    ViewData["Title"] = "Quản lý sự cố";
+    var access = Model.Access!;
+    var canSeeIncidents = access.IsManager || access.CanCreateIncident || access.Roles.Contains("Client Representative");
+    var canSeeRfis = access.IsManager || access.Roles.Contains("Materials Staff") || access.Roles.Contains("Client Representative");
+    var viewOptions = new List<TableFilterOption>();
+    if (canSeeIncidents) viewOptions.Add(new("Incident", "Sự cố"));
+    if (canSeeRfis) viewOptions.Add(new("Rfi", "RFI"));
+    viewOptions.Add(new("Inspection", "Nghiệm thu"));
+    var selectedView = Model.Search.QualityView?.ToString() ?? viewOptions[0].Value;
+    if (!viewOptions.Any(option => option.Value == selectedView)) selectedView = viewOptions[0].Value;
+    var currentReturn = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-{selectedView.ToLowerInvariant()}";
+    ViewData["QualityCancelUrl"] = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-inspection";
+    var projects = new[] { new TableFilterOption("", "Tất cả dự án được phép") }
+        .Concat(Model.Projects.Select(project => new TableFilterOption(project.Id.ToString(), $"{project.ProjectCode} - {project.Name}"))).ToArray();
+    TableFilterOption[] EnumOptions<T>(string all) where T : struct, Enum =>
+        [new("", all), .. Enum.GetValues<T>().Select(value => new TableFilterOption(value.ToString(), value.DisplayName()))];
+    var incidentPagination = new TableSearchPaginationViewModel {
+        Page = Model.Search.IncidentPage, PageSize = QualityIndexViewModel.PageSize, TotalCount = Model.IncidentCount,
+        Keyword = Model.Search.Keyword, PageName = "IncidentPage", Fragment = "quality-incident",
+        ResetPageNames = ["RfiPage", "InspectionPage"],
+        Filters = [new("ProjectId", "Dự án", Model.Search.ProjectId?.ToString(), projects),
+            new("IncidentStatus", "Trạng thái sự cố", Model.Search.IncidentStatus?.ToString(), EnumOptions<IncidentStatus>("Tất cả trạng thái")),
+            new("IncidentSeverity", "Mức độ sự cố", Model.Search.IncidentSeverity?.ToString(), EnumOptions<IncidentSeverity>("Tất cả mức độ"))] };
+    var rfiPagination = new TableSearchPaginationViewModel {
+        Page = Model.Search.RfiPage, PageSize = QualityIndexViewModel.PageSize, TotalCount = Model.RfiCount,
+        Keyword = Model.Search.Keyword, PageName = "RfiPage", Fragment = "quality-rfi",
+        ResetPageNames = ["IncidentPage", "InspectionPage"],
+        Filters = [new("ProjectId", "Dự án", Model.Search.ProjectId?.ToString(), projects),
+            new("RfiStatus", "Trạng thái RFI", Model.Search.RfiStatus?.ToString(), EnumOptions<RfiStatus>("Tất cả trạng thái"))] };
+    var inspectionPagination = new TableSearchPaginationViewModel {
+        Page = Model.Search.InspectionPage, PageSize = QualityIndexViewModel.PageSize, TotalCount = Model.InspectionCount,
+        Keyword = Model.Search.Keyword, PageName = "InspectionPage", Fragment = "quality-inspection",
+        ResetPageNames = ["IncidentPage", "RfiPage"],
+        Filters = [new("ProjectId", "Dự án", Model.Search.ProjectId?.ToString(), projects),
+            new("InspectionResult", "Kết quả nghiệm thu", Model.Search.InspectionResult?.ToString(), EnumOptions<InspectionResult>("Tất cả kết quả"))] };
+}
+<script src="~/js/quality-index.js" asp-append-version="true"></script>
+<nav class="module-tabs d-flex flex-wrap gap-2 mb-3" aria-label="Chuyển mục">
+    @foreach (var option in viewOptions)
+    {
+        <a class="btn @(option.Value == selectedView ? "btn-primary" : "btn-outline-primary")"
+           href="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-{option.Value.ToLowerInvariant()}")"
+           data-quality-tab="quality-@option.Value.ToLowerInvariant()"
+           aria-current="@(option.Value == selectedView ? "page" : null)">@option.Label</a>
+    }
+</nav>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3">@ViewData["Title"]</h1>
     @if (Model.WritableProjectIds.Count > 0)
     {
-        <div>
-            @if(access.CanCreateIncident){<a asp-action="CreateIncident" class="btn btn-outline-danger">Tạo sự cố</a>}
-            @if(access.CanCreateRfi){<a asp-action="CreateRfi" class="btn btn-outline-primary">Tạo RFI</a>}
-            @if(access.CanCreateInspection){<a asp-action="CreateInspection" class="btn btn-primary">Tạo nghiệm thu</a>}
+        <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 ms-auto">
+            @if(access.CanCreateIncident){<a asp-action="CreateIncident" asp-route-returnUrl="@currentReturn" data-quality-return class="btn btn-success text-white w-auto">Tạo sự cố</a>}
+            @if(access.CanCreateRfi){<a asp-action="CreateRfi" asp-route-returnUrl="@currentReturn" data-quality-return class="btn btn-success text-white w-auto">Tạo RFI</a>}
+            @if(access.CanCreateInspection){<a asp-action="CreateInspection" asp-route-returnUrl="@currentReturn" data-quality-return class="btn btn-success text-white w-auto">Tạo nghiệm thu</a>}
         </div>
     }
 </div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-4"><label for="ProjectId" class="form-label">Dự án</label><select id="ProjectId" name="ProjectId" class="form-select"><option value="">Tất cả dự án được phép</option>@foreach(var project in Model.Projects){<option value="@project.Id" selected="@(Model.Search.ProjectId == project.Id)">@project.ProjectCode - @project.Name</option>}</select></div>
-    <div class="col-md-5"><label for="Keyword" class="form-label">Từ khóa / mã hồ sơ</label><input id="Keyword" name="Keyword" value="@Model.Search.Keyword" maxlength="200" class="form-control" /></div>
-    <div class="col-md-3 d-flex align-items-end gap-1"><button class="btn btn-primary">Tìm kiếm</button><a asp-action="Index" class="btn btn-outline-secondary">Xóa lọc</a></div>
-</form>
-@if (access.IsManager || access.CanCreateIncident || access.Roles.Contains("Client Representative"))
+@if (canSeeIncidents)
 {
-    <h2 class="h5">Sự cố <span class="text-muted">(@Model.IncidentCount)</span></h2>
+    <section id="quality-incident" data-quality-panel hidden="@(selectedView != "Incident")" aria-label="Danh sách sự cố">
+    <partial name="_TableSearchBar" model="incidentPagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
     <div class="table-responsive"><table class="table table-sm">
-        <thead><tr><th>Tiêu đề</th><th>Dự án</th><th>Mức độ</th><th>Trạng thái</th><th>Người xử lý</th></tr></thead>
-        <tbody>@foreach (var item in Model.Incidents) { <tr><td><a asp-action="Details" asp-route-kind="Incident" asp-route-id="@item.Id">@item.Title</a><small class="d-block text-muted">@(item.IncidentCode ?? $"#{item.Id}")</small></td><td>@item.Project.ProjectCode</td><td>@item.Priority.DisplayName() / @item.Severity.DisplayName()</td><td class="text-nowrap"><span class="badge bg-secondary">@item.Status.DisplayName()</span></td><td>@(item.AssignedTo?.FullName ?? item.AssignedTo?.UserName)</td></tr> }</tbody>
+        <thead><tr><th>Tiêu đề</th><th>Dự án</th><th>Mức độ</th><th>Trạng thái</th><th>Người xử lý</th><th>Thao tác</th></tr></thead>
+        <tbody>
+        @if (Model.Incidents.Count == 0) { <tr><td colspan="6" class="text-center text-muted py-4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var item in Model.Incidents) { <tr><td>@item.Title<small class="d-block text-muted">@(item.IncidentCode ?? $"#{item.Id}")</small></td><td>@item.Project.ProjectCode</td><td>@item.Priority.DisplayName() / @item.Severity.DisplayName()</td><td class="text-nowrap"><span class="badge @item.Status.StatusBadgeClass()">@item.Status.DisplayName()</span></td><td>@(item.AssignedTo?.FullName ?? item.AssignedTo?.UserName)</td><td><a asp-action="Details" asp-route-kind="Incident" asp-route-id="@item.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-incident")" class="btn btn-sm btn-primary text-white w-auto">Chi tiết</a></td></tr> }</tbody>
     </table></div>
-    @for(var number = 1; number <= (Model.IncidentCount + QualityIndexViewModel.PageSize - 1) / QualityIndexViewModel.PageSize; number++){<a asp-action="Index" asp-route-ProjectId="@Model.Search.ProjectId" asp-route-Keyword="@Model.Search.Keyword" asp-route-IncidentPage="@number" asp-route-RfiPage="@Model.Search.RfiPage" asp-route-InspectionPage="@Model.Search.InspectionPage" class="btn btn-sm @(number == Model.Search.IncidentPage ? "btn-primary" : "btn-outline-secondary")">Sự cố: @number</a>}
+    <partial name="_TablePagination" model="incidentPagination" />
+    </section>
 }
-@if (access.IsManager || access.Roles.Contains("Materials Staff") || access.Roles.Contains("Client Representative"))
+@if (canSeeRfis)
 {
-    <h2 class="h5 mt-4">RFI <span class="text-muted">(@Model.RfiCount)</span></h2>
+    <section id="quality-rfi" data-quality-panel hidden="@(selectedView != "Rfi")" aria-label="Danh sách RFI">
+    <partial name="_TableSearchBar" model="rfiPagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
     <div class="table-responsive"><table class="table table-sm">
-        <thead><tr><th>Chủ đề</th><th>Dự án</th><th>Trạng thái</th><th></th></tr></thead>
-        <tbody>@foreach (var item in Model.Rfis) { <tr><td><a asp-action="Details" asp-route-kind="Rfi" asp-route-id="@item.Id">@item.Subject</a><small class="d-block text-muted">@(item.RfiCode ?? $"#{item.Id}")</small></td><td>@item.Project.ProjectCode</td><td class="text-nowrap">@item.Status.DisplayName()</td><td>@if (access.CanRespond(item)) { <a asp-action="RespondRfi" asp-route-id="@item.Id">Phản hồi</a> }</td></tr> }</tbody>
+        <thead><tr><th>Chủ đề</th><th>Dự án</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>
+        @if (Model.Rfis.Count == 0) { <tr><td colspan="4" class="text-center text-muted py-4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var item in Model.Rfis) { <tr><td>@item.Subject<small class="d-block text-muted">@(item.RfiCode ?? $"#{item.Id}")</small></td><td>@item.Project.ProjectCode</td><td class="text-nowrap"><span class="badge @item.Status.StatusBadgeClass()">@item.Status.DisplayName()</span></td><td class="text-nowrap"><a asp-action="Details" asp-route-kind="Rfi" asp-route-id="@item.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-rfi")" class="btn btn-sm btn-primary text-white w-auto">Chi tiết</a> @if (access.CanRespond(item)) { <a asp-action="RespondRfi" asp-route-id="@item.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-rfi")" data-quality-return class="btn btn-sm btn-secondary text-white w-auto">Phản hồi</a> }</td></tr> }</tbody>
     </table></div>
-    @for(var number = 1; number <= (Model.RfiCount + QualityIndexViewModel.PageSize - 1) / QualityIndexViewModel.PageSize; number++){<a asp-action="Index" asp-route-ProjectId="@Model.Search.ProjectId" asp-route-Keyword="@Model.Search.Keyword" asp-route-IncidentPage="@Model.Search.IncidentPage" asp-route-RfiPage="@number" asp-route-InspectionPage="@Model.Search.InspectionPage" class="btn btn-sm @(number == Model.Search.RfiPage ? "btn-primary" : "btn-outline-secondary")">RFI: @number</a>}
+    <partial name="_TablePagination" model="rfiPagination" />
+    </section>
 }
-<h2 class="h5 mt-4">Nghiệm thu <span class="text-muted">(@Model.InspectionCount)</span></h2>
+<section id="quality-inspection" data-quality-panel hidden="@(selectedView != "Inspection")" aria-label="Danh sách nghiệm thu">
+<partial name="_TableSearchBar" model="inspectionPagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
 <div class="table-responsive"><table class="table table-sm">
-    <thead><tr><th>Công việc</th><th>Dự án</th><th>Kết quả</th><th>Ghi nhận</th></tr></thead>
+    <thead><tr><th>Công việc</th><th>Dự án</th><th>Kết quả</th><th>Ghi nhận</th><th>Thao tác</th></tr></thead>
     <tbody>
+    @if (Model.Inspections.Count == 0) { <tr><td colspan="5" class="text-center text-muted py-4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
     @foreach (var item in Model.Inspections)
     {
-        <tr><td><a asp-action="Details" asp-route-kind="Inspection" asp-route-id="@item.Id">@item.Task.Title</a><small class="d-block text-muted">@(item.InspectionCode ?? $"#{item.Id}")</small></td><td>@item.Project.ProjectCode</td><td class="text-nowrap">@item.Result.DisplayName() @if(item.AcceptedAt.HasValue){<span class="badge bg-success">Đã nghiệm thu chính thức</span>}</td><td>
+        <tr><td>@item.Task.Title<small class="d-block text-muted">@(item.InspectionCode ?? $"#{item.Id}")</small></td><td>@item.Project.ProjectCode</td><td class="text-nowrap"><span class="badge @item.Result.StatusBadgeClass()">@item.Result.DisplayName()</span> @if(item.AcceptedAt.HasValue){<span class="badge bg-success">Đã nghiệm thu chính thức</span>}</td><td>
         @if (access.CanRecord(item))
         {
             <form asp-action="RecordInspection" method="post" class="row g-1">
@@ -62,11 +113,12 @@
                 {
                     <input name="NewPercentComplete" type="number" min="0" step="any" class="form-control form-control-sm" placeholder="% mới dưới 100 nếu không đạt" />
                 }
-                <button class="btn btn-sm btn-primary">Lưu</button>
+                <partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Lưu", ["QualitySmallButtons"] = true }' />
             </form>
         }
-        </td></tr>
+        </td><td><a asp-action="Details" asp-route-kind="Inspection" asp-route-id="@item.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-inspection")" class="btn btn-sm btn-primary text-white w-auto">Chi tiết</a></td></tr>
     }
     </tbody>
 </table></div>
-@for(var number = 1; number <= (Model.InspectionCount + QualityIndexViewModel.PageSize - 1) / QualityIndexViewModel.PageSize; number++){<a asp-action="Index" asp-route-ProjectId="@Model.Search.ProjectId" asp-route-Keyword="@Model.Search.Keyword" asp-route-IncidentPage="@Model.Search.IncidentPage" asp-route-RfiPage="@Model.Search.RfiPage" asp-route-InspectionPage="@number" class="btn btn-sm @(number == Model.Search.InspectionPage ? "btn-primary" : "btn-outline-secondary")">Kiểm tra: @number</a>}
+<partial name="_TablePagination" model="inspectionPagination" />
+</section>

@@ -17,7 +17,7 @@ public sealed class CostSnapshotController(ApplicationDbContext db, CostSnapshot
     CostSnapshotExportService exports, UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index(CancellationToken ct)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
@@ -39,7 +39,9 @@ public sealed class CostSnapshotController(ApplicationDbContext db, CostSnapshot
         var today = Task12Rules.LocalDate(DateTime.UtcNow);
         ViewBag.DefaultStart = new DateTime(today.Year, today.Month, 1).ToString("yyyy-MM-dd");
         ViewBag.DefaultEnd = today.ToString("yyyy-MM-dd");
-        return View(visible);
+        return View(PagedTableViewModel<CostSnapshotRead>.FromVisible(visible, keyword, page, entry =>
+            entry.Projects.Select(x => x.ProjectCode)
+                .Concat([entry.GeneratedBy, entry.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố"])));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -60,7 +62,7 @@ public sealed class CostSnapshotController(ApplicationDbContext db, CostSnapshot
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
         var (snapshot, _) = await snapshots.GetAsync(id, userId, ct);
-        return snapshot is null ? NotFound() : View(snapshot);
+        return snapshot is null ? NotFound() : RenderSnapshot(snapshot);
     }
 
     [HttpGet]
@@ -71,6 +73,33 @@ public sealed class CostSnapshotController(ApplicationDbContext db, CostSnapshot
         var (snapshot, _) = await snapshots.GetClientPreviewAsync(id, userId, ct);
         if (snapshot is null) return NotFound();
         ViewBag.Preview = true;
+        return RenderSnapshot(snapshot);
+    }
+
+    private IActionResult RenderSnapshot(CostSnapshotRead snapshot)
+    {
+        var tables = new Dictionary<int, CostSnapshotTables>();
+        foreach (var project in snapshot.Projects)
+        {
+            if (project.Internal is not { } report) continue;
+            var prefix = $"project{project.ProjectId}";
+            if (!PagedTableViewModel<CostReportCategory>.TryFromQuery(report.Categories, Request.Query,
+                    prefix + "Categories", prefix + "-categories",
+                    row => [row.Category, row.Recorded.ToString("N2"), row.Confirmed.ToString("N2")], out var categories) ||
+                !PagedTableViewModel<CostReportWorkItem>.TryFromQuery(report.WorkItems, Request.Query,
+                    prefix + "WorkItems", prefix + "-work-items", row => [row.Code, row.Name,
+                        row.DirectRecorded.ToString("N2"), row.SubtreeRecorded.ToString("N2"),
+                        row.DirectConfirmed.ToString("N2"), row.SubtreeConfirmed.ToString("N2"), row.SubtreeBudget.ToString("N2")], out var workItems) ||
+                !PagedTableViewModel<CostReportRow>.TryFromQuery(report.Expenses, Request.Query,
+                    prefix + "Expenses", prefix + "-expenses", row => [row.ExpenseDate.ToString("dd/MM/yyyy"),
+                        row.Category, row.Description, row.Status?.ToString() ?? "Legacy", row.Amount.ToString("N2")], out var expenses) ||
+                !PagedTableViewModel<CostReportMaintenance>.TryFromQuery(report.Maintenance, Request.Query,
+                    prefix + "Maintenance", prefix + "-maintenance", row => [row.EquipmentCode, row.EquipmentName,
+                        row.PerformedAt.ToString("dd/MM/yyyy"), row.MaintenanceType, row.Cost.ToString("N2")], out var maintenance))
+                return BadRequest("Trang báo cáo chi phí không hợp lệ.");
+            tables.Add(project.ProjectId, new CostSnapshotTables(categories, workItems, expenses, maintenance));
+        }
+        ViewBag.Tables = tables;
         return View("Details", snapshot);
     }
 

@@ -7,12 +7,13 @@ using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.EntityFrameworkCore;
 using Task = System.Threading.Tasks.Task;
 
 namespace ConstructionProjectManagement.Controllers;
 
 [Authorize]
-public class MaterialsController(ApplicationDbContext db, IMaterialService materials) : Controller
+public class MaterialsController(ApplicationDbContext db, IMaterialService materials, MaterialCategoryService categories) : Controller
 {
     private string ActorId => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 
@@ -24,7 +25,8 @@ public class MaterialsController(ApplicationDbContext db, IMaterialService mater
             var action = context.ActionDescriptor.RouteValues["action"];
             MaterialAccess.Require(action switch
             {
-                nameof(Create) or nameof(Edit) => access.CanManageCatalog,
+                nameof(Create) or nameof(Edit) or nameof(AdjustStock) or nameof(CreateCategory) or
+                    nameof(EditCategory) or nameof(ToggleCategory) => access.CanManageCatalog,
                 nameof(CreateRequest) => access.CanCreateRequests,
                 nameof(History) => access.CanReadHistory,
                 nameof(Index) => access.CanReadCatalog,
@@ -46,12 +48,26 @@ public class MaterialsController(ApplicationDbContext db, IMaterialService mater
         }
     }
 
-    public async Task<IActionResult> Index(CancellationToken cancellationToken) =>
-        View(await materials.GetIndexAsync(ActorId, cancellationToken));
+    public async Task<IActionResult> Index(CancellationToken cancellationToken,
+        string? catalogKeyword = null, int catalogPage = 1, string? requestKeyword = null, int requestPage = 1)
+    {
+        var index = await materials.GetIndexAsync(ActorId, cancellationToken);
+        if (!MaterialIndexPageViewModel.TryCreate(index, Request.Query, catalogPage, requestPage, out var model))
+            return BadRequest("Bộ lọc không hợp lệ.");
+        if (index.CanReadHistory)
+        {
+            var history = await materials.GetHistoryAsync(ActorId, cancellationToken);
+            if (!MaterialHistoryPageViewModel.TryCreate(history, Request.Query, out var historyPage))
+                return BadRequest("Bộ lọc hoặc trang lịch sử vật tư không hợp lệ.");
+            model.History = historyPage;
+        }
+        return View(model);
+    }
 
     public async Task<IActionResult> Create(CancellationToken cancellationToken)
     {
         await Options(cancellationToken);
+        await Categories(cancellationToken);
         return View(new MaterialEditViewModel());
     }
 
@@ -65,6 +81,7 @@ public class MaterialsController(ApplicationDbContext db, IMaterialService mater
     public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
     {
         var model = await materials.GetMaterialAsync(id, ActorId, cancellationToken);
+        if (model is not null) await Categories(cancellationToken);
         return model is null ? NotFound() : View(model);
     }
 
@@ -88,7 +105,38 @@ public class MaterialsController(ApplicationDbContext db, IMaterialService mater
             ModelState.AddModelError(string.Empty, result.Error!);
         }
         if (model.Id == 0) await Options(ct);
+        await Categories(ct);
         return View(model.Id == 0 ? "Create" : "Edit", model);
+    }
+
+    public async Task<IActionResult> AdjustStock(int id, CancellationToken cancellationToken)
+    {
+        var material = await materials.GetMaterialAsync(id, ActorId, cancellationToken);
+        if (material is null) return NotFound();
+        await Options(cancellationToken);
+        ViewBag.Material = material;
+        return View(new MaterialAdjustmentViewModel { MaterialId = id, ConcurrencyStamp = material.ConcurrencyStamp! });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> AdjustStock(int id, MaterialAdjustmentViewModel model, CancellationToken cancellationToken)
+    {
+        if (id != model.MaterialId || id <= 0) return BadRequest();
+        if (ModelState.IsValid)
+        {
+            var result = await materials.AdjustStockAsync(model, ActorId, cancellationToken);
+            if (result.Succeeded)
+            {
+                TempData["SuccessMessage"] = "Đã ghi giao dịch kho và lịch sử kiểm toán.";
+                return RedirectToAction(nameof(Index));
+            }
+            ModelState.AddModelError(string.Empty, result.Error!);
+        }
+        var material = await materials.GetMaterialAsync(id, ActorId, cancellationToken);
+        if (material is null) return NotFound();
+        await Options(cancellationToken);
+        ViewBag.Material = material;
+        return View(model);
     }
 
     public async Task<IActionResult> CreateRequest(CancellationToken cancellationToken)
@@ -104,7 +152,13 @@ public class MaterialsController(ApplicationDbContext db, IMaterialService mater
     public async Task<IActionResult> Details(int id, CancellationToken cancellationToken)
     {
         var model = await materials.GetRequestAsync(id, ActorId, cancellationToken);
-        return model is null ? NotFound() : View(model);
+        if (model is null) return NotFound();
+        if (!PagedTableViewModel<MaterialRequestItem>.TryFromQuery(model.Row.Request.Items, Request.Query, "item", "material-items",
+                item => [item.Material.MaterialCode, item.Material.Name, item.Material.Unit,
+                    item.QuantityRequested.ToString(), item.QuantityIssued.ToString()], out var items))
+            return BadRequest("Trang không hợp lệ.");
+        ViewData["ItemsPage"] = items;
+        return View(model);
     }
 
     public async Task<IActionResult> EditRequest(int id, CancellationToken cancellationToken)
@@ -172,8 +226,13 @@ public class MaterialsController(ApplicationDbContext db, IMaterialService mater
         return StatusResult(await materials.IssueRequestAsync(id, ActorId, model, cancellationToken));
     }
 
-    public async Task<IActionResult> History(CancellationToken cancellationToken) =>
-        View(await materials.GetHistoryAsync(ActorId, cancellationToken));
+    public async Task<IActionResult> History(CancellationToken cancellationToken)
+    {
+        var history = await materials.GetHistoryAsync(ActorId, cancellationToken);
+        if (!MaterialHistoryPageViewModel.TryCreate(history, Request.Query, out var model))
+            return BadRequest("Bộ lọc hoặc trang lịch sử vật tư không hợp lệ.");
+        return View(model);
+    }
 
     private IActionResult StatusResult((bool Succeeded, string? Error) result)
     {
@@ -184,4 +243,51 @@ public class MaterialsController(ApplicationDbContext db, IMaterialService mater
 
     private async Task Options(CancellationToken ct) =>
         ViewBag.Options = await materials.GetOptionsAsync(ActorId, ct);
+
+    private async Task Categories(CancellationToken ct) =>
+        ViewBag.MaterialCategories = await db.MaterialCategories.AsNoTracking().Where(item => item.IsActive)
+            .OrderBy(item => item.Name).Select(item => item.Name).ToListAsync(ct);
+
+    [HttpGet]
+    public IActionResult CreateCategory() => PartialView("_CreateCategoryModal", new MaterialCategoryEditViewModel());
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateCategory(MaterialCategoryEditViewModel model, CancellationToken ct)
+    {
+        if (model.Id != 0) return BadRequest("Mã nhóm không hợp lệ.");
+        return await SaveCategory(model, "_CreateCategoryModal", ct);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> EditCategory(int id, CancellationToken ct)
+    {
+        var model = await categories.GetAsync(id, ActorId, ct);
+        return model is null ? NotFound() : PartialView("_EditCategoryModal", model);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditCategory(int id, MaterialCategoryEditViewModel model, CancellationToken ct)
+    {
+        if (id != model.Id || id <= 0) return BadRequest("Mã nhóm không hợp lệ.");
+        return await SaveCategory(model, "_EditCategoryModal", ct);
+    }
+
+    private async Task<IActionResult> SaveCategory(MaterialCategoryEditViewModel model, string view, CancellationToken ct)
+    {
+        if (ModelState.IsValid)
+        {
+            var result = await categories.SaveAsync(model, ActorId, ct);
+            if (result.Succeeded) return Ok();
+            ModelState.AddModelError(string.Empty, result.Error!);
+        }
+        Response.StatusCode = StatusCodes.Status400BadRequest;
+        return PartialView(view, model);
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleCategory(int id, string concurrencyStamp, CancellationToken ct)
+    {
+        var result = await categories.ToggleAsync(id, concurrencyStamp, ActorId, ct);
+        return result.Succeeded ? Ok() : BadRequest(result.Error);
+    }
 }

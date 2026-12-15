@@ -2,23 +2,32 @@
 @using ConstructionProjectManagement.Models
 @{
     var log = Model.Log;
+    var activities = Model.Tables.Activities;
+    var workforces = Model.Tables.Workforces;
+    var equipments = Model.Tables.Equipment;
+    var materials = Model.Tables.Materials;
+    var evidence = Model.Tables.Evidence;
+    var audit = Model.Tables.Audit;
     ViewData["Title"] = log.LogCode ?? $"Nhật ký #{log.Id}";
-    var (statusLabel, statusClass) = log.Status switch
-    {
-        ConstructionLogStatus.Draft => ("Nháp", "text-bg-secondary"),
-        ConstructionLogStatus.Submitted => ("Chờ kiểm tra", "text-bg-primary"),
-        ConstructionLogStatus.RevisionRequired => ("Cần chỉnh sửa", "text-bg-warning"),
-        ConstructionLogStatus.Confirmed => ("Đã xác nhận", "text-bg-success"),
-        _ => ("Đã khóa", "text-bg-dark")
-    };
+    ViewData["BackButtonClass"] = "btn btn-secondary text-white no-print";
 }
 <style>
     @@page { size: A4; margin: 12mm; }
+    .print-only-row { display: none; }
+    .print-only-block { display: none; }
     @@media print {
-        .no-print, nav, footer { display: none !important; }
+        .no-print, .table-search-bar, .table-pagination, nav, footer, .sidebar, .topbar { display: none !important; }
         body { background: white !important; }
+        .app-shell, .content-wrapper { display: block !important; }
         .card { border: 0 !important; }
+        .construction-log-tabs > .tab-pane { display: block !important; opacity: 1 !important; transition: none !important; }
         tr, img { break-inside: avoid; }
+        .print-only-row { display: table-row; }
+        .print-only-block { display: block !important; }
+        .construction-log-evidence-table .btn { color: black !important; background: transparent !important; border: 0; padding: 0; }
+        .construction-log-evidence-results { height: auto !important; }
+        .construction-log-evidence-table { min-width: 0; table-layout: auto; }
+        .construction-log-evidence-table .text-truncate { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
         .table-responsive { overflow: visible !important; }
         main { max-width: 100% !important; }
     }
@@ -29,12 +38,13 @@
         <div class="text-body-secondary">Nhật ký thi công</div>
         <h1 class="h3 mb-1">@(log.LogCode ?? $"Nhật ký #{log.Id}")</h1>
         <div>@log.Project.ProjectCode - @log.Project.Name</div>
+        <div class="d-none d-print-block">Trạng thái: @log.Status.DisplayName()</div>
     </div>
     <div class="d-flex flex-wrap gap-2 no-print">
-        <span class="badge @statusClass align-self-center">@statusLabel</span>
-        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@log.Id" class="btn btn-outline-primary">Sửa nhật ký</a> }
-        @if (Model.CanPrint) { <button type="button" class="btn btn-outline-secondary" onclick="window.print()">In / Xuất PDF</button> }
-        <a asp-action="Index" class="btn btn-light">Quay lại</a>
+        <span class="badge @log.Status.StatusBadgeClass() align-self-center">@log.Status.DisplayName()</span>
+        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary">Sửa nhật ký</a> }
+        <partial name="_DetailsBackButton" />
+        @if (Model.CanPrint) { <button type="button" class="btn btn-primary text-white" onclick="window.print()">In / Xuất PDF</button> }
     </div>
 </div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success no-print">@success</div> }
@@ -43,25 +53,6 @@
 {
     <div class="alert alert-warning"><strong>Lập nhật ký muộn:</strong> @log.LateReason</div>
 }
-
-<section class="card mb-3">
-    <div class="card-header fw-semibold">Thông tin nhật ký</div>
-    <div class="card-body row g-3">
-        <div class="col-md-3"><strong>Ngày thi công</strong><div>@log.LogDate.ToString("dd/MM/yyyy")</div></div>
-        <div class="col-md-3"><strong>Ca</strong><div>@(string.IsNullOrWhiteSpace(log.ShiftName) ? "Ca ngày" : log.ShiftName)</div></div>
-        <div class="col-md-3"><strong>Khu vực</strong><div>@(log.SiteArea ?? "—")</div></div>
-        <div class="col-md-3"><strong>Thời tiết</strong><div>@(log.WeatherCondition ?? log.Weather ?? "—")</div></div>
-        <div class="col-md-4"><strong>Người lập</strong><div>@(log.CreatedBy.FullName ?? log.CreatedBy.Email ?? log.CreatedBy.UserName)</div></div>
-        <div class="col-md-4"><strong>Ngày tạo</strong><div>@log.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div></div>
-        <div class="col-md-4"><strong>Phiên bản</strong><div>@log.RowVersion</div></div>
-        @if (!string.IsNullOrWhiteSpace(log.WorkPerformed)) { <div class="col-12"><strong>Tóm tắt công việc cũ</strong><div class="text-break">@log.WorkPerformed</div></div> }
-        @if (!string.IsNullOrWhiteSpace(log.Workforce)) { <div class="col-md-6"><strong>Nhân lực (ghi chú cũ)</strong><div class="text-break">@log.Workforce</div></div> }
-        @if (!string.IsNullOrWhiteSpace(log.MaterialsUsed)) { <div class="col-md-6"><strong>Vật tư (ghi chú cũ)</strong><div class="text-break">@log.MaterialsUsed</div></div> }
-        @if (!string.IsNullOrWhiteSpace(log.EquipmentUsed)) { <div class="col-md-6"><strong>Thiết bị (ghi chú cũ)</strong><div class="text-break">@log.EquipmentUsed</div></div> }
-        @if (log.Equipment is not null) { <div class="col-md-6"><strong>Thiết bị liên kết legacy</strong><div>@log.Equipment.EquipmentCode - @log.Equipment.Name</div></div> }
-        @if (!string.IsNullOrWhiteSpace(log.Issues)) { <div class="col-12 text-danger"><strong>Vướng mắc / sự cố</strong><div class="text-break">@log.Issues</div></div> }
-    </div>
-</section>
 
 <div class="d-flex flex-wrap gap-2 mb-3 no-print">
     @if (Model.CanSubmit)
@@ -76,7 +67,7 @@
         <form asp-action="Workflow" method="post" class="d-flex gap-2 align-items-start">
             <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.RequestRevision" />
             <input name="reason" class="form-control" maxlength="1000" required placeholder="Lý do yêu cầu chỉnh sửa" />
-            <button type="submit" class="btn btn-outline-warning text-nowrap">Yêu cầu chỉnh sửa</button>
+            <button type="submit" class="btn btn-danger text-white text-nowrap">Yêu cầu chỉnh sửa</button>
         </form>
     }
     @if (Model.CanConfirm)
@@ -98,132 +89,177 @@
         <form asp-action="Workflow" method="post" class="d-flex gap-2 align-items-start">
             <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Reopen" />
             <input name="reason" class="form-control" maxlength="1000" required placeholder="Lý do mở lại hồ sơ" />
-            <button type="submit" class="btn btn-outline-danger text-nowrap">Mở lại</button>
+            <button type="submit" class="btn btn-danger text-white text-nowrap">Mở lại</button>
         </form>
     }
 </div>
 
-<section class="card mb-3">
-    <div class="card-header fw-semibold">Công việc thi công</div>
-    @if (log.Activities.Count == 0) { <div class="card-body text-body-secondary">Chưa có dòng công việc chuẩn hóa.</div> }
-    else
-    {
-        <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
-            <thead><tr><th>Task / WBS</th><th>Nội dung</th><th>Vị trí</th><th>Thời gian</th><th>Khối lượng TT</th><th>Trạng thái</th></tr></thead>
-            <tbody>@foreach (var row in log.Activities)
-            {
-                <tr><td>@(row.Task?.Title ?? row.WorkItem?.WbsCode ?? "—")</td><td>@row.ActivityDescription</td><td>@row.LocationDetail</td>
-                    <td>@row.StartTime?.ToString(@"hh\:mm") – @row.EndTime?.ToString(@"hh\:mm")</td>
-                    <td>@row.ActualQuantity @row.Unit</td><td>@row.ExecutionStatus</td></tr>
-            }</tbody>
-        </table></div>
-    }
-</section>
-
-<section class="card mb-3">
-    <div class="card-header fw-semibold">Nhân lực &amp; tổ đội</div>
-    @if (log.Workforces.Count == 0) { <div class="card-body text-body-secondary">Chưa có chi tiết nhân lực.</div> }
-    else
-    {
-        <div class="table-responsive"><table class="table table-sm mb-0">
-            <thead><tr><th>Tổ / nhân sự</th><th>Chức danh</th><th>Có mặt</th><th>Vắng</th><th>Ghi chú</th></tr></thead>
-            <tbody>@foreach (var row in log.Workforces)
-            {
-                <tr><td>@(row.EmployeeNameSnapshot ?? row.ConstructionTeam?.Name ?? row.Employee?.User.FullName ?? "—")</td>
-                    <td>@row.RoleOrTrade</td><td>@row.Headcount</td><td>@row.AbsentCount</td><td>@row.Notes</td></tr>
-            }</tbody>
-        </table></div>
-    }
-</section>
-
-<section class="card mb-3">
-    <div class="card-header fw-semibold">Thiết bị thi công</div>
-    @if (log.Equipments.Count == 0) { <div class="card-body text-body-secondary">Chưa có chi tiết thiết bị.</div> }
-    else
-    {
-        <div class="table-responsive"><table class="table table-sm mb-0">
-            <thead><tr><th>Thiết bị</th><th>Giờ hoạt động</th><th>Giờ dừng</th><th>Tình trạng</th><th>Lý do dừng</th></tr></thead>
-            <tbody>@foreach (var row in log.Equipments)
-            {
-                <tr><td>@row.Equipment.EquipmentCode - @row.Equipment.Name</td><td>@row.OperatingHours</td>
-                    <td>@row.DowntimeHours</td><td>@row.ConditionStatus</td><td>@row.StopReason</td></tr>
-            }</tbody>
-        </table></div>
-    }
-</section>
-
-<section class="card mb-3">
-    <div class="card-header fw-semibold">Vật tư ghi nhận (không làm thay đổi tồn kho)</div>
-    @if (log.Materials.Count == 0) { <div class="card-body text-body-secondary">Chưa có chi tiết vật tư.</div> }
-    else
-    {
-        <div class="table-responsive"><table class="table table-sm mb-0">
-            <thead><tr><th>Vật tư</th><th>Số lượng</th><th>Đơn vị</th><th>Loại ghi nhận</th><th>Ghi chú</th></tr></thead>
-            <tbody>@foreach (var row in log.Materials)
-            {
-                <tr><td>@(row.Material is null ? row.MaterialNameSnapshot : $"{row.Material.MaterialCode} - {row.Material.Name}")</td>
-                    <td>@row.QuantityUsed</td><td>@row.Unit</td><td>@row.UsageType</td><td>@row.Notes</td></tr>
-            }</tbody>
-        </table></div>
-    }
-</section>
-
-<section class="card mb-3">
-    <div class="card-header fw-semibold">Ảnh &amp; tài liệu minh chứng</div>
-    <div class="card-body">
-        @if (log.Attachments.Count == 0 && string.IsNullOrWhiteSpace(log.AttachmentStorageName))
-        {
-            <span class="text-body-secondary">Chưa có tệp minh chứng.</span>
-        }
-        else
-        {
-            <div class="row g-3">
-                @if (!string.IsNullOrWhiteSpace(log.AttachmentStorageName))
-                {
-                    <div class="col-sm-6 col-lg-3"><a asp-action="Attachment" asp-route-id="@log.Id" target="_blank" rel="noopener">
-                        <span class="d-block border rounded p-3">@log.AttachmentFileName</span></a>
-                        <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-download="true">Tải xuống</a></div>
-                }
-                @foreach (var item in log.Attachments)
-                {
-                    <div class="col-sm-6 col-lg-3">
-                        @if (item.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-                        {
-                            <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-attachmentId="@item.Id" target="_blank" rel="noopener">
-                                <img src="@Url.Action("Attachment", new { id = log.Id, attachmentId = item.Id })" class="img-fluid rounded border" alt="@item.FileName" />
-                            </a>
-                        }
-                        else
-                        {
-                            <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-attachmentId="@item.Id" class="d-block border rounded p-3">@item.FileName</a>
-                        }
-                        <div class="small text-body-secondary">@item.Caption</div>
-                        <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-attachmentId="@item.Id" asp-route-download="true">Tải xuống</a>
-                    </div>
-                }
-            </div>
-        }
+<ul id="construction-log-detail-tabs" class="nav nav-tabs construction-log-detail-nav mb-3 no-print" role="tablist" aria-label="Chi tiết nhật ký thi công">
+    <li class="nav-item" role="presentation"><button id="log-info-tab" class="nav-link active" data-bs-toggle="tab" data-bs-target="#log-info" type="button" role="tab" aria-controls="log-info" aria-selected="true">Thông tin nhật ký</button></li>
+    <li class="nav-item" role="presentation"><button id="log-activities-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#log-activities" type="button" role="tab" aria-controls="log-activities" aria-selected="false">Công việc thi công</button></li>
+    <li class="nav-item" role="presentation"><button id="log-workforces-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#log-workforces" type="button" role="tab" aria-controls="log-workforces" aria-selected="false">Nhân lực &amp; tổ đội</button></li>
+    <li class="nav-item" role="presentation"><button id="log-equipment-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#log-equipment" type="button" role="tab" aria-controls="log-equipment" aria-selected="false">Thiết bị thi công</button></li>
+    <li class="nav-item" role="presentation"><button id="log-materials-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#log-materials" type="button" role="tab" aria-controls="log-materials" aria-selected="false">Vật tư</button></li>
+    <li class="nav-item" role="presentation"><button id="log-evidence-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#log-evidence" type="button" role="tab" aria-controls="log-evidence" aria-selected="false">Ảnh &amp; tài liệu minh chứng</button></li>
+    <li class="nav-item" role="presentation"><button id="log-audit-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#log-audit" type="button" role="tab" aria-controls="log-audit" aria-selected="false">Lịch sử kiểm toán</button></li>
+</ul>
+<div class="tab-content construction-log-tabs">
+<section id="log-info" class="tab-pane fade show active card mb-3" role="tabpanel" aria-labelledby="log-info-tab" tabindex="0">
+    <div class="card-header fw-semibold">Thông tin nhật ký</div>
+    <div class="card-body row g-3">
+        <div class="col-md-3"><strong>Ngày thi công</strong><div>@log.LogDate.ToString("dd/MM/yyyy")</div></div>
+        <div class="col-md-3"><strong>Ca</strong><div>@(string.IsNullOrWhiteSpace(log.ShiftName) ? "Ca ngày" : log.ShiftName)</div></div>
+        <div class="col-md-3"><strong>Khu vực</strong><div>@(log.SiteArea ?? "—")</div></div>
+        <div class="col-md-3"><strong>Thời tiết</strong><div>@(log.WeatherCondition ?? log.Weather ?? "—")</div></div>
+        <div class="col-md-4"><strong>Người lập</strong><div>@(log.CreatedBy.FullName ?? log.CreatedBy.Email ?? log.CreatedBy.UserName)</div></div>
+        <div class="col-md-4"><strong>Ngày tạo</strong><div>@log.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div></div>
+        <div class="col-md-4"><strong>Phiên bản</strong><div>@log.RowVersion</div></div>
+        @if (!string.IsNullOrWhiteSpace(log.WorkPerformed)) { <div class="col-12"><strong>Tóm tắt công việc cũ</strong><div class="text-break">@log.WorkPerformed</div></div> }
+        @if (!string.IsNullOrWhiteSpace(log.Workforce)) { <div class="col-md-6"><strong>Nhân lực (ghi chú cũ)</strong><div class="text-break">@log.Workforce</div></div> }
+        @if (!string.IsNullOrWhiteSpace(log.MaterialsUsed)) { <div class="col-md-6"><strong>Vật tư (ghi chú cũ)</strong><div class="text-break">@log.MaterialsUsed</div></div> }
+        @if (!string.IsNullOrWhiteSpace(log.EquipmentUsed)) { <div class="col-md-6"><strong>Thiết bị (ghi chú cũ)</strong><div class="text-break">@log.EquipmentUsed</div></div> }
+        @if (log.Equipment is not null) { <div class="col-md-6"><strong>Thiết bị liên kết legacy</strong><div>@log.Equipment.EquipmentCode - @log.Equipment.Name</div></div> }
+        @if (!string.IsNullOrWhiteSpace(log.Issues)) { <div class="col-12 text-danger"><strong>Vướng mắc / sự cố</strong><div class="text-break">@log.Issues</div></div> }
     </div>
 </section>
 
-<section class="card mb-4">
-    <div class="card-header fw-semibold">Lịch sử kiểm toán</div>
-    @if (log.Histories.Count == 0) { <div class="card-body text-body-secondary">Chưa có lịch sử.</div> }
-    else
-    {
-        <div class="list-group list-group-flush">
-            @foreach (var item in log.Histories.OrderByDescending(history => history.OccurredAt))
+<section id="log-activities" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="log-activities-tab" tabindex="0">
+    <div class="card-header fw-semibold">Công việc thi công</div>
+    <partial name="_TableSearchBar" model="activities.Pagination" />
+        <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+            <thead><tr><th>Task / WBS</th><th>Nội dung</th><th>Vị trí</th><th>Thời gian</th><th>Khối lượng TT</th><th>Trạng thái</th></tr></thead>
+            <tbody>@if (activities.Items.Count == 0) { <tr class="no-print"><td colspan="6">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var row in log.Activities)
             {
-                <div class="list-group-item">
+                <tr class="@(!activities.Items.Contains(row) ? "print-only-row" : "")"><td>@(row.Task?.Title ?? row.WorkItem?.WbsCode ?? "—")</td><td>@row.ActivityDescription</td><td>@row.LocationDetail</td>
+                    <td>@row.StartTime?.ToString(@"hh\:mm") – @row.EndTime?.ToString(@"hh\:mm")</td>
+                    <td>@row.ActualQuantity @row.Unit</td><td><span class="badge @row.ExecutionStatus.ExecutionStatusBadgeClass()">@row.ExecutionStatus.ExecutionStatusName()</span></td></tr>
+            }</tbody>
+        </table></div>
+    <partial name="_TablePagination" model="activities.Pagination" />
+</section>
+
+<section id="log-workforces" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="log-workforces-tab" tabindex="0">
+    <div class="card-header fw-semibold">Nhân lực &amp; tổ đội</div>
+    <partial name="_TableSearchBar" model="workforces.Pagination" />
+        <div class="table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>Tổ / nhân sự</th><th>Chức danh</th><th>Có mặt</th><th>Vắng</th><th>Ghi chú</th></tr></thead>
+            <tbody>@if (workforces.Items.Count == 0) { <tr class="no-print"><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var row in log.Workforces)
+            {
+                <tr class="@(!workforces.Items.Contains(row) ? "print-only-row" : "")"><td>@(row.EmployeeNameSnapshot ?? row.ConstructionTeam?.Name ?? row.Employee?.User.FullName ?? "—")</td>
+                    <td>@row.RoleOrTrade</td><td>@row.Headcount</td><td>@row.AbsentCount</td><td>@row.Notes</td></tr>
+            }</tbody>
+        </table></div>
+    <partial name="_TablePagination" model="workforces.Pagination" />
+</section>
+
+<section id="log-equipment" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="log-equipment-tab" tabindex="0">
+    <div class="card-header fw-semibold">Thiết bị thi công</div>
+    <partial name="_TableSearchBar" model="equipments.Pagination" />
+        <div class="table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>Thiết bị</th><th>Giờ hoạt động</th><th>Giờ dừng</th><th>Tình trạng</th><th>Lý do dừng</th></tr></thead>
+            <tbody>@if (equipments.Items.Count == 0) { <tr class="no-print"><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var row in log.Equipments)
+            {
+                <tr class="@(!equipments.Items.Contains(row) ? "print-only-row" : "")"><td>@row.Equipment.EquipmentCode - @row.Equipment.Name</td><td>@row.OperatingHours</td>
+                    <td>@row.DowntimeHours</td><td><span class="badge @(row.ConditionStatus switch { "Hoạt động tốt" => "text-bg-primary", "Giảm công suất" => "text-bg-warning", "Hỏng dừng ca" => "text-bg-danger", _ => "text-bg-secondary" })">@row.ConditionStatus</span></td><td>@row.StopReason</td></tr>
+            }</tbody>
+        </table></div>
+    <partial name="_TablePagination" model="equipments.Pagination" />
+</section>
+
+<section id="log-materials" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="log-materials-tab" tabindex="0">
+    <div class="card-header fw-semibold">Vật tư ghi nhận (không làm thay đổi tồn kho)</div>
+    <partial name="_TableSearchBar" model="materials.Pagination" />
+        <div class="table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>Vật tư</th><th>Số lượng</th><th>Đơn vị</th><th>Loại ghi nhận</th><th>Ghi chú</th></tr></thead>
+            <tbody>@if (materials.Items.Count == 0) { <tr class="no-print"><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var row in log.Materials)
+            {
+                <tr class="@(!materials.Items.Contains(row) ? "print-only-row" : "")"><td>@(row.Material is null ? row.MaterialNameSnapshot : $"{row.Material.MaterialCode} - {row.Material.Name}")</td>
+                    <td>@row.QuantityUsed</td><td>@row.Unit</td><td>@row.UsageType</td><td>@row.Notes</td></tr>
+            }</tbody>
+        </table></div>
+    <partial name="_TablePagination" model="materials.Pagination" />
+</section>
+
+<section id="log-evidence" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="log-evidence-tab" tabindex="0" data-manual-filter-submit>
+    <div class="card-header fw-semibold">Ảnh &amp; tài liệu minh chứng</div>
+    <partial name="_TableSearchBar" model="evidence.Pagination" />
+    <div class="table-responsive construction-log-evidence-results">
+        <table class="table table-sm mb-0 align-middle construction-log-evidence-table">
+            <colgroup><col class="evidence-name-column" /><col class="evidence-source-column" /><col /><col class="evidence-action-column" /></colgroup>
+            <thead><tr><th scope="col">Tên / Xem trước</th><th scope="col">Loại / Nguồn</th><th scope="col">Mô tả / Ghi chú</th><th scope="col">Thao tác</th></tr></thead>
+            <tbody>
+            @if (evidence.Items.Count == 0)
+            {
+                <tr class="no-print"><td colspan="4" class="text-body-secondary">@(Model.Tables.AllEvidence.Count == 0 ? "Chưa có tệp minh chứng." : "Không tìm thấy dữ liệu phù hợp.")</td></tr>
+            }
+            @foreach (var entry in Model.Tables.AllEvidence)
+            {
+                var item = entry.Attachment;
+                <tr class="@(!evidence.Items.Contains(entry) ? "print-only-row" : "")">
+                    <td>
+                    @if (item is null)
+                    {
+                        <a asp-action="Attachment" asp-route-id="@log.Id" target="_blank" rel="noopener" class="d-flex align-items-center gap-2 text-body text-decoration-none">
+                            <span class="construction-log-evidence-preview border rounded bg-body-tertiary">@(entry.Extension.Length is > 1 and <= 6 ? entry.Extension[1..].ToUpperInvariant() : "FILE")</span>
+                            <span class="text-truncate evidence-file-name" title="@entry.FileName">@entry.FileName</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-attachmentId="@item.Id" target="_blank" rel="noopener" class="d-flex align-items-center gap-2 text-body text-decoration-none">
+                            <span class="construction-log-evidence-preview border rounded bg-body-tertiary">
+                            @if (item.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <img src="@Url.Action("Attachment", new { id = log.Id, attachmentId = item.Id })" class="w-100 h-100 object-fit-cover rounded" alt="" />
+                            }
+                            else
+                            {
+                                @(entry.Extension.Length is > 1 and <= 6 ? entry.Extension[1..].ToUpperInvariant() : "FILE")
+                            }
+                            </span>
+                            <span class="text-truncate evidence-file-name" title="@entry.FileName">@entry.FileName</span>
+                        </a>
+                    }
+                    </td>
+                    <td class="text-nowrap">@(item is null ? "Minh chứng cũ" : entry.Type == "document" ? "Tài liệu liên kết" : "Tệp tải trực tiếp")</td>
+                    <td><div class="text-truncate" title="@item?.Caption">@(string.IsNullOrWhiteSpace(item?.Caption) ? "—" : item.Caption)</div></td>
+                    <td>
+                    @if (item is null)
+                    {
+                        <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-download="true" class="btn btn-primary btn-sm text-white text-nowrap">Tải xuống</a>
+                    }
+                    else
+                    {
+                        <a asp-action="Attachment" asp-route-id="@log.Id" asp-route-attachmentId="@item.Id" asp-route-download="true" class="btn btn-primary btn-sm text-white text-nowrap">Tải xuống</a>
+                    }
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_TablePagination" model="evidence.Pagination" />
+</section>
+
+<section id="log-audit" class="tab-pane fade card mb-4" role="tabpanel" aria-labelledby="log-audit-tab" tabindex="0">
+    <div class="card-header fw-semibold">Lịch sử kiểm toán</div>
+    <partial name="_TableSearchBar" model="audit.Pagination" />
+    @if (audit.Items.Count == 0) { <div class="card-body text-body-secondary no-print">@(log.Histories.Count == 0 ? "Chưa có lịch sử." : "Không tìm thấy dữ liệu phù hợp.")</div> }
+        <div class="list-group list-group-flush">
+            @foreach (var item in log.Histories.OrderByDescending(history => history.OccurredAt).ThenByDescending(history => history.Id))
+            {
+                <div class="list-group-item @(!audit.Items.Contains(item) ? "print-only-block" : "")">
                     <div class="d-flex flex-wrap justify-content-between gap-2"><strong>@item.SummaryVietnamese</strong>
                         <span class="small text-body-secondary">@item.OccurredAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @item.ActorNameSnapshot</span></div>
                     @if (!string.IsNullOrWhiteSpace(item.Reason)) { <div class="small mt-1">Lý do: @item.Reason</div> }
                     @if (!string.IsNullOrWhiteSpace(item.SnapshotJson))
                     {
-                        <details class="small mt-2"><summary>Xem dữ liệu đối chiếu kỹ thuật</summary><pre class="mt-2 mb-0 text-break">@item.SnapshotJson</pre></details>
+                        <details class="small mt-2 no-print"><summary>Xem dữ liệu đối chiếu kỹ thuật</summary><pre class="mt-2 mb-0 text-break">@item.SnapshotJson</pre></details>
+                        <div class="small mt-2 d-none d-print-block"><strong>Dữ liệu đối chiếu kỹ thuật</strong><pre class="mt-2 mb-0 text-break">@item.SnapshotJson</pre></div>
                     }
                 </div>
             }
         </div>
-    }
+    <partial name="_TablePagination" model="audit.Pagination" />
 </section>
+</div>

@@ -62,6 +62,7 @@ public sealed class ContractListViewModel
     public ContractStatus? Status { get; init; }
     public ContractType? ContractType { get; init; }
     public bool ShowArchived { get; init; }
+    public TableSearchPaginationViewModel Pagination { get; init; } = new();
 }
 
 public sealed class ContractDetailsViewModel

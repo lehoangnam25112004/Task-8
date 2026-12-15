@@ -18,7 +18,7 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
 {
     private string? UserId => users.GetUserId(User);
 
-    public async Task<IActionResult> Index(CancellationToken ct)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
     {
         if (UserId is null) return Challenge();
         var access = await Task12Access.LoadAsync(db, UserId, ct);
@@ -30,12 +30,13 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
         {
             var (entry, _) = await service.GetAsync(id, UserId, ct);
             if (entry is not null) entries.Add(entry);
-            if (entries.Count == 100) break;
         }
         ViewBag.CanCreate = access.CanCreateHandover(HandoverType.InternalHandover) ||
             access.CanCreateHandover(HandoverType.ClientHandover);
         ViewBag.CanManageTemplates = access.IsAdmin || access.Has(RoleNames.ProjectDirector);
-        return View(entries);
+        return View(PagedTableViewModel<HandoverReadViewModel>.FromVisible(entries, keyword, page, entry =>
+            [entry.HandoverCode ?? "Legacy", entry.ProjectId.ToString(), entry.Title,
+                entry.HandoverType.ToString(), entry.Status?.ToString() ?? "Legacy - chỉ đọc"]));
     }
 
     public async Task<IActionResult> Details(int id, CancellationToken ct)

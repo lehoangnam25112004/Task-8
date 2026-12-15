@@ -1,4 +1,4 @@
-@model IReadOnlyCollection<ConstructionProjectManagement.Models.DocumentCategory>
+@model ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.DocumentCategory>
 @{
     ViewData["Title"] = "Danh mục tài liệu";
 }
@@ -8,7 +8,7 @@
         <a asp-action="Index" class="text-decoration-none">&larr; Quản lý tài liệu</a>
         <h1 class="h3 mb-0 mt-1">Danh mục tài liệu</h1>
     </div>
-    <a class="btn btn-primary" asp-action="CreateCategory">Thêm danh mục</a>
+    <a class="btn btn-success" asp-action="CreateCategory">Thêm danh mục</a>
 </div>
 @if (TempData["SuccessMessage"] is string successMessage)
 {
@@ -19,12 +19,17 @@
     <div class="alert alert-danger">@errorMessage</div>
 }
 
-<div class="card">
+<partial name="_TableSearchBar" model="Model.Pagination" />
+<div class="card" id="categories">
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
             <thead><tr><th>Mã</th><th>Tên</th><th>Cấp duyệt</th><th>Định dạng cho phép</th><th>Trạng thái</th><th></th></tr></thead>
             <tbody>
-            @foreach (var category in Model)
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="6">Không tìm thấy dữ liệu phù hợp.</td></tr>
+            }
+            @foreach (var category in Model.Items)
             {
                 <tr>
                     <td>@category.Code</td>
@@ -37,9 +42,9 @@
                     </td>
                     <td>@(category.ApprovalLevels == 0 ? "Không yêu cầu" : $"{category.ApprovalLevels} cấp")</td>
                     <td>@(category.AllowedExtensions ?? "Mặc định")</td>
-                    <td>@(category.IsActive ? "Đang hoạt động" : "Đã ngừng")</td>
+                    <td><span class="badge @(category.IsActive ? "text-bg-primary" : "text-bg-secondary")">@(category.IsActive ? "Đang hoạt động" : "Đã ngừng")</span></td>
                     <td class="text-end text-nowrap">
-                        <a class="btn btn-sm btn-outline-primary" asp-action="EditCategory" asp-route-id="@category.Id">Sửa</a>
+                        <a class="btn btn-sm btn-primary" asp-action="EditCategory" asp-route-id="@category.Id">Sửa</a>
                         <form asp-action="SetCategoryActive" method="post" class="d-inline">
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@category.Id" />
@@ -54,4 +59,5 @@
             </tbody>
         </table>
     </div>
+    <partial name="_TablePagination" model="Model.Pagination" />
 </div>

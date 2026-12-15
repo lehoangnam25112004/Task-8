@@ -1,0 +1,126 @@
+@model ConstructionProjectManagement.ViewModels.TableSearchPaginationViewModel
+@{
+    var query = Model.PreservedQuery(Context.Request.Query)
+        .Where(x => !Model.ResetPageNames.Contains(x.Key, StringComparer.OrdinalIgnoreCase)).ToArray();
+    var filterNames = Model.ResetFilterNames.Concat(Model.Filters.Select(filter => filter.Name))
+        .Concat(Model.CheckboxFilters.Select(filter => filter.Name)).ToArray();
+    var wrapFilters = Equals(ViewData["SearchAfterFilters"], true) ||
+                      filterNames.Distinct(StringComparer.OrdinalIgnoreCase).Count() >= 2 &&
+                      !Equals(ViewData["SearchBeforeFilters"], true);
+    var resetQuery = query.Where(x => !filterNames.Contains(x.Key, StringComparer.OrdinalIgnoreCase)).ToArray();
+    var nonFilteringNames = ViewData["SearchNonFilteringNames"] as IReadOnlyCollection<string> ?? Array.Empty<string>();
+    var hasFilters = query.Any(x => !Model.CheckboxFilters.Any(filter => string.Equals(filter.Name, x.Key, StringComparison.OrdinalIgnoreCase)) &&
+                                    filterNames.Contains(x.Key, StringComparer.OrdinalIgnoreCase) &&
+                                    !nonFilteringNames.Contains(x.Key, StringComparer.OrdinalIgnoreCase) &&
+                                    !string.IsNullOrWhiteSpace(x.Value)) ||
+                     Model.Filters.Any(filter => !nonFilteringNames.Contains(filter.Name, StringComparer.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(filter.Value)) ||
+                     Model.CheckboxFilters.Any(filter => filter.IsChecked);
+    var fragment = string.IsNullOrEmpty(Model.Fragment) ? "" : "#" + Model.Fragment;
+    var path = Context.Request.PathBase.Add(Context.Request.Path);
+    var formId = Model.FormId ?? "table-search-form-" + Model.PageName;
+    var twoRows = Equals(ViewData["SearchTwoRows"], true);
+    var hiddenQuery = Model.FormId is null
+        ? query.Where(x => !Model.Filters.Any(filter => string.Equals(filter.Name, x.Key, StringComparison.OrdinalIgnoreCase)) &&
+                           !Model.CheckboxFilters.Any(filter => string.Equals(filter.Name, x.Key, StringComparison.OrdinalIgnoreCase)))
+        : resetQuery;
+}
+@if (Model.FormId is null)
+{
+    <form id="@formId" method="get" action="@(path + fragment)"></form>
+}
+@if (twoRows)
+{
+<div class="table-search-bar quality-search-bar w-100 d-flex flex-column gap-2 mb-3" role="search">
+    @foreach (var entry in hiddenQuery)
+    {
+        <input type="hidden" form="@formId" name="@entry.Key" value="@entry.Value" />
+    }
+    <div class="quality-search-filters d-flex flex-wrap align-items-center gap-2">
+        @if (ViewData["TableSearchFilterForm"] is Microsoft.AspNetCore.Html.IHtmlContent twoRowFilterForm)
+        {
+            @twoRowFilterForm
+        }
+        @foreach (var filter in Model.Filters)
+        {
+            <label class="visually-hidden" for="@($"{formId}-{filter.Name}")">@filter.Label</label>
+            <select id="@($"{formId}-{filter.Name}")" name="@filter.Name" form="@formId" class="form-select table-search-filter">
+                @foreach (var option in filter.Options)
+                {
+                    <option value="@option.Value" selected="@(option.Value == (filter.Value ?? ""))">@option.Label</option>
+                }
+            </select>
+        }
+        @foreach (var filter in Model.CheckboxFilters)
+        {
+            <div class="form-check">
+                <input id="@($"{formId}-{filter.Name}")" type="checkbox" class="form-check-input table-search-filter-checkbox"
+                       name="@filter.Name" value="true" checked="@filter.IsChecked" form="@formId" />
+                <label class="form-check-label" for="@($"{formId}-{filter.Name}")">@filter.Label</label>
+            </div>
+        }
+    </div>
+    <div class="quality-search-controls d-flex align-items-center gap-2">
+        <label class="visually-hidden" for="table-search-@Model.PageName">Từ khóa tìm kiếm</label>
+        <input id="table-search-@Model.PageName" type="search" name="@Model.KeywordName" value="@Model.Keyword"
+               form="@formId" class="form-control" placeholder="@Model.SearchPlaceholder" />
+        <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
+            <button type="submit" form="@formId" class="btn btn-primary text-white w-auto">Tìm kiếm</button>
+            @if (!string.IsNullOrWhiteSpace(Model.Keyword) || hasFilters)
+            {
+                <a class="btn btn-secondary text-white w-auto table-search-reset" href="@(path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment)">Xóa lọc</a>
+            }
+        </div>
+    </div>
+</div>
+}
+else
+{
+<div class="table-search-bar @(wrapFilters ? "table-search-bar-multifilter" : "") w-100 d-flex flex-wrap align-items-center gap-2 mb-3" role="search">
+    @foreach (var entry in hiddenQuery)
+    {
+        <input type="hidden" form="@formId" name="@entry.Key" value="@entry.Value" />
+    }
+    @if (!wrapFilters)
+    {
+        <label class="visually-hidden" for="table-search-@Model.PageName">Từ khóa tìm kiếm</label>
+        <input id="table-search-@Model.PageName" type="search" name="@Model.KeywordName" value="@Model.Keyword"
+               form="@formId" class="form-control flex-grow-1" placeholder="@Model.SearchPlaceholder" />
+    }
+    @if (ViewData["TableSearchFilterForm"] is Microsoft.AspNetCore.Html.IHtmlContent filterForm)
+    {
+        @filterForm
+    }
+    @foreach (var filter in Model.Filters)
+    {
+        <label class="visually-hidden" for="@($"{formId}-{filter.Name}")">@filter.Label</label>
+        <select id="@($"{formId}-{filter.Name}")" name="@filter.Name" form="@formId"
+                class="form-select table-search-filter">
+            @foreach (var option in filter.Options)
+            {
+                <option value="@option.Value" selected="@(option.Value == (filter.Value ?? ""))">@option.Label</option>
+            }
+        </select>
+    }
+    @foreach (var filter in Model.CheckboxFilters)
+    {
+        <div class="form-check">
+            <input id="@($"{formId}-{filter.Name}")" type="checkbox" class="form-check-input table-search-filter-checkbox"
+                   name="@filter.Name" value="true" checked="@filter.IsChecked" form="@formId" />
+            <label class="form-check-label" for="@($"{formId}-{filter.Name}")">@filter.Label</label>
+        </div>
+    }
+    <div class="table-search-actions d-flex align-items-center gap-2">
+        @if (wrapFilters)
+        {
+            <label class="visually-hidden" for="table-search-@Model.PageName">Từ khóa tìm kiếm</label>
+            <input id="table-search-@Model.PageName" type="search" name="@Model.KeywordName" value="@Model.Keyword"
+                   form="@formId" class="form-control" placeholder="@Model.SearchPlaceholder" />
+        }
+        <button type="submit" form="@formId" class="btn btn-primary">Tìm kiếm</button>
+        @if (!string.IsNullOrWhiteSpace(Model.Keyword) || hasFilters)
+        {
+            <a class="btn btn-secondary table-search-reset" href="@(path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment)">Xóa lọc</a>
+        }
+    </div>
+</div>
+}

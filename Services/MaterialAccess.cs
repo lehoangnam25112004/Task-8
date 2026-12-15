@@ -18,6 +18,7 @@ public sealed class MaterialAccess
     public string UserId { get; }
     public bool IsGlobal => roles.Overlaps(["Admin", "Project Director"]);
     public bool CanManageCatalog => IsGlobal || roles.Contains("Materials Staff");
+    public bool CanAdjustStock => CanManageCatalog && WritableProjectIds.Length > 0;
     private bool HasRequestRole => IsGlobal || roles.Overlaps(
         ["Project Manager", "Site Manager", "Supervising Engineer", "Materials Staff"]);
     public bool CanReadCatalog => CanManageCatalog || projects.Count > 0 &&

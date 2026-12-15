@@ -3,10 +3,11 @@
 @using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Chỉnh sửa giai đoạn";
+    var returnUrl = Context.Request.Query["returnUrl"].FirstOrDefault();
 }
 
 <h1 class="h3 mb-3">Chỉnh sửa giai đoạn</h1>
-<form asp-action="EditPhase" asp-route-id="@Model.Id" method="post">
+<form asp-action="EditPhase" asp-route-id="@Model.Id" asp-route-returnUrl="@returnUrl" method="post">
     <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
     <input asp-for="Id" type="hidden" />
     <input asp-for="ProjectId" type="hidden" />
@@ -32,7 +33,7 @@
         </div>
         <div>
             <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
-            <a asp-action="Index" asp-route-projectId="@Model.ProjectId" class="btn btn-outline-secondary">Hủy</a>
+            <a asp-action="Index" asp-route-projectId="@Model.ProjectId" asp-route-returnUrl="@returnUrl" class="btn btn-outline-secondary">Hủy</a>
         </div>
     </div>
 </form>

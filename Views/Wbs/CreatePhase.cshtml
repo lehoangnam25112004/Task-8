@@ -1,10 +1,11 @@
 @model ConstructionProjectManagement.ViewModels.ProjectPhaseViewModel
 @{
     ViewData["Title"] = "Thêm giai đoạn";
+    var returnUrl = Context.Request.Query["returnUrl"].FirstOrDefault();
 }
 
 <h1 class="h3 mb-3">Thêm giai đoạn</h1>
-<form asp-action="CreatePhase" method="post">
+<form asp-action="CreatePhase" asp-route-returnUrl="@returnUrl" method="post">
     <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
     <input asp-for="ProjectId" type="hidden" />
     <div class="card card-body">
@@ -20,7 +21,7 @@
         </div>
         <div>
             <button type="submit" class="btn btn-primary">Lưu</button>
-            <a asp-action="Index" asp-route-projectId="@Model.ProjectId" class="btn btn-outline-secondary">Hủy</a>
+            <a asp-action="Index" asp-route-projectId="@Model.ProjectId" asp-route-returnUrl="@returnUrl" class="btn btn-outline-secondary">Hủy</a>
         </div>
     </div>
 </form>

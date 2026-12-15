@@ -1,4 +1,5 @@
 using ConstructionProjectManagement.Data;
+using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -12,7 +13,12 @@ public class DepartmentsController(IDepartmentService departments, ApplicationDb
     public async Task<IActionResult> Index(CancellationToken cancellationToken)
     {
         var result = await departments.GetAllAsync(ActorId, true, cancellationToken);
-        return result.Succeeded ? View(result.Value) : Failure(result);
+        if (!result.Succeeded) return Failure(result);
+        if (!PagedTableViewModel<Department>.TryFromQuery(result.Value!, Request.Query, "department", "departments",
+                department => [department.Id.ToString(), department.Name, department.Description,
+                    department.IsActive ? "Đang hoạt động" : "Ngừng hoạt động"], out var page))
+            return BadRequest("Trang không hợp lệ.");
+        return View(page);
     }
 
     public IActionResult Create() => View(new DepartmentFormViewModel());

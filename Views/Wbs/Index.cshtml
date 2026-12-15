@@ -7,6 +7,7 @@
     ViewData["CanManageStructure"] = Model.CanManageStructure;
     ViewData["CanUpdateStatus"] = Model.CanUpdateStatus;
     ViewData["CanArchiveRestore"] = Model.CanArchiveRestore;
+    var returnUrl = Context.Request.Query["returnUrl"].FirstOrDefault();
 }
 
 @if (TempData["SuccessMessage"] is string successMessage)
@@ -18,33 +19,40 @@
     <div class="alert alert-warning" role="alert">@warningMessage</div>
 }
 
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div>
         <h1 class="h3 mb-1">Cấu trúc WBS</h1>
         <p class="text-muted mb-0">@Model.Tree.Project.ProjectCode - @Model.Tree.Project.Name</p>
-        <a asp-action="Index" class="small">Quay lại danh sách dự án WBS</a>
         @if (Model.Tree.IsReadOnly)
         {
             <span class="badge text-bg-secondary mt-2">Dự án chỉ đọc</span>
         }
     </div>
-    @if (Model.CanManageStructure)
-    {
-        <div>
-            <a class="btn btn-outline-primary" asp-action="CreatePhase" asp-route-projectId="@Model.Tree.Project.Id">Thêm giai đoạn</a>
-            <a class="btn btn-primary" asp-action="CreateItem" asp-route-projectId="@Model.Tree.Project.Id">Thêm hạng mục WBS</a>
-        </div>
-    }
+    <div class="d-flex flex-wrap gap-2">
+        <partial name="_DetailsBackButton" />
+        @if (Model.CanManageStructure)
+        {
+            <a class="btn btn-success" asp-action="CreatePhase" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl">Thêm giai đoạn</a>
+            <a class="btn btn-success" asp-action="CreateItem" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl">Thêm hạng mục WBS</a>
+        }
+    </div>
 </div>
 
 @if (Model.CanViewArchived)
 {
-    <form asp-action="Index" method="get" class="form-check form-switch mb-3">
+    <form asp-action="Index" method="get" class="d-flex align-items-center gap-2 mb-3 overflow-auto">
         <input type="hidden" name="projectId" value="@Model.Tree.Project.Id" />
-        <input class="form-check-input" type="checkbox" role="switch" id="includeArchived"
-               name="includeArchived" value="true" checked="@Model.IncludeArchived"
-               onchange="this.form.submit()" />
-        <label class="form-check-label" for="includeArchived">Hiển thị mục đã lưu trữ</label>
+        @if (!string.IsNullOrEmpty(returnUrl)) { <input type="hidden" name="returnUrl" value="@returnUrl" /> }
+        <div class="form-check form-switch text-nowrap">
+            <input class="form-check-input" type="checkbox" role="switch" id="includeArchived"
+                   name="includeArchived" value="true" checked="@Model.IncludeArchived" />
+            <label class="form-check-label" for="includeArchived">Hiển thị mục đã lưu trữ</label>
+        </div>
+        <button type="submit" class="btn btn-primary text-nowrap">Tìm kiếm</button>
+        @if (Model.IncludeArchived)
+        {
+            <a asp-action="Index" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl" class="btn btn-secondary text-nowrap">Xóa lọc</a>
+        }
     </form>
 }
 
@@ -60,7 +68,7 @@
         <header class="card-header d-flex justify-content-between align-items-center gap-3">
             <div>
                 <strong>Giai đoạn @phase.SequenceOrder: @phase.Name</strong>
-                <span class="badge text-bg-secondary ms-2">@WbsStatusLabels.For(phase.Status)</span>
+                <span class="badge @phase.Status.StatusBadgeClass() ms-2">@phase.Status.DisplayName()</span>
                 @if (phase.IsArchived)
                 {
                     <span class="badge text-bg-dark ms-1">Đã lưu trữ</span>
@@ -69,11 +77,11 @@
             <div class="d-flex gap-2">
                 @if (Model.CanManageStructure && !phase.IsArchived)
                 {
-                    <a class="btn btn-sm btn-outline-primary" asp-action="EditPhase" asp-route-id="@phase.Id">Sửa</a>
+                    <a class="btn btn-sm btn-primary" asp-action="EditPhase" asp-route-id="@phase.Id" asp-route-returnUrl="@returnUrl">Sửa</a>
                 }
                 @if (Model.CanArchiveRestore)
                 {
-                    <form asp-action="@(phase.IsArchived ? "RestorePhase" : "ArchivePhase")" method="post">
+                    <form asp-action="@(phase.IsArchived ? "RestorePhase" : "ArchivePhase")" asp-route-returnUrl="@returnUrl" method="post">
                         <input type="hidden" name="id" value="@phase.Id" />
                         <input type="hidden" name="projectId" value="@Model.Tree.Project.Id" />
                         <button class="btn btn-sm @(phase.IsArchived ? "btn-success" : "btn-outline-danger")" type="submit">

@@ -18,13 +18,13 @@ public sealed class BudgetController(ApplicationDbContext db, ProjectCostService
 {
     private string? UserId => users.GetUserId(User);
 
-    public async Task<IActionResult> Index(CancellationToken ct)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
     {
         if (UserId is null) return Challenge();
         var access = await costs.AccessAsync(UserId, ct);
         if (access is null || !access.IsManager) return Forbid();
         var ids = await db.ProjectBudgetVersions.AsNoTracking().Where(x => access.ProjectIds.Contains(x.ProjectId))
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Take(100)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Select(x => x.Id).ToArrayAsync(ct);
         var versions = new List<BudgetReadViewModel>();
         foreach (var id in ids)
@@ -33,14 +33,22 @@ public sealed class BudgetController(ApplicationDbContext db, ProjectCostService
             if (entry is not null) versions.Add(entry);
         }
         ViewBag.CanPropose = access.CanProposeBudget;
-        return View(versions);
+        return View(PagedTableViewModel<BudgetReadViewModel>.FromVisible(versions, keyword, page, entry =>
+            [entry.ProjectId.ToString(), entry.VersionNo.ToString(), entry.Status.ToString(),
+                entry.EffectiveDate.ToString("dd/MM/yyyy")]));
     }
 
-    public async Task<IActionResult> Details(int id, CancellationToken ct)
+    public async Task<IActionResult> Details(int id, CancellationToken ct, string? allocationKeyword = null, int allocationPage = 1)
     {
         if (UserId is null) return Challenge();
         var (entry, _) = await costs.GetBudgetAsync(id, UserId, ct);
-        return entry is null ? NotFound() : View(entry);
+        if (entry is null) return NotFound();
+        ViewBag.Allocations = PagedTableViewModel<BudgetAllocationReadViewModel>.FromVisible(
+            entry.Allocations, allocationKeyword, allocationPage,
+            row => [row.WorkItemId.ToString(), row.CategoryType.ToString(), row.Notes,
+                entry.TotalBudgetAmount.HasValue ? row.AllocatedAmount?.ToString("N2") : null],
+            "allocationKeyword", "allocationPage", "budget-allocations");
+        return View(entry);
     }
 
     public async Task<IActionResult> Create(CancellationToken ct)

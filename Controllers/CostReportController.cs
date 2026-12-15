@@ -17,7 +17,9 @@ public sealed class CostReportController(ApplicationDbContext db, CostReportServ
     MaintenanceReportExportService exports, UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index([FromQuery] CostReportFilter filter, CancellationToken ct)
+    public async Task<IActionResult> Index([FromQuery] CostReportFilter filter, CancellationToken ct,
+        string? categoryKeyword = null, int categoryPage = 1, string? workItemKeyword = null, int workItemPage = 1,
+        string? maintenanceKeyword = null, int maintenancePage = 1, string? expenseKeyword = null, int expensePage = 1)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
@@ -38,7 +40,29 @@ public sealed class CostReportController(ApplicationDbContext db, CostReportServ
         if (ModelState.IsValid)
         {
             var (report, error) = await reports.GetAsync(filter, userId, ct);
-            if (report is not null) ViewBag.Report = report;
+            if (report is not null)
+            {
+                ViewBag.Report = report;
+                ViewBag.CategoriesPage = PagedTableViewModel<CostReportCategory>.FromVisible(
+                    report.Categories, categoryKeyword, categoryPage,
+                    row => [row.Category, row.Recorded.ToString("N2"), row.Confirmed.ToString("N2")],
+                    "categoryKeyword", "categoryPage", "cost-categories");
+                ViewBag.WorkItemsPage = PagedTableViewModel<CostReportWorkItem>.FromVisible(
+                    report.WorkItems, workItemKeyword, workItemPage, row => [row.Code, row.Name,
+                        row.DirectRecorded.ToString("N2"), row.SubtreeRecorded.ToString("N2"),
+                        row.DirectConfirmed.ToString("N2"), row.SubtreeConfirmed.ToString("N2"),
+                        report.Baseline.HasValue ? row.SubtreeBudget.ToString("N2") : null],
+                    "workItemKeyword", "workItemPage", "cost-work-items");
+                ViewBag.MaintenancePage = PagedTableViewModel<CostReportMaintenance>.FromVisible(
+                    report.Maintenance, maintenanceKeyword, maintenancePage,
+                    row => [row.PerformedAt.ToString("dd/MM/yyyy"), row.EquipmentCode, row.EquipmentName,
+                        row.MaintenanceType, row.Cost.ToString("N2")],
+                    "maintenanceKeyword", "maintenancePage", "cost-maintenance");
+                ViewBag.ExpensesPage = PagedTableViewModel<CostReportRow>.FromVisible(
+                    report.Expenses, expenseKeyword, expensePage, row => [row.ExpenseDate.ToString("dd/MM/yyyy"),
+                        row.Category, row.Description, row.Status?.ToString() ?? "Legacy", row.Amount.ToString("N2")],
+                    "expenseKeyword", "expensePage", "cost-expenses");
+            }
             else ModelState.AddModelError(string.Empty, error!);
         }
         return View(filter);

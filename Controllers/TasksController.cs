@@ -19,7 +19,7 @@ public class TasksController(
     UserManager<ApplicationUser> userManager,
     ApplicationDbContext dbContext) : Controller
 {
-    public async Task<IActionResult> Index(int? projectId, Models.TaskStatus? status, TaskPriority? priority, string? keyword, CancellationToken cancellationToken)
+    public async Task<IActionResult> Index(int? projectId, Models.TaskStatus? status, TaskPriority? priority, string? keyword, CancellationToken cancellationToken, int page = 1)
     {
         if (!ModelState.IsValid || (status.HasValue && !Enum.IsDefined(status.Value)) ||
             (priority.HasValue && !Enum.IsDefined(priority.Value)))
@@ -33,21 +33,12 @@ public class TasksController(
         var roles = (await userManager.GetRolesAsync(user)).ToArray();
         var access = await TaskAccess.LoadAsync(dbContext, user.Id, roles, cancellationToken);
         if (access is null) return Forbid();
-        var tasks = await taskService.GetVisibleAsync(user.Id, roles, cancellationToken);
-        var query = tasks.AsEnumerable();
-        if (projectId.HasValue) query = query.Where(task => task.ProjectId == projectId.Value);
-        if (status.HasValue) query = query.Where(task => task.Status == status.Value);
-        if (priority.HasValue) query = query.Where(task => task.Priority == priority.Value);
-        if (!string.IsNullOrWhiteSpace(keyword))
-        {
-            var search = keyword.Trim();
-            query = query.Where(task => task.Title.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                (task.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false));
-        }
+        const int pageSize = 20;
+        var (filteredTasks, total, currentPage) = await taskService.GetVisiblePageAsync(
+            access, projectId, status, priority, keyword, page, pageSize, cancellationToken);
         var projectIds = access.ProjectIds;
         var projects = await dbContext.Projects.AsNoTracking().Where(project => projectIds.Contains(project.Id))
             .OrderBy(project => project.Name).ToListAsync(cancellationToken);
-        var filteredTasks = query.ToList();
         var trackingTaskIds = filteredTasks.Where(access.CanViewTrackingTask).Select(task => task.Id).ToArray();
         var blockerTaskIds = await dbContext.TaskComments.AsNoTracking()
             .Where(comment => trackingTaskIds.Contains(comment.TaskId) && comment.IsBlocker)
@@ -57,6 +48,8 @@ public class TasksController(
             Tasks = filteredTasks, BlockerCommentTaskIds = blockerTaskIds.ToHashSet(),
             Projects = projects, ProjectId = projectId, Status = status,
             Priority = priority, Keyword = keyword,
+            Pagination = new() { Page = currentPage, PageSize = pageSize, TotalCount = total, Keyword = keyword,
+                FormId = "task-filters", ResetFilterNames = ["projectId", "status", "priority"] },
             CanCreate = access.CanManageTasks && access.WritableProjectIds.Length > 0
         });
     }
@@ -73,7 +66,11 @@ public class TasksController(
         var access = await TaskAccess.LoadAsync(dbContext, user.Id, roles, cancellationToken);
         if (access is null) return Forbid();
         var task = await taskService.GetByIdAsync(id, user.Id, roles, cancellationToken);
-        return task is null ? NotFound() : View(await new TaskTrackingService(dbContext).GetDetailsAsync(task, access, cancellationToken));
+        if (task is null) return NotFound();
+        var model = await new TaskTrackingService(dbContext).GetDetailsAsync(task, access, cancellationToken);
+        if (!TaskDetailsTables.TryCreate(model, Request.Query, out var tables)) return BadRequest("Bộ lọc không hợp lệ.");
+        ViewData["TaskDetailsTables"] = tables;
+        return View(model);
     }
 
     [HttpGet]

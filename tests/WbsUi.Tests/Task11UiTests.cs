@@ -9,6 +9,577 @@ namespace WbsUi.Tests;
 
 public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
+    private static async Task SelectQualityView(IPage page, string value)
+    {
+        await page.Locator($"[data-quality-tab=quality-{value.ToLowerInvariant()}]").ClickAsync();
+        await page.WaitForURLAsync(url => url.EndsWith("#quality-" + value.ToLowerInvariant(), StringComparison.Ordinal));
+    }
+
+    private static async Task AssertQualityRowSpacing(ILocator panel)
+    {
+        Assert.True(await panel.EvaluateAsync<bool>(@"panel => {
+            const cells = [...panel.querySelectorAll('thead th, tbody tr:first-child td')];
+            const expected = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            return cells.length > 0 && cells.every(cell => {
+                const style = getComputedStyle(cell);
+                return Math.abs(parseFloat(style.paddingTop) - expected) < 0.1 &&
+                    Math.abs(parseFloat(style.paddingBottom) - expected) < 0.1 &&
+                    Math.abs(parseFloat(style.paddingLeft) - expected * 0.25) < 0.1 &&
+                    Math.abs(parseFloat(style.paddingRight) - expected * 0.25) < 0.1;
+            });
+        }"));
+    }
+
+    private static async Task AssertTwoRowSearchLayout(ILocator bar, int expectedFilters, bool hasReset)
+    {
+        var result = await bar.EvaluateAsync<string>(@"(bar, args) => {
+            const filters = [...bar.querySelectorAll('.quality-search-filters select')];
+            const input = bar.querySelector('input[type=search]');
+            const submit = bar.querySelector('button[type=submit]');
+            const reset = bar.querySelector('a.table-search-reset');
+            const row = bar.querySelector('.quality-search-controls');
+            const bounds = bar.getBoundingClientRect();
+            const search = input.getBoundingClientRect(), button = submit.getBoundingClientRect();
+            const resetBox = reset?.getBoundingClientRect();
+            const within = rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+            const fitsText = element => {
+                const style = getComputedStyle(element), range = document.createRange();
+                range.selectNodeContents(element);
+                return style.color === 'rgb(255, 255, 255)' && style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                    Math.abs(element.getBoundingClientRect().width - range.getBoundingClientRect().width -
+                        parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) -
+                        parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)) < 2;
+            };
+            const ok = filters.length === args.filters && !!reset === args.reset &&
+                filters.every(element => within(element.getBoundingClientRect()) &&
+                    element.getBoundingClientRect().bottom <= search.top + 1 &&
+                    !!(element.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING)) &&
+                within(search) && within(button) && search.width > 20 &&
+                Math.abs(search.top - button.top) < 2 && button.left >= search.right &&
+                (!reset || within(resetBox) && Math.abs(resetBox.top - button.top) < 2 &&
+                    resetBox.left >= button.right && fitsText(reset)) &&
+                fitsText(submit) && bar.scrollWidth <= bar.clientWidth + 1 &&
+                row.scrollWidth <= row.clientWidth + 1;
+            return ok ? '' : JSON.stringify({ width: bounds.width, scroll: bar.scrollWidth,
+                filters: filters.map(element => element.getBoundingClientRect().toJSON()),
+                search: search.toJSON(), button: button.toJSON(), reset: resetBox?.toJSON() });
+        }", new { filters = expectedFilters, reset = hasReset });
+        Assert.True(string.IsNullOrEmpty(result), result);
+    }
+
+    [Fact]
+    public async Task QualitySearch_TwoRowsFitAllTabsAtDesktopAndMobileWidths()
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Admin");
+        await page.GotoAsync(fixture.BaseUrl + "/Quality#quality-incident");
+        await page.SetViewportSizeAsync(320, 900);
+        await AssertTwoRowSearchLayout(page.Locator("#quality-incident .table-search-bar"), 3, hasReset: false);
+        await page.GotoAsync(fixture.BaseUrl + $"/Quality?ProjectId={fixture.ActiveId}&keyword=test#quality-incident");
+        await page.WaitForFunctionAsync("() => location.hash === '#quality-incident'");
+        Assert.Equal("Quản lý sự cố", await page.Locator("h1").InnerTextAsync());
+        Assert.StartsWith("Quản lý sự cố", await page.TitleAsync());
+        Assert.Equal(1, await page.Locator(".sidebar").GetByRole(AriaRole.Link, new() { Name = "Sự cố, RFI & Nghiệm thu", Exact = true }).CountAsync());
+        Assert.Equal(3, await page.Locator(".module-tabs [data-quality-tab]").CountAsync());
+        Assert.Equal(0, await page.Locator("select[name=QualityView]").CountAsync());
+        Assert.Equal(0, await page.Locator("[data-quality-panel] h2").CountAsync());
+        await page.EvaluateAsync("window.qualityLayoutSentinel = 1");
+        foreach (var (label, id, filters) in new[] {
+            ("Incident", "quality-incident", 3), ("Rfi", "quality-rfi", 2), ("Inspection", "quality-inspection", 2) })
+        {
+            await SelectQualityView(page, label);
+            Assert.Equal("page", await page.Locator($"[data-quality-tab={id}]").GetAttributeAsync("aria-current"));
+            var bar = page.Locator($"#{id} .table-search-bar");
+            foreach (var width in new[] { 320, 375, 768, 1440 })
+            {
+                await page.SetViewportSizeAsync(width, 900);
+                await AssertTwoRowSearchLayout(bar, filters, hasReset: true);
+            }
+            Assert.EndsWith("#" + id, page.Url);
+        }
+        Assert.Equal(1, await page.EvaluateAsync<int>("window.qualityLayoutSentinel"));
+    }
+
+    [Fact]
+    public async Task QualityFilters_ApplyOnlyOnSearchKeepTabsAndPaginateWithoutReload()
+    {
+        var marker = "T11-FILTER-" + Guid.NewGuid().ToString("N")[..10];
+        await using (var db = fixture.OpenDb())
+        {
+            var user = await db.Users.SingleAsync(item => item.Email == fixture.Emails["Admin"]);
+            for (var index = 0; index < 21; index++)
+                db.Incidents.Add(new Incident { ProjectId = fixture.ActiveId, Title = $"{marker}-MATCH-{index:D2}",
+                    Description = "Kiểm thử", ReportedById = user.Id, Status = IncidentStatus.Open, Severity = IncidentSeverity.High });
+            db.Incidents.Add(new Incident { ProjectId = fixture.ActiveId, Title = $"{marker}-OTHER",
+                Description = "Kiểm thử", ReportedById = user.Id, Status = IncidentStatus.Closed, Severity = IncidentSeverity.Low });
+            db.Incidents.Add(new Incident { ProjectId = fixture.OutsideId, Title = $"{marker}-OUTSIDE",
+                Description = "Kiểm thử", ReportedById = user.Id, Status = IncidentStatus.Open, Severity = IncidentSeverity.High });
+            db.RfiRequests.AddRange(
+                new RfiRequest { ProjectId = fixture.ActiveId, Subject = $"{marker}-RFI-OPEN", Question = "Q", CreatedById = user.Id, Status = RfiStatus.Open },
+                new RfiRequest { ProjectId = fixture.ActiveId, Subject = $"{marker}-RFI-CLOSED", Question = "Q", CreatedById = user.Id, Status = RfiStatus.Closed });
+            var task = new TaskEntity { ProjectId = fixture.ActiveId, Title = marker + "-TASK", Status = TaskStatus.InProgress };
+            db.Tasks.Add(task);
+            db.InspectionRequests.AddRange(
+                new InspectionRequest { ProjectId = fixture.ActiveId, Task = task, RequestedById = user.Id, Result = InspectionResult.Pending },
+                new InspectionRequest { ProjectId = fixture.ActiveId, Task = task, RequestedById = user.Id, Result = InspectionResult.Failed });
+            await db.SaveChangesAsync();
+        }
+        await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1600, Height = 900 } });
+        var page = await fixture.LoginAsync(context, "Admin");
+        await page.GotoAsync(fixture.BaseUrl + "/Quality#quality-incident");
+        await page.WaitForFunctionAsync("() => location.hash === '#quality-incident'");
+        Assert.Equal(0, await page.EvaluateAsync<int>("Math.round(window.scrollY)"));
+        await page.EvaluateAsync("window.qualitySentinel = 1");
+        var panel = page.Locator("#quality-incident");
+        var bar = panel.Locator(".table-search-bar");
+        await bar.Locator("input[type=search]").FillAsync(marker);
+        await bar.Locator("select[name=ProjectId]").SelectOptionAsync(fixture.ActiveId.ToString());
+        await bar.Locator("select[name=IncidentStatus]").SelectOptionAsync("Open");
+        await bar.Locator("select[name=IncidentSeverity]").SelectOptionAsync("High");
+        Assert.DoesNotContain("IncidentStatus=", page.Url);
+        await bar.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("IncidentSeverity=High", StringComparison.Ordinal));
+        Assert.Equal(1, await page.EvaluateAsync<int>("window.qualitySentinel"));
+        Assert.EndsWith("#quality-incident", page.Url);
+        Assert.Contains("trên tổng 21 mục", await panel.Locator(".table-pagination").InnerTextAsync());
+        Assert.DoesNotContain(marker + "-OTHER", await panel.Locator("tbody").InnerTextAsync());
+        Assert.DoesNotContain(marker + "-OUTSIDE", await panel.Locator("tbody").InnerTextAsync());
+        var incidentRow = panel.Locator("tbody tr").Filter(new() { HasText = marker }).First;
+        Assert.Equal(0, await incidentRow.Locator("td").First.Locator("a").CountAsync());
+        Assert.Equal(1, await incidentRow.Locator("td").Last.GetByRole(AriaRole.Link, new() { Name = "Chi tiết", Exact = true }).CountAsync());
+        await AssertQualityRowSpacing(panel);
+        await AssertTwoRowSearchLayout(bar, 3, hasReset: true);
+        await page.SetViewportSizeAsync(375, 900);
+        await AssertTwoRowSearchLayout(bar, 3, hasReset: true);
+        await page.SetViewportSizeAsync(1600, 900);
+        await panel.Locator(".table-pagination").GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("IncidentPage=2", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("Hiển thị 21–21", await panel.Locator(".table-pagination").InnerTextAsync());
+        Assert.Contains("IncidentSeverity=High", page.Url);
+        await SelectQualityView(page, "Rfi");
+        var rfi = page.Locator("#quality-rfi");
+        await rfi.Locator("select[name=RfiStatus]").SelectOptionAsync("Closed");
+        await rfi.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("RfiStatus=Closed", StringComparison.Ordinal));
+        Assert.Contains(marker + "-RFI-CLOSED", await rfi.Locator("tbody").InnerTextAsync());
+        Assert.DoesNotContain(marker + "-RFI-OPEN", await rfi.Locator("tbody").InnerTextAsync());
+        Assert.Equal(1, await rfi.Locator("tbody tr").First.Locator("td").Last.GetByRole(AriaRole.Link, new() { Name = "Chi tiết", Exact = true }).CountAsync());
+        await AssertQualityRowSpacing(rfi);
+        Assert.Contains("IncidentSeverity=High", page.Url);
+        await SelectQualityView(page, "Inspection");
+        var inspection = page.Locator("#quality-inspection");
+        await inspection.Locator("select[name=InspectionResult]").SelectOptionAsync("Failed");
+        await inspection.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("InspectionResult=Failed", StringComparison.Ordinal));
+        Assert.Contains("Không đạt", await inspection.Locator("tbody").InnerTextAsync());
+        Assert.DoesNotContain("Chờ nghiệm thu", await inspection.Locator("tbody").InnerTextAsync());
+        Assert.Equal(1, await inspection.Locator("tbody tr").First.Locator("td").Last.GetByRole(AriaRole.Link, new() { Name = "Chi tiết", Exact = true }).CountAsync());
+        await AssertQualityRowSpacing(inspection);
+        Assert.Equal(1, await page.EvaluateAsync<int>("window.qualitySentinel"));
+        await inspection.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
+        await page.WaitForFunctionAsync("() => !location.search.includes('InspectionResult=')");
+        Assert.EndsWith("#quality-inspection", page.Url);
+        Assert.Contains("RfiStatus=Closed", page.Url);
+        Assert.Equal(400, (await context.APIRequest.GetAsync(fixture.BaseUrl + "/Quality?IncidentStatus=999")).Status);
+    }
+
+    [Fact]
+    public async Task DetailInformation_HasOwnTabAndTaskLinksStayPlainAndClickable()
+    {
+        var marker = "T11-INFO-" + Guid.NewGuid().ToString("N")[..8];
+        int taskId, incidentId, rfiId, inspectionId;
+        await using (var db = fixture.OpenDb())
+        {
+            var user = await db.Users.SingleAsync(item => item.Email == fixture.Emails["Admin"]);
+            var task = new TaskEntity { ProjectId = fixture.ActiveId, Title = marker + "-TASK",
+                Status = TaskStatus.PendingInspection };
+            var incident = new Incident { ProjectId = fixture.ActiveId, Task = task, Title = marker + "-INCIDENT",
+                Description = marker + "-DESCRIPTION", ReportedById = user.Id };
+            var rfi = new RfiRequest { ProjectId = fixture.ActiveId, Task = task, Subject = marker + "-RFI",
+                Question = marker + "-QUESTION", CreatedById = user.Id,
+                TaskLinks = [new RfiTaskLink { Task = task, Note = "Công việc liên quan" }] };
+            var inspection = new InspectionRequest { ProjectId = fixture.ActiveId, Task = task,
+                RequestedById = user.Id, ChecklistSummary = marker + "-CHECKLIST" };
+            db.AddRange(incident, rfi, inspection);
+            await db.SaveChangesAsync();
+            taskId = task.Id; incidentId = incident.Id; rfiId = rfi.Id; inspectionId = inspection.Id;
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Admin");
+        foreach (var (kind, id, summary, count) in new[] {
+            ("Incident", incidentId, marker + "-DESCRIPTION", 1),
+            ("Rfi", rfiId, marker + "-QUESTION", 2),
+            ("Inspection", inspectionId, marker + "-CHECKLIST", 1) })
+        {
+            await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{id}?kind={kind}");
+            var info = page.Locator("#quality-detail-info");
+            var tablist = page.GetByRole(AriaRole.Tablist, new() { Name = "Các mục chi tiết hồ sơ" });
+            Assert.Contains("nav-tabs", await tablist.GetAttributeAsync("class"));
+            Assert.DoesNotContain("nav-pills", await tablist.GetAttributeAsync("class"));
+            var infoTab = tablist.GetByRole(AriaRole.Tab, new() { Name = "Chi tiết hồ sơ" });
+            Assert.Equal("true", await infoTab.GetAttributeAsync("aria-selected"));
+            Assert.Equal("quality-detail-info", await infoTab.GetAttributeAsync("aria-controls"));
+            Assert.Equal("quality-detail-info-tab", await info.GetAttributeAsync("aria-labelledby"));
+            Assert.Equal(1, await info.Locator(".card > .card-body").CountAsync());
+            Assert.True(await info.IsVisibleAsync());
+            Assert.Contains(summary, await info.InnerTextAsync());
+            var labels = kind switch
+            {
+                "Incident" => new[] { "Mã hồ sơ:", "Dự án:", "Trạng thái:", "Phân loại:", "Mức độ ảnh hưởng:",
+                    "Độ ưu tiên:", "Vị trí / khu vực:", "Thời điểm xảy ra:", "Hạn xử lý:", "Người lập:",
+                    "Người xử lý:", "Công việc:", "Phạm vi hồ sơ:", "Mô tả:", "Nguyên nhân:", "Khắc phục:", "Thời điểm khắc phục:" },
+                "Rfi" => new[] { "Mã hồ sơ:", "Dự án:", "Trạng thái:", "Câu hỏi:", "Người lập:",
+                    "Thời điểm tạo:", "Người trả lời:", "Hạn phản hồi:", "Thời điểm đóng:",
+                    "Công việc chính:", "Công việc liên quan:", "Ghi chú công việc:" },
+                _ => new[] { "Mã hồ sơ:", "Dự án:", "Trạng thái:", "Công việc:", "WBS:",
+                    "Vị trí / khu vực:", "Lịch kiểm tra:", "Người yêu cầu:", "Thời điểm yêu cầu:",
+                    "Nội dung kiểm tra:", "Kết quả:", "Khắc phục:" }
+            };
+            var rows = await info.Locator(".card-body > p").AllInnerTextsAsync();
+            foreach (var label in labels)
+                Assert.Single(rows, row => row.StartsWith(label, StringComparison.Ordinal));
+            Assert.All(rows, row => Assert.DoesNotContain("·", row));
+            Assert.False(await page.Locator("#quality-detail-overview").IsVisibleAsync());
+            Assert.Equal(0, await page.Locator("main > h2").CountAsync());
+            var links = info.Locator($"a[href='/Tasks/Details/{taskId}']");
+            Assert.Equal(count, await links.CountAsync());
+            foreach (var link in await links.AllAsync())
+            {
+                Assert.Equal(marker + "-TASK", await link.InnerTextAsync());
+                Assert.True(await link.EvaluateAsync<bool>(@"link => {
+                    const style = getComputedStyle(link), parent = getComputedStyle(link.parentElement);
+                    return style.color === parent.color && Number(style.fontWeight) === 400 &&
+                        style.textDecorationLine === 'none';
+                }"));
+                await link.HoverAsync();
+                Assert.Equal(await link.EvaluateAsync<string>("el => getComputedStyle(el.parentElement).color"),
+                    await link.EvaluateAsync<string>("el => getComputedStyle(el).color"));
+            }
+            await infoTab.FocusAsync();
+            await infoTab.PressAsync("ArrowRight");
+            Assert.False(await info.IsVisibleAsync());
+            Assert.EndsWith("#quality-detail-overview", page.Url);
+            Assert.Equal("false", await infoTab.GetAttributeAsync("aria-selected"));
+            Assert.Equal("true", await page.Locator("[data-quality-detail-tab=quality-detail-overview]").GetAttributeAsync("aria-selected"));
+            Assert.True(await page.Locator("[data-quality-detail-tab=quality-detail-overview]").EvaluateAsync<bool>("el => document.activeElement === el"));
+            await page.Locator("[data-quality-detail-tab=quality-detail-overview]").PressAsync("End");
+            var lastTab = tablist.GetByRole(AriaRole.Tab).Last;
+            Assert.Equal("true", await lastTab.GetAttributeAsync("aria-selected"));
+            await lastTab.PressAsync("Home");
+            Assert.Equal("true", await infoTab.GetAttributeAsync("aria-selected"));
+            await page.ReloadAsync();
+            await info.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+            await page.WaitForURLAsync(url => url.EndsWith("#quality-detail-info", StringComparison.Ordinal));
+            Assert.Equal("page", await page.Locator("[data-quality-detail-tab=quality-detail-info]").GetAttributeAsync("aria-current"));
+        }
+        Assert.Equal(200, (await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Tasks/Details/{taskId}")).Status);
+    }
+
+    [Fact]
+    public async Task DetailTabs_FilterIndependentlyAndKeepStateAcrossActions()
+    {
+        var marker = "T11-DETAIL-" + Guid.NewGuid().ToString("N")[..8];
+        int id;
+        await using (var db = fixture.OpenDb())
+        {
+            var user = await db.Users.SingleAsync(item => item.Email == fixture.Emails["Admin"]);
+            var incident = new Incident { ProjectId = fixture.ActiveId, Title = marker, Description = marker,
+                ReportedById = user.Id, Status = IncidentStatus.InProgress };
+            for (var index = 0; index < 21; index++)
+                incident.History.Add(new IncidentHistory { ActionType = "Assign", ActorDisplayName = "Test",
+                    ChangedById = user.Id, FromStatus = IncidentStatus.Open, ToStatus = IncidentStatus.InProgress,
+                    Note = marker + "-MATCH" });
+            incident.History.Add(new IncidentHistory { ActionType = "Close", ActorDisplayName = "Test",
+                ChangedById = user.Id, FromStatus = IncidentStatus.InProgress, ToStatus = IncidentStatus.Closed,
+                Note = marker + "-OTHER" });
+            db.Incidents.Add(incident);
+            db.PunchListItems.AddRange(
+                new PunchListItem { Incident = incident, Description = marker + "-OPEN", Status = PunchListStatus.Open },
+                new PunchListItem { Incident = incident, Description = marker + "-VERIFIED", Status = PunchListStatus.Verified });
+            for (var index = 0; index < 21; index++)
+                db.PunchListItems.Add(new PunchListItem { Incident = incident, Description = marker + "-PAGE-" + index,
+                    Status = PunchListStatus.InProgress });
+            await db.SaveChangesAsync();
+            id = incident.Id;
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Admin");
+        await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{id}?kind=Incident&returnUrl=%2FQuality%3Fkeyword%3Dtest");
+        await page.EvaluateAsync("window.detailSentinel = 1");
+        Assert.Equal(5, await page.Locator("[data-quality-detail-tab]").CountAsync());
+        var back = page.GetByRole(AriaRole.Link, new() { Name = "Quay lại", Exact = true });
+        Assert.Contains("btn-secondary", await back.GetAttributeAsync("class"));
+        Assert.Contains("w-auto", await back.GetAttributeAsync("class"));
+        await page.Locator("[data-quality-detail-tab=quality-detail-history]").ClickAsync();
+        var history = page.Locator("#quality-detail-history");
+        await history.Locator("select[name=incidentHistoryStatus]").SelectOptionAsync("InProgress");
+        await history.Locator("input[type=search]").FillAsync(marker);
+        Assert.DoesNotContain("incidentHistoryStatus", page.Url);
+        await history.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("incidentHistoryStatus=InProgress", StringComparison.Ordinal));
+        Assert.Contains("trên tổng 21 mục", await history.Locator(".table-pagination").InnerTextAsync());
+        Assert.DoesNotContain(marker + "-OTHER", await history.Locator("#incident-history").InnerTextAsync());
+        await page.SetViewportSizeAsync(320, 900);
+        await AssertTwoRowSearchLayout(history.Locator(".table-search-bar"), 1, hasReset: true);
+        Assert.True(await history.Locator("#incident-history").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth"));
+        await history.Locator(".table-pagination").GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("incidentHistoryPage=2", StringComparison.OrdinalIgnoreCase));
+        await page.Locator("[data-quality-detail-tab=quality-detail-punch]").ClickAsync();
+        var punch = page.Locator("#quality-detail-punch");
+        var add = punch.Locator("form[action$='/SavePunchItem']").Filter(new() { Has = page.Locator("textarea[name=Description]") });
+        await add.Locator("textarea[name=Description]").FillAsync("Không lưu");
+        await punch.Locator("select[name=punchStatus]").SelectOptionAsync("InProgress");
+        await punch.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("punchStatus=InProgress", StringComparison.Ordinal));
+        await punch.Locator(".table-pagination").GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("punchPage=2", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("Không lưu", await add.Locator("textarea[name=Description]").InputValueAsync());
+        Assert.True(await punch.EvaluateAsync<bool>("panel => panel.lastElementChild.matches('.table-pagination')"));
+        await punch.Locator("select[name=punchStatus]").SelectOptionAsync("Open");
+        await punch.Locator("input[type=search]").FillAsync(marker);
+        await punch.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("punchStatus=Open", StringComparison.Ordinal));
+        Assert.Contains("incidentHistoryPage=2", page.Url, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(marker + "-OPEN", await punch.Locator("#punch-list").InnerTextAsync());
+        Assert.DoesNotContain(marker + "-VERIFIED", await punch.Locator("#punch-list").InnerTextAsync());
+        Assert.Equal("Không lưu", await add.Locator("textarea[name=Description]").InputValueAsync());
+        Assert.True(await punch.EvaluateAsync<bool>(@"panel => {
+            const form = panel.querySelector('form:has(textarea[name=Description])');
+            const pagination = panel.querySelector('.table-pagination');
+            return panel.lastElementChild === pagination &&
+                !!(form.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }"));
+        foreach (var width in new[] { 320, 375, 1440 })
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            await AssertTwoRowSearchLayout(punch.Locator(".table-search-bar"), 1, hasReset: true);
+            var overflow = await page.EvaluateAsync<string>(@"() => {
+                const width = document.documentElement.clientWidth;
+                return document.documentElement.scrollWidth <= width ? '' : JSON.stringify({ width, scroll: document.documentElement.scrollWidth, body: document.body.scrollWidth, scrollX: window.scrollX, offenders: [...document.querySelectorAll('body *')]
+                    .filter(element => element.getBoundingClientRect().right + window.scrollX > width + 1)
+                    .slice(0, 15).map(element => [element.tagName, element.className, Math.round(element.getBoundingClientRect().right),
+                        element.parentElement.className, getComputedStyle(element.parentElement).overflowX,
+                        element.parentElement.clientWidth, element.parentElement.scrollWidth]) });
+            }");
+            Assert.True(string.IsNullOrEmpty(overflow), overflow);
+        }
+        await add.GetByRole(AriaRole.Link, new() { Name = "Hủy", Exact = true }).ClickAsync();
+        Assert.Equal("", await add.Locator("textarea[name=Description]").InputValueAsync());
+        await add.Locator("textarea[name=Description]").FillAsync(marker + "-NEW");
+        await add.GetByRole(AriaRole.Button, new() { Name = "Thêm đầu việc" }).ClickAsync();
+        await page.WaitForLoadStateAsync(LoadState.Load);
+        await page.WaitForURLAsync(url => url.EndsWith("#quality-detail-punch", StringComparison.Ordinal));
+        Assert.Contains("punchStatus=Open", page.Url);
+        Assert.Contains("incidentHistoryPage=2", page.Url, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(marker + "-NEW", await page.Locator("#punch-list").InnerTextAsync());
+        await page.SetViewportSizeAsync(320, 900);
+        await page.Locator("[data-quality-detail-tab=quality-detail-evidence]").ClickAsync();
+        var evidence = page.Locator("#quality-detail-evidence");
+        Assert.Equal(1, await evidence.Locator("select[name=evidenceStatus]").CountAsync());
+        var evidenceForm = evidence.Locator("form[action$='/LinkDocument']");
+        Assert.True(await evidence.EvaluateAsync<bool>(@"panel => {
+            const form = panel.querySelector('form[action$=""/LinkDocument""]');
+            const pagination = panel.querySelector('.table-pagination');
+            return panel.lastElementChild === pagination &&
+                !!(form.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING);
+        }"));
+        await evidenceForm.Locator("input[name=Note]").FillAsync("Ghi chú chưa lưu");
+        await evidence.Locator("input[type=search]").FillAsync("không tìm thấy");
+        await evidence.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("evidenceKeyword=", StringComparison.Ordinal));
+        await AssertTwoRowSearchLayout(evidence.Locator(".table-search-bar"), 1, hasReset: true);
+        Assert.Contains("punchStatus=Open", page.Url);
+        Assert.Contains("Không tìm thấy dữ liệu", await evidence.InnerTextAsync());
+        Assert.Equal("Ghi chú chưa lưu", await evidenceForm.Locator("input[name=Note]").InputValueAsync());
+        Assert.True(await evidence.EvaluateAsync<bool>("panel => panel.lastElementChild.matches('.table-pagination')"));
+        await evidence.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("evidenceKeyword=", StringComparison.Ordinal));
+        Assert.Contains("punchStatus=Open", page.Url);
+        await page.ReloadAsync();
+        await page.Locator("#quality-detail-evidence").WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        Assert.EndsWith("#quality-detail-evidence", page.Url);
+    }
+
+    [Fact]
+    public async Task RfiDetail_HistoryAndResponsesHaveIndependentFilters()
+    {
+        var marker = "T11-RFI-TABS-" + Guid.NewGuid().ToString("N")[..8];
+        int id;
+        await using (var db = fixture.OpenDb())
+        {
+            var user = await db.Users.SingleAsync(item => item.Email == fixture.Emails["Admin"]);
+            var rfi = new RfiRequest { ProjectId = fixture.ActiveId, CreatedById = user.Id,
+                Subject = marker, Question = marker };
+            rfi.Responses.Add(new RfiResponse { RevisionNo = 1, ResponseText = marker + "-ACCEPTED",
+                ActorDisplayName = "Test", IsAccepted = true });
+            rfi.Responses.Add(new RfiResponse { RevisionNo = 2, ResponseText = marker + "-PENDING",
+                ActorDisplayName = "Test", IsAccepted = false });
+            rfi.History.Add(new RfiHistory { ActionType = "Close", ActorDisplayName = "Test", ChangedById = user.Id,
+                FromStatus = RfiStatus.Answered, ToStatus = RfiStatus.Closed, Note = marker + "-CLOSED" });
+            rfi.History.Add(new RfiHistory { ActionType = "Assign", ActorDisplayName = "Test", ChangedById = user.Id,
+                FromStatus = RfiStatus.Open, ToStatus = RfiStatus.Open, Note = marker + "-OPEN" });
+            for (var index = 3; index <= 22; index++)
+            {
+                rfi.Responses.Add(new RfiResponse { RevisionNo = index, ResponseText = marker + "-PENDING-" + index,
+                    ActorDisplayName = "Test", IsAccepted = false });
+                rfi.History.Add(new RfiHistory { ActionType = "Close", ActorDisplayName = "Test", ChangedById = user.Id,
+                    FromStatus = RfiStatus.Answered, ToStatus = RfiStatus.Closed, Note = marker + "-CLOSED-" + index });
+            }
+            db.RfiRequests.Add(rfi);
+            await db.SaveChangesAsync();
+            id = rfi.Id;
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Admin");
+        await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{id}?kind=Rfi#quality-detail-history");
+        var panel = page.Locator("#quality-detail-history");
+        await panel.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        await page.EvaluateAsync("window.rfiHistorySentinel = true");
+        var responsesPanel = panel.Locator("#quality-rfi-responses-panel");
+        var historyPanel = panel.Locator("#quality-rfi-history-panel");
+        var responsesTab = panel.GetByRole(AriaRole.Tab, new() { Name = "Các phiên bản phản hồi" });
+        var historyTab = panel.GetByRole(AriaRole.Tab, new() { Name = "Lịch sử RFI" });
+        Assert.Equal(2, await panel.Locator("[data-quality-rfi-tab]").CountAsync());
+        Assert.True(await responsesPanel.IsVisibleAsync());
+        Assert.False(await historyPanel.IsVisibleAsync());
+        Assert.Equal("true", await responsesTab.GetAttributeAsync("aria-selected"));
+        foreach (var child in new[] { responsesPanel, historyPanel })
+            Assert.True(await child.EvaluateAsync<bool>("el => el.lastElementChild.matches('.table-pagination')"));
+        Assert.Equal(0, await page.Locator("[data-quality-detail-tab=quality-detail-punch]").CountAsync());
+        var responses = responsesPanel.Locator(".table-search-bar");
+        await responses.Locator("select[name=responseAccepted]").SelectOptionAsync("no");
+        Assert.DoesNotContain("responseAccepted=", page.Url);
+        await responses.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("responseAccepted=no", StringComparison.Ordinal));
+        Assert.EndsWith("#quality-detail-rfi-responses", page.Url);
+        Assert.Contains(marker + "-PENDING", await panel.Locator("#rfi-responses").InnerTextAsync());
+        Assert.DoesNotContain(marker + "-ACCEPTED", await panel.Locator("#rfi-responses").InnerTextAsync());
+        await page.SetViewportSizeAsync(320, 900);
+        await AssertTwoRowSearchLayout(responses, 1, hasReset: true);
+        await responsesPanel.Locator(".table-pagination").GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("responsePage=2", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("responseAccepted=no", page.Url);
+        Assert.Equal("2", await responsesPanel.Locator(".table-pagination [aria-current=page]").InnerTextAsync());
+        await historyTab.ClickAsync();
+        Assert.EndsWith("#quality-detail-rfi-history", page.Url);
+        Assert.True(await historyPanel.IsVisibleAsync());
+        Assert.False(await responsesPanel.IsVisibleAsync());
+        Assert.Equal("true", await historyTab.GetAttributeAsync("aria-selected"));
+        var history = historyPanel.Locator(".table-search-bar");
+        await history.Locator("select[name=rfiHistoryStatus]").SelectOptionAsync("Closed");
+        Assert.DoesNotContain("rfiHistoryStatus=", page.Url);
+        await history.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("rfiHistoryStatus=Closed", StringComparison.Ordinal));
+        Assert.EndsWith("#quality-detail-rfi-history", page.Url);
+        await AssertTwoRowSearchLayout(history, 1, hasReset: true);
+        Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+        Assert.Contains(marker + "-CLOSED", await panel.Locator("#rfi-history").InnerTextAsync());
+        Assert.DoesNotContain(marker + "-OPEN", await panel.Locator("#rfi-history").InnerTextAsync());
+        Assert.Contains("responseAccepted=no", page.Url);
+        Assert.Contains("responsePage=2", page.Url, StringComparison.OrdinalIgnoreCase);
+        await historyPanel.Locator(".table-pagination").GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("rfiHistoryPage=2", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains("responsePage=2", page.Url, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("2", await historyPanel.Locator(".table-pagination [aria-current=page]").InnerTextAsync());
+        Assert.EndsWith("#quality-detail-rfi-history", page.Url);
+        Assert.True(await page.EvaluateAsync<bool>("window.rfiHistorySentinel === true"));
+        await page.ReloadAsync();
+        Assert.True(await historyPanel.IsVisibleAsync());
+        Assert.False(await responsesPanel.IsVisibleAsync());
+        Assert.Equal("2", await historyPanel.Locator(".table-pagination [aria-current=page]").InnerTextAsync());
+        await page.Locator("[data-quality-detail-tab=quality-detail-info]").ClickAsync();
+        await page.Locator("[data-quality-detail-tab=quality-detail-history]").ClickAsync();
+        Assert.True(await historyPanel.IsVisibleAsync());
+        await historyTab.FocusAsync();
+        await historyTab.PressAsync("ArrowLeft");
+        Assert.True(await responsesPanel.IsVisibleAsync());
+        Assert.Contains("responsePage=2", page.Url, StringComparison.OrdinalIgnoreCase);
+        await page.EvaluateAsync("history.back()");
+        await page.WaitForFunctionAsync("() => location.hash === '#quality-detail-rfi-history'");
+        await historyPanel.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        await page.EvaluateAsync("history.forward()");
+        await page.WaitForFunctionAsync("() => location.hash === '#quality-detail-rfi-responses'", null, new() { Timeout = 8000 });
+        await responsesPanel.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        Assert.EndsWith("#quality-detail-rfi-responses", page.Url);
+        await historyTab.ClickAsync();
+        await history.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("rfiHistoryStatus=", StringComparison.Ordinal));
+        Assert.Contains("responseAccepted=no", page.Url);
+        Assert.EndsWith("#quality-detail-rfi-history", page.Url);
+        Assert.Equal("", await history.Locator("select[name=rfiHistoryStatus]").InputValueAsync());
+        Assert.Contains("trên tổng 22 mục", await historyPanel.Locator(".table-pagination").InnerTextAsync());
+        await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{id}?kind=Rfi#rfi-history");
+        Assert.True(await historyPanel.IsVisibleAsync());
+    }
+
+    [Fact]
+    public async Task QualityForms_CancelWithoutSavingAndKeepListState()
+    {
+        var marker = "T11-CANCEL-" + Guid.NewGuid().ToString("N")[..8];
+        int incidentId, rfiId, inspectionId;
+        await using (var db = fixture.OpenDb())
+        {
+            var user = await db.Users.SingleAsync(item => item.Email == fixture.Emails["Site Manager"]);
+            var incident = new Incident { ProjectId = fixture.ActiveId, Title = marker, Description = marker,
+                ReportedById = user.Id, Status = IncidentStatus.InProgress };
+            var rfi = new RfiRequest { ProjectId = fixture.ActiveId, Subject = marker, Question = marker, CreatedById = user.Id };
+            var task = new TaskEntity { ProjectId = fixture.ActiveId, Title = marker, Status = TaskStatus.PendingInspection };
+            var inspection = new InspectionRequest { ProjectId = fixture.ActiveId, Task = task, RequestedById = user.Id };
+            db.AddRange(incident, rfi, inspection);
+            await db.SaveChangesAsync();
+            incidentId = incident.Id; rfiId = rfi.Id; inspectionId = inspection.Id;
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Admin");
+        var posts = 0;
+        page.Request += (_, request) => {
+            if (request.Method == "POST" && new Uri(request.Url).AbsolutePath.StartsWith("/Quality", StringComparison.OrdinalIgnoreCase))
+                Interlocked.Increment(ref posts);
+        };
+        var list = $"/Quality?keyword={marker}&ProjectId={fixture.ActiveId}#quality-incident";
+        foreach (var (link, field) in new[] { ("Tạo sự cố", "#Title"), ("Tạo RFI", "#Subject"), ("Tạo nghiệm thu", "#ChecklistSummary") })
+        {
+            await page.GotoAsync(fixture.BaseUrl + list);
+            await page.GetByRole(AriaRole.Link, new() { Name = link, Exact = true }).ClickAsync();
+            await page.Locator(field).FillAsync("Không lưu");
+            var form = page.Locator("main form[method=post]");
+            Assert.True(await form.EvaluateAsync<bool>(@"form => {
+                const button = form.querySelector('button[type=submit]'), cancel = button?.nextElementSibling;
+                const valid = element => {
+                    const style = getComputedStyle(element), range = document.createRange();
+                    range.selectNodeContents(element);
+                    return style.color === 'rgb(255, 255, 255)' && style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                        Math.abs(element.getBoundingClientRect().width - range.getBoundingClientRect().width -
+                            parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) -
+                            parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)) < 2;
+                };
+                return cancel?.textContent.trim() === 'Hủy' && valid(button) && valid(cancel) &&
+                    Math.abs(button.getBoundingClientRect().top - cancel.getBoundingClientRect().top) < 1;
+            }"));
+            await form.GetByRole(AriaRole.Link, new() { Name = "Hủy", Exact = true }).ClickAsync();
+            await page.WaitForLoadStateAsync(LoadState.Load);
+            await page.WaitForURLAsync(url => url.Contains("keyword=" + marker, StringComparison.Ordinal) &&
+                url.EndsWith("#quality-incident", StringComparison.Ordinal));
+        }
+        foreach (var (kind, id) in new[] { ("Incident", incidentId), ("Rfi", rfiId), ("Inspection", inspectionId) })
+        {
+            var detail = $"/Quality/Details/{id}?kind={kind}&returnUrl={Uri.EscapeDataString(list)}";
+            await page.GotoAsync(fixture.BaseUrl + detail);
+            await page.Locator("[data-quality-detail-tab=quality-detail-overview]").ClickAsync();
+            Assert.True(await page.Locator("main form[method=post]").EvaluateAllAsync<bool>(@"forms =>
+                forms.length > 0 && forms.every(form => [...form.querySelectorAll('button[type=submit], button:not([type])')]
+                    .every(button => button.nextElementSibling?.textContent.trim() === 'Hủy' &&
+                        getComputedStyle(button).color === 'rgb(255, 255, 255)' &&
+                        !button.className.includes('outline')))"));
+            var firstForm = page.Locator("main form[method=post]").First;
+            await firstForm.GetByRole(AriaRole.Link, new() { Name = "Hủy", Exact = true }).First.ClickAsync();
+            Assert.Contains("returnUrl=", page.Url);
+        }
+        await page.GotoAsync(fixture.BaseUrl + "/Quality/CreateIncident?returnUrl=https%3A%2F%2Fexample.com");
+        Assert.Equal("/Quality", await page.GetByRole(AriaRole.Link, new() { Name = "Hủy", Exact = true }).GetAttributeAsync("href"));
+        Assert.Equal(0, posts);
+    }
+
     [Theory]
     [InlineData("Admin", true, true, true, true, true)]
     [InlineData("Project Director", true, true, true, true, true)]
@@ -93,7 +664,28 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             Assert.Equal(createIncident ? 1 : 0, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo sự cố", Exact = true }).CountAsync());
             Assert.Equal(createRfi ? 1 : 0, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo RFI", Exact = true }).CountAsync());
             Assert.Equal(recordInspection ? 1 : 0, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo nghiệm thu", Exact = true }).CountAsync());
-            var html = await page.Locator("main").InnerTextAsync();
+            Assert.Equal(1, await page.Locator("[data-quality-tab=quality-incident]").CountAsync());
+            Assert.Equal(viewRfi ? 1 : 0, await page.Locator("[data-quality-tab=quality-rfi]").CountAsync());
+            Assert.Equal(1, await page.Locator("[data-quality-tab=quality-inspection]").CountAsync());
+            Assert.True(await page.Locator("h1").EvaluateAsync<bool>(@"heading => {
+                const buttons = [...heading.parentElement.querySelectorAll('a.btn')];
+                return buttons.every((button, index) => {
+                    const style = getComputedStyle(button), rect = button.getBoundingClientRect();
+                    const range = document.createRange();
+                    range.selectNodeContents(button);
+                    return style.color === 'rgb(255, 255, 255)' && style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                        Math.abs(rect.width - range.getBoundingClientRect().width - parseFloat(style.paddingLeft) -
+                            parseFloat(style.paddingRight) - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)) < 2 &&
+                        (!index || rect.left - buttons[index - 1].getBoundingClientRect().right >= 7);
+                });
+            }"));
+            var matching = await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Quality?Keyword={marker}&IncidentStatus=Open&IncidentSeverity=Medium");
+            var matchingHtml = await matching.TextAsync();
+            Assert.Equal(role != "Client Representative", matchingHtml.Contains($"{marker}-INCIDENT", StringComparison.Ordinal));
+            Assert.Equal(role == "Admin", matchingHtml.Contains($"{marker}-OUTSIDE", StringComparison.Ordinal));
+            var excluded = await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Quality?Keyword={marker}&IncidentStatus=Open&IncidentSeverity=High");
+            Assert.DoesNotContain($"{marker}-INCIDENT", await excluded.TextAsync());
+            var html = await page.Locator("main").TextContentAsync() ?? "";
             Assert.Equal(role != "Client Representative", html.Contains($"{marker}-INCIDENT", StringComparison.Ordinal));
             Assert.Equal(viewRfi, html.Contains($"{marker}-RFI", StringComparison.Ordinal));
             Assert.Contains($"{marker}-TASK", html);
@@ -103,10 +695,37 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
                 (await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Quality/Details/{rfiId}?kind=Rfi", new() { MaxRedirects = 0 })).Status);
             Assert.Equal(role == "Admin" ? 200 : 404,
                 (await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Quality/Details/{outsideId}?kind=Incident", new() { MaxRedirects = 0 })).Status);
+            if (viewRfi)
+            {
+                await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{rfiId}?kind=Rfi#quality-detail-history");
+                Assert.Equal(2, await page.Locator("[data-quality-rfi-tab]").CountAsync());
+                await page.Locator("[data-quality-rfi-tab=quality-detail-rfi-history]").ClickAsync();
+                Assert.True(await page.Locator("#quality-rfi-history-panel").IsVisibleAsync());
+            }
             await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{pendingId}?kind=Inspection");
+            Assert.Equal(5, await page.Locator("[data-quality-detail-tab]").CountAsync());
             Assert.Equal(recordInspection ? 1 : 0, await page.Locator("form[action$='/RecordInspection']").CountAsync());
             Assert.Equal(0, await page.GetByRole(AriaRole.Link, new() { Name = "In / Xuất PDF biên bản A4" }).CountAsync());
+            foreach (var panelId in new[] { "quality-detail-evidence", "quality-detail-punch" })
+            {
+                var detailPanel = page.Locator($"#{panelId}");
+                Assert.True(await detailPanel.EvaluateAsync<bool>(@"panel => {
+                    const pagination = panel.querySelector('.table-pagination');
+                    const form = panel.querySelector('form.card');
+                    return panel.lastElementChild === pagination &&
+                        (!form || !!(form.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING));
+                }"));
+            }
+            await page.Locator("[data-quality-detail-tab=quality-detail-evidence]").ClickAsync();
+            await page.EvaluateAsync("window.qualityPaginationCheck = true");
+            var evidencePanel = page.Locator("#quality-detail-evidence");
+            await evidencePanel.Locator("input[type=search]").FillAsync(marker);
+            await evidencePanel.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+            await page.WaitForURLAsync($"**/*evidenceKeyword={marker}*");
+            Assert.True(await page.EvaluateAsync<bool>("window.qualityPaginationCheck === true"));
+            Assert.True(await evidencePanel.EvaluateAsync<bool>("panel => panel.lastElementChild.matches('.table-pagination')"));
             await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{acceptedId}?kind=Inspection");
+            await page.Locator("[data-quality-detail-tab=quality-detail-overview]").ClickAsync();
             Assert.Equal(print ? 1 : 0, await page.GetByRole(AriaRole.Link, new() { Name = "In / Xuất PDF biên bản A4" }).CountAsync());
             var printed = await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Quality/Print/{acceptedId}", new() { MaxRedirects = 0 });
             Assert.Equal(print ? 200 : 302, printed.Status);
@@ -144,6 +763,7 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         int id;
         await using (var db = fixture.OpenDb()) id = (await db.Incidents.SingleAsync(item => item.Title == marker)).Id;
         await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{id}?kind=Incident");
+        await page.Locator("[data-quality-detail-tab=quality-detail-overview]").ClickAsync();
         Assert.Contains("UTC+07", await page.Locator("main").InnerTextAsync());
         var assign = page.Locator("form[action$='/UpdateIncident']:has(input[name=Action][value=Assign])");
         string workerId;
@@ -151,6 +771,7 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await assign.Locator("select[name=AssignedToId]").SelectOptionAsync(workerId);
         await assign.Locator("input[name=DueAt]").FillAsync(DateTime.UtcNow.AddHours(7).AddDays(1).ToString("yyyy-MM-ddTHH:mm"));
         await assign.GetByRole(AriaRole.Button, new() { Name = "Phân công xử lý" }).ClickAsync();
+        await page.Locator(".alert-success").WaitForAsync();
         Assert.Equal(1, await page.Locator(".alert-success").CountAsync());
         await using (var db = fixture.OpenDb())
         {
@@ -172,8 +793,11 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await page.Locator("#Response").FillAsync("Đã làm rõ thông số");
         await page.GetByRole(AriaRole.Button, new() { Name = "Lưu phản hồi" }).ClickAsync();
         await page.GotoAsync($"{fixture.BaseUrl}/Quality/Details/{id}?kind=Rfi");
+        await page.Locator("[data-quality-detail-tab=quality-detail-history]").ClickAsync();
         Assert.Contains("Đã làm rõ thông số", await page.Locator("main").InnerTextAsync());
+        await page.Locator("[data-quality-detail-tab=quality-detail-overview]").ClickAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Chấp nhận phản hồi mới nhất và đóng" }).ClickAsync();
+        await page.Locator(".alert-success").WaitForAsync();
         Assert.Equal(1, await page.Locator(".alert-success").CountAsync());
         await using var verify = fixture.OpenDb();
         Assert.Equal(RfiStatus.Closed, (await verify.RfiRequests.SingleAsync(item => item.Id == id)).Status);
@@ -224,6 +848,7 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await using var verifierContext = await fixture.Browser.NewContextAsync();
         var page = await fixture.LoginAsync(verifierContext, "Supervising Engineer");
         await page.GotoAsync(url);
+        await page.Locator("[data-quality-detail-tab=quality-detail-overview]").ClickAsync();
         var record = page.Locator("form[action$='/RecordInspection']");
         await record.Locator("select[name=Result]").SelectOptionAsync("Passed");
         await record.Locator("input[name=Notes]").FillAsync("Đạt yêu cầu kỹ thuật");
@@ -253,9 +878,16 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
                 versionId = document.Versions.Single().Id;
             }
             await page.ReloadAsync();
+            await page.Locator("[data-quality-detail-tab=quality-detail-evidence]").ClickAsync();
             var evidence = page.Locator("form[action$='/LinkDocument']");
             await evidence.Locator("select[name=DocumentVersionId]").SelectOptionAsync(versionId.ToString());
             await evidence.GetByRole(AriaRole.Button, new() { Name = "Liên kết minh chứng" }).ClickAsync();
+            var evidencePanel = page.Locator("#quality-detail-evidence");
+            await evidencePanel.Locator("select[name=evidenceStatus]").SelectOptionAsync("Approved");
+            await evidencePanel.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+            await page.WaitForURLAsync(url => url.Contains("evidenceStatus=Approved", StringComparison.Ordinal));
+            Assert.Contains(marker, await evidencePanel.Locator("#quality-evidence").InnerTextAsync());
+            await page.Locator("[data-quality-detail-tab=quality-detail-punch]").ClickAsync();
             var add = page.Locator("form[action$='/SavePunchItem']").Filter(new() { Has = page.Locator("textarea[name=Description]") });
             await add.Locator("textarea[name=Description]").FillAsync("Hoàn thiện tồn tại");
             await add.GetByRole(AriaRole.Button, new() { Name = "Thêm đầu việc" }).ClickAsync();
@@ -263,6 +895,7 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await assign.Locator("select[name=AssignedToId]").SelectOptionAsync(workerId);
             await assign.Locator("input[name=DueDate]").FillAsync(DateTime.UtcNow.AddHours(7).AddDays(1).ToString("yyyy-MM-ddTHH:mm"));
             await assign.GetByRole(AriaRole.Button, new() { Name = "Phân công / chuyển giao" }).ClickAsync();
+            await page.Locator("[data-quality-detail-tab=quality-detail-overview]").ClickAsync();
             var acceptance = page.Locator("form[action$='/AcceptInspection']");
             await acceptance.Locator("select[name=DocumentVersionId]").SelectOptionAsync(versionId.ToString());
             await acceptance.GetByRole(AriaRole.Button, new() { Name = "Xác nhận nghiệm thu chính thức" }).ClickAsync();
@@ -270,17 +903,21 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await using var workerContext = await fixture.Browser.NewContextAsync();
             var workerPage = await fixture.LoginAsync(workerContext, "Worker");
             await workerPage.GotoAsync(url);
+            await workerPage.Locator("[data-quality-detail-tab=quality-detail-punch]").ClickAsync();
             var resolve = workerPage.Locator("form[action$='/SavePunchItem']:has(input[name=Status][value=Resolved])");
             await resolve.Locator("input[name=Note]").FillAsync("Đã hoàn thiện");
             await resolve.GetByRole(AriaRole.Button, new() { Name = "Báo khắc phục" }).ClickAsync();
             Assert.Equal(0, await workerPage.Locator("form[action$='/SavePunchItem']:has(input[name=Status][value=Verified])").CountAsync());
             await page.ReloadAsync();
+            await page.Locator("[data-quality-detail-tab=quality-detail-punch]").ClickAsync();
             var verify = page.Locator("form[action$='/SavePunchItem']:has(input[name=Status][value=Verified])");
             await verify.Locator("input[name=Note]").FillAsync("Đã kiểm tra độc lập");
             await verify.GetByRole(AriaRole.Button, new() { Name = "Xác minh", Exact = true }).ClickAsync();
+            await page.Locator("[data-quality-detail-tab=quality-detail-overview]").ClickAsync();
             acceptance = page.Locator("form[action$='/AcceptInspection']");
             await acceptance.Locator("select[name=DocumentVersionId]").SelectOptionAsync(versionId.ToString());
             await acceptance.GetByRole(AriaRole.Button, new() { Name = "Xác nhận nghiệm thu chính thức" }).ClickAsync();
+            await page.Locator(".alert-success").WaitForAsync();
             Assert.Equal(1, await page.Locator(".alert-success").CountAsync());
             Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "In / Xuất PDF biên bản A4" }).CountAsync());
             await using var check = fixture.OpenDb();

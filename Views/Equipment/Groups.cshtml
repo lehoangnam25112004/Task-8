@@ -1,13 +1,25 @@
-@model ConstructionProjectManagement.ViewModels.EquipmentGroupsViewModel
+@model ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.ViewModels.EquipmentCategoryGroup>
 @using ConstructionProjectManagement.Services
-@{ ViewData["Title"] = "Nhóm thiết bị"; }
-<h1 class="h3 mb-3">Nhóm thiết bị</h1>
+@{
+    ViewData["Title"] = "Nhóm thiết bị";
+    var categories = (Dictionary<string, ConstructionProjectManagement.Models.EquipmentCategory>)ViewBag.Categories;
+    var access = (ConstructionProjectManagement.ViewModels.EquipmentIndexViewModel)ViewBag.Access;
+    var canManage = access.CanManageCatalog;
+    var returnUrl = Context.Request.PathBase.Add(Context.Request.Path) + Context.Request.QueryString;
+}
+<partial name="_Header" model="access" view-data="@(new ViewDataDictionary(ViewData) { ["EquipmentReturnUrl"] = returnUrl })" />
 <partial name="_Tabs" view-data="ViewData" />
-<div class="card"><div class="table-responsive"><table class="table mb-0">
-    <thead><tr><th>Nhóm thiết bị</th><th class="text-center">Số lượng thiết bị</th><th></th></tr></thead>
+<partial name="_TableSearchBar" model="Model.Pagination" />
+<div class="card" id="equipment-groups"><div class="table-responsive"><table class="table mb-0">
+    <thead><tr><th>Nhóm thiết bị</th><th>Mô tả</th><th class="text-center">Số lượng thiết bị</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
     <tbody>
-    @foreach (var group in Model.Groups)
+    @if (Model.Items.Count == 0)
     {
+        <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr>
+    }
+    @foreach (var group in Model.Items)
+    {
+        var category = group.Name is null ? null : categories.GetValueOrDefault(MaterialCategoryService.Normalize(group.Name));
         <tr>
             <td>
                 @if (group.Name is null)
@@ -23,18 +35,26 @@
                     @if (isStoredUngrouped) { <span class="text-muted small ms-1">(giá trị dữ liệu)</span> }
                 }
             </td>
+            <td>@category?.Description</td>
             <td class="text-center"><span class="badge rounded-pill @(group.Count > 0 ? "text-bg-primary" : "bg-light text-secondary border")">@group.Count</span></td>
-            <td class="text-end">
-                @if (group.Name is null)
+            <td>@if (category is not null) { <span class="badge @(category.IsActive ? "text-bg-primary" : "text-bg-secondary")">@(category.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span> }</td>
+            <td class="text-end text-nowrap">
+                @if (canManage && category is not null)
                 {
-                    <a asp-action="Index" asp-route-ungrouped="true" class="btn btn-sm btn-outline-primary" aria-label="Xem thiết bị chưa phân nhóm">Xem thiết bị</a>
-                }
-                else
-                {
-                    <a asp-action="Index" asp-route-group="@group.Name" class="btn btn-sm btn-outline-primary" aria-label="Xem thiết bị nhóm @group.Name">Xem thiết bị</a>
+                    <button type="button" class="btn btn-sm btn-primary text-white w-auto" data-equipment-category-url="@Url.Action("EditCategory", new { id = category.Id })">Sửa</button>
+                    <form asp-action="ToggleCategory" asp-route-id="@category.Id" method="post" class="d-inline" data-equipment-category-toggle>
+                        <input type="hidden" name="concurrencyStamp" value="@category.ConcurrencyStamp" />
+                        <button type="submit" class="btn btn-sm btn-secondary text-white w-auto">@(category.IsActive ? "Ngừng hoạt động" : "Kích hoạt")</button>
+                    </form>
                 }
             </td>
         </tr>
     }
     </tbody>
 </table></div></div>
+<partial name="_TablePagination" model="Model.Pagination" />
+<div id="equipment-category-placeholder" data-groups-url="@Url.Action("Groups")"></div>
+<div id="equipment-category-error" role="alert" hidden></div>
+@section Scripts {
+    <script src="~/js/equipment-categories.js" asp-append-version="true"></script>
+}

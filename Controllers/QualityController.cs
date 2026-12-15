@@ -1,4 +1,5 @@
 using ConstructionProjectManagement.Data;
+using ConstructionProjectManagement.Helpers;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
@@ -6,6 +7,7 @@ using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Task = System.Threading.Tasks.Task;
 using TaskStatus = ConstructionProjectManagement.Models.TaskStatus;
@@ -34,6 +36,14 @@ public class QualityController(
             rfiQuery = rfiQuery.Where(item => item.ProjectId == search.ProjectId);
             inspectionQuery = inspectionQuery.Where(item => item.ProjectId == search.ProjectId);
         }
+        if (search.IncidentStatus.HasValue)
+            incidentQuery = incidentQuery.Where(item => item.Status == search.IncidentStatus);
+        if (search.IncidentSeverity.HasValue)
+            incidentQuery = incidentQuery.Where(item => item.Severity == search.IncidentSeverity);
+        if (search.RfiStatus.HasValue)
+            rfiQuery = rfiQuery.Where(item => item.Status == search.RfiStatus);
+        if (search.InspectionResult.HasValue)
+            inspectionQuery = inspectionQuery.Where(item => item.Result == search.InspectionResult);
         if (!string.IsNullOrWhiteSpace(search.Keyword))
         {
             var keyword = search.Keyword.Trim();
@@ -171,6 +181,8 @@ public class QualityController(
         var result = await qualityService.RespondRfiAsync(id, model, userId, access.Roles, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã ghi nhận phản hồi RFI." : result.Error!;
+        if (TryDetailReturnUrl(QualityRecordKind.Rfi, id, Request.Query["returnUrl"].ToString(), out var detailUrl))
+            return LocalRedirect(detailUrl);
         return RedirectToAction(nameof(Index));
     }
 
@@ -228,21 +240,93 @@ public class QualityController(
         if (!ModelState.IsValid)
         {
             TempData["ErrorMessage"] = "Dữ liệu nghiệm thu không hợp lệ.";
-            return RedirectToAction(nameof(Index));
+            return ReturnToDetailOrIndex(QualityRecordKind.Inspection, id);
         }
         var userId = userManager.GetUserId(User);
         if (userId is null) return Challenge();
         var result = await qualityService.RecordInspectionAsync(id, model, userId, access.Roles, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã ghi nhận kết quả nghiệm thu." : result.Error!;
-        return RedirectToAction(nameof(Index));
+        return ReturnToDetailOrIndex(QualityRecordKind.Inspection, id);
     }
 
     public async Task<IActionResult> Details(QualityRecordKind kind, int id, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(kind)) return BadRequest("Loại hồ sơ không hợp lệ.");
         var model = await DetailsModelAsync(kind, id, cancellationToken);
-        return model is null ? NotFound() : View(model);
+        if (model is null) return NotFound();
+        TableFilter Filter(string name, string label, IEnumerable<TableFilterOption> values) =>
+            new(name, label, Request.Query[name].ToString(),
+                [new("", "Tất cả " + label.ToLowerInvariant()), .. values]);
+        var evidenceFilter = Filter("evidenceStatus", "trạng thái", model.Documents
+            .Select(item => item.DocumentVersion.ApprovalStatus).Distinct()
+            .Select(status => new TableFilterOption(status.ToString(), status.DisplayName())));
+        var punchFilter = Filter("punchStatus", "trạng thái", Enum.GetValues<PunchListStatus>()
+            .Select(status => new TableFilterOption(status.ToString(), status.DisplayName())));
+        if (!PagedTableViewModel<QualityDocumentLink>.TryFromQuery(
+                model.Documents.Where(item => string.IsNullOrEmpty(evidenceFilter.Value) ||
+                    item.DocumentVersion.ApprovalStatus.ToString() == evidenceFilter.Value),
+                Request.Query, "evidence", "quality-detail-evidence",
+                item => [item.ProjectDocument.DocumentCode, item.ProjectDocument.Title,
+                    item.DocumentVersion.VersionNumber.ToString(), item.Note], out var evidence, [evidenceFilter]) ||
+            !PagedTableViewModel<PunchListItem>.TryFromQuery(
+                model.PunchItems.Where(item => string.IsNullOrEmpty(punchFilter.Value) || item.Status.ToString() == punchFilter.Value),
+                Request.Query, "punch", "quality-detail-punch",
+                item => [item.Description, item.Resolution, item.AssignedTo?.FullName, item.AssignedTo?.UserName,
+                    item.Status.DisplayName(), item.DueDate?.ToString("dd/MM/yyyy")], out var punch, [punchFilter]))
+            return BadRequest("Trang không hợp lệ.");
+        ViewData["EvidencePage"] = evidence;
+        ViewData["PunchPage"] = punch;
+        if (model.Incident is not null)
+        {
+            var filter = Filter("incidentHistoryStatus", "trạng thái", Enum.GetValues<IncidentStatus>()
+                .Select(status => new TableFilterOption(status.ToString(), status.DisplayName())));
+            if (!PagedTableViewModel<IncidentHistory>.TryFromQuery(model.Incident.History
+                    .Where(item => string.IsNullOrEmpty(filter.Value) || item.ToStatus.ToString() == filter.Value)
+                    .OrderByDescending(item => item.ChangedAt).ThenByDescending(item => item.Id),
+                    Request.Query, "incidentHistory", "quality-detail-history",
+                    item => [item.ActorDisplayName, item.Note, item.FromStatus.DisplayName(), item.ToStatus.DisplayName(),
+                        item.ChangedAt.ToString("dd/MM/yyyy")], out var history, [filter]))
+                return BadRequest("Trang không hợp lệ.");
+            ViewData["IncidentHistoryPage"] = history;
+        }
+        if (model.Inspection is not null)
+        {
+            var filter = Filter("inspectionHistoryResult", "kết quả", Enum.GetValues<InspectionResult>()
+                .Select(status => new TableFilterOption(status.ToString(), status.DisplayName())));
+            if (!PagedTableViewModel<InspectionHistory>.TryFromQuery(model.Inspection.History
+                    .Where(item => string.IsNullOrEmpty(filter.Value) || (item.ToResult ?? item.Result).ToString() == filter.Value)
+                    .OrderByDescending(item => item.InspectedAt).ThenByDescending(item => item.Id),
+                    Request.Query, "inspectionHistory", "quality-detail-history",
+                    item => [item.ActorDisplayName, item.InspectedBy.FullName, item.InspectedBy.UserName,
+                        item.SummaryVietnamese, item.Notes, item.CorrectiveActionSnapshot,
+                        item.Result.DisplayName(), item.InspectedAt.ToString("dd/MM/yyyy")], out var history, [filter]))
+                return BadRequest("Trang không hợp lệ.");
+            ViewData["InspectionHistoryPage"] = history;
+        }
+        if (model.Rfi is not null)
+        {
+            var responseFilter = Filter("responseAccepted", "trạng thái",
+                [new("yes", "Đã chấp nhận"), new("no", "Chưa chấp nhận")]);
+            var historyFilter = Filter("rfiHistoryStatus", "trạng thái", Enum.GetValues<RfiStatus>()
+                .Select(status => new TableFilterOption(status.ToString(), status.DisplayName())));
+            if (!PagedTableViewModel<RfiResponse>.TryFromQuery(model.Rfi.Responses
+                    .Where(item => string.IsNullOrEmpty(responseFilter.Value) ||
+                        (item.IsAccepted ? "yes" : "no") == responseFilter.Value)
+                    .OrderByDescending(item => item.RevisionNo),
+                    Request.Query, "response", "quality-detail-history",
+                    item => [item.RevisionNo.ToString(), item.ActorDisplayName, item.ResponseText,
+                        item.RespondedAt?.ToString("dd/MM/yyyy")], out var responses, [responseFilter]) ||
+                !PagedTableViewModel<RfiHistory>.TryFromQuery(model.Rfi.History
+                    .Where(item => string.IsNullOrEmpty(historyFilter.Value) || item.ToStatus.ToString() == historyFilter.Value)
+                    .OrderByDescending(item => item.ChangedAt).ThenByDescending(item => item.Id),
+                    Request.Query, "rfiHistory", "quality-detail-history",
+                    item => [item.ActorDisplayName, item.Note, item.FromStatus.DisplayName(), item.ToStatus.DisplayName()], out var history, [historyFilter]))
+                return BadRequest("Trang không hợp lệ.");
+            ViewData["RfiResponsesPage"] = responses;
+            ViewData["RfiHistoryPage"] = history;
+        }
+        return View(model);
     }
 
     public async Task<IActionResult> Print(int id, CancellationToken cancellationToken)
@@ -255,6 +339,10 @@ public class QualityController(
         if (documentService is null || !inspection.AcceptanceDocumentVersionId.HasValue ||
             !model.Documents.Any(item => item.DocumentVersionId == inspection.AcceptanceDocumentVersionId))
             return Forbid();
+        if (!PagedTableViewModel<PunchListItem>.TryFromQuery(model.PunchItems, Request.Query, "printPunch", "print-punches",
+                item => [item.Description, item.Resolution, item.VerificationNote], out var punches))
+            return BadRequest("Trang không hợp lệ.");
+        ViewData["PrintPunchPage"] = punches;
         return View(model);
     }
 
@@ -306,12 +394,39 @@ public class QualityController(
         if (!ModelState.IsValid)
         {
             TempData["ErrorMessage"] = "Dữ liệu thao tác không hợp lệ hoặc vượt quá độ dài cho phép.";
-            return RedirectToAction(nameof(Details), new { kind, id });
+            return ReturnToDetail(kind, id);
         }
         var result = await apply(access.UserId, access.Roles);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] = result.Succeeded ? "Đã cập nhật hồ sơ." : result.Error;
-        return RedirectToAction(nameof(Details), new { kind, id });
+        return ReturnToDetail(kind, id);
     }
+
+    private bool TryDetailReturnUrl(QualityRecordKind kind, int id, string url, out string safeUrl)
+    {
+        safeUrl = "";
+        var expected = Url.Action(nameof(Details), new { id });
+        if (!Url.IsLocalUrl(url) || expected is null ||
+            !Uri.TryCreate(new Uri("http://localhost"), url, out var parsed) ||
+            !string.Equals(parsed.AbsolutePath, expected, StringComparison.OrdinalIgnoreCase) ||
+            !Enum.TryParse<QualityRecordKind>(QueryHelpers.ParseQuery(parsed.Query)["kind"].ToString(), true, out var requestedKind) ||
+            requestedKind != kind)
+            return false;
+        safeUrl = url;
+        return true;
+    }
+
+    private bool TryPostedDetailUrl(QualityRecordKind kind, int id, out string url)
+    {
+        var value = Request.HasFormContentType ? Request.Form["detailReturnUrl"].ToString() : "";
+        return TryDetailReturnUrl(kind, id, value, out url);
+    }
+
+    private IActionResult ReturnToDetail(QualityRecordKind kind, int id) =>
+        TryPostedDetailUrl(kind, id, out var url)
+            ? LocalRedirect(url) : RedirectToAction(nameof(Details), new { kind, id });
+
+    private IActionResult ReturnToDetailOrIndex(QualityRecordKind kind, int id) =>
+        TryPostedDetailUrl(kind, id, out var url) ? LocalRedirect(url) : RedirectToAction(nameof(Index));
 
     private async Task<int> ProjectIdAsync(QualityRecordKind kind, int id, CancellationToken cancellationToken) =>
         kind switch
@@ -335,6 +450,7 @@ public class QualityController(
                 .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         else if (kind == QualityRecordKind.Rfi)
             rfi = await access.Rfis(dbContext.RfiRequests.AsNoTracking()).Include(item => item.Project)
+                .Include(item => item.CreatedBy).Include(item => item.Task)
                 .Include(item => item.AssignedTo).Include(item => item.Responses).ThenInclude(item => item.RespondedBy)
                 .Include(item => item.History).ThenInclude(item => item.ChangedBy)
                 .Include(item => item.TaskLinks).ThenInclude(item => item.Task)
@@ -348,7 +464,11 @@ public class QualityController(
                 .SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (incident is null && rfi is null && inspection is null) return null;
         if (incident?.Task is not null && incident.Task.ProjectId != incident.ProjectId) incident.Task = null;
-        if (rfi is not null) rfi.TaskLinks = rfi.TaskLinks.Where(link => link.Task.ProjectId == rfi.ProjectId).ToList();
+        if (rfi is not null)
+        {
+            if (rfi.Task is not null && rfi.Task.ProjectId != rfi.ProjectId) rfi.Task = null;
+            rfi.TaskLinks = rfi.TaskLinks.Where(link => link.Task.ProjectId == rfi.ProjectId).ToList();
+        }
         var projectId = incident?.ProjectId ?? rfi?.ProjectId ?? inspection!.ProjectId;
         var documents = new List<QualityDocumentLink>();
         var available = new List<DocumentVersion>();

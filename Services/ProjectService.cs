@@ -3,16 +3,63 @@ using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services.Interfaces;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 using Task = System.Threading.Tasks.Task;
 
 namespace ConstructionProjectManagement.Services;
 
 public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectService
 {
+    public async Task<(IReadOnlyCollection<Project> Items, int Total, int Page)> GetVisiblePageAsync(
+        string userId, bool isAdmin, string? keyword, int page, int pageSize,
+        CancellationToken cancellationToken = default, ProjectStatus? status = null, string? managerId = null)
+    {
+        var query = VisibleProjects(userId, isAdmin);
+        if (status.HasValue)
+            query = query.Where(project => project.Status == status.Value);
+        if (managerId is not null)
+            query = managerId.Length == 0
+                ? query.Where(project => project.ProjectManagerId == null)
+                : query.Where(project => project.ProjectManagerId == managerId);
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var search = "(?i)" + Regex.Escape(keyword.Trim());
+            query = query.Where(project => Regex.IsMatch(project.ProjectCode, search) ||
+                Regex.IsMatch(project.Name, search) ||
+                project.ProjectManager != null && project.ProjectManager.FullName != null &&
+                Regex.IsMatch(project.ProjectManager.FullName, search));
+        }
+        var total = await query.CountAsync(cancellationToken);
+        page = Math.Clamp(page, 1, Math.Max(1, (int)Math.Ceiling((double)total / pageSize)));
+        var items = await query.OrderByDescending(project => project.CreatedAt).ThenBy(project => project.Id)
+            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return (items, total, page);
+    }
+
+    public async Task<IReadOnlyCollection<ProjectManagerOption>> GetVisibleManagersAsync(
+        string userId, bool isAdmin, CancellationToken cancellationToken = default)
+    {
+        var options = await VisibleProjects(userId, isAdmin)
+            .Select(project => new { Id = project.ProjectManagerId,
+                Name = project.ProjectManager == null ? null : project.ProjectManager.FullName ?? project.ProjectManager.UserName })
+            .Distinct()
+            .OrderBy(option => option.Name)
+            .ToListAsync(cancellationToken);
+        return options.Select(option => new ProjectManagerOption(option.Id, option.Name)).ToArray();
+    }
+
     public async Task<IReadOnlyCollection<Project>> GetVisibleProjectsAsync(
         string userId,
         bool isAdmin,
         CancellationToken cancellationToken = default)
+    {
+        var query = VisibleProjects(userId, isAdmin);
+        return await query
+            .OrderByDescending(project => project.CreatedAt)
+            .ToListAsync(cancellationToken);
+    }
+
+    private IQueryable<Project> VisibleProjects(string userId, bool isAdmin)
     {
         IQueryable<Project> query = dbContext.Projects
             .AsNoTracking()
@@ -26,9 +73,7 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
                 project.Members.Any(member => member.UserId == userId && member.IsActive));
         }
 
-        return await query
-            .OrderByDescending(project => project.CreatedAt)
-            .ToListAsync(cancellationToken);
+        return query;
     }
 
     public Task<Project?> GetByIdAsync(

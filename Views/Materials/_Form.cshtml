@@ -2,6 +2,20 @@
 <div class="row g-3">
     <div class="col-md-4"><label asp-for="MaterialCode" class="form-label"></label><input asp-for="MaterialCode" class="form-control" /><span asp-validation-for="MaterialCode" class="text-danger"></span></div>
     <div class="col-md-4"><label asp-for="Name" class="form-label"></label><input asp-for="Name" class="form-control" /><span asp-validation-for="Name" class="text-danger"></span></div>
+    <div class="col-md-4">
+        <label for="material-category-select" class="form-label">Nhóm vật tư</label>
+        <select id="material-category-select" class="form-select" aria-describedby="material-category-help">
+            <option value="">-- Chưa phân nhóm --</option>
+            @foreach (var category in (IReadOnlyList<string>)ViewBag.MaterialCategories)
+            {
+                <option value="@category">@category</option>
+            }
+        </select>
+        <label asp-for="Category" class="form-label mt-2">Hoặc nhập tên nhóm</label>
+        <input asp-for="Category" class="form-control" aria-describedby="material-category-help" />
+        <div id="material-category-help" class="form-text">Chọn nhóm trong danh sách hoặc nhập tên nhóm mới.</div>
+        <span asp-validation-for="Category" class="text-danger"></span>
+    </div>
     <div class="col-md-4"><label asp-for="Unit" class="form-label"></label><input asp-for="Unit" class="form-control" /><span asp-validation-for="Unit" class="text-danger"></span></div>
     <input asp-for="Id" type="hidden" /><input asp-for="ConcurrencyStamp" type="hidden" />
     @if (Model.Id == 0)
@@ -15,7 +29,7 @@
     }
     else
     {
-        <div class="col-md-4"><label asp-for="CurrentStock" class="form-label">Tồn kho (không chỉnh sửa)</label><input asp-for="CurrentStock" readonly class="form-control" />
+        <div class="col-md-4"><label asp-for="CurrentStock" class="form-label">Tồn kho (không chỉnh sửa)</label><input asp-for="CurrentStock" type="number" min="0" step="0.001" readonly class="form-control" />
             <span asp-validation-for="CurrentStock" class="text-danger"></span><p class="text-muted">Mọi thay đổi tồn phải qua giao dịch kho.</p></div>
     }
     <div class="col-md-4 form-check mt-4 ms-2"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label">Đang hoạt động</label></div>

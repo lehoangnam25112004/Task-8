@@ -18,7 +18,10 @@ public class WbsController(
         int? projectId,
         bool includeArchived,
         string? search,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int page = 1,
+        ProjectStatus? status = null,
+        string? mode = null)
     {
         var user = await userManager.GetUserAsync(User);
         if (user is null)
@@ -29,6 +32,10 @@ public class WbsController(
         var roles = CurrentRoles();
         if (!projectId.HasValue)
         {
+            if (!ModelState.IsValid || (status.HasValue && !Enum.IsDefined(status.Value)) ||
+                (!string.IsNullOrEmpty(mode) && mode is not ("editable" or "readonly")))
+                return BadRequest("Bộ lọc WBS không hợp lệ.");
+
             var projects = await wbsService.GetVisibleProjectTreesAsync(
                 user.Id,
                 roles,
@@ -39,10 +46,29 @@ public class WbsController(
                 return Failure(projects);
             }
 
+            const int pageSize = 20;
+            var canModifyActiveProjects = HasAnyRole(roles, RoleNames.Admin, "Project Director", "Project Manager", "Site Manager");
+            var allProjects = projects.Value!
+                .Where(tree => !status.HasValue || tree.Project.Status == status.Value)
+                .Where(tree => string.IsNullOrEmpty(mode) ||
+                    (mode == "editable") == (!tree.IsReadOnly && canModifyActiveProjects))
+                .ToArray();
+            var currentPage = Math.Clamp(page, 1, Math.Max(1, (allProjects.Length + pageSize - 1) / pageSize));
+            var statusOptions = new List<TableFilterOption> { new("", "Tất cả trạng thái") };
+            statusOptions.AddRange(Enum.GetValues<ProjectStatus>().Select(value =>
+                new TableFilterOption(value.ToString(), value.DisplayName())));
             return View("Projects", new WbsProjectListViewModel
             {
-                Projects = projects.Value!,
-                Search = search?.Trim()
+                Projects = allProjects.Skip((currentPage - 1) * pageSize).Take(pageSize).ToArray(),
+                CanModifyActiveProjects = canModifyActiveProjects,
+                Search = search?.Trim(),
+                Pagination = new() { Page = currentPage, PageSize = pageSize, TotalCount = allProjects.Length,
+                    Keyword = search?.Trim(), KeywordName = "search",
+                    Filters = [
+                        new("status", "Trạng thái dự án", status?.ToString(), statusOptions),
+                        new("mode", "Chế độ WBS", mode, [
+                            new("", "Tất cả chế độ"), new("editable", "Có thể thao tác"), new("readonly", "Chỉ đọc")])
+                    ] }
             });
         }
 
@@ -138,7 +164,7 @@ public class WbsController(
         }
 
         TempData["SuccessMessage"] = "Đã tạo giai đoạn.";
-        return RedirectToAction(nameof(Index), new { projectId = model.ProjectId });
+        return RedirectToAction(nameof(Index), new { projectId = model.ProjectId, returnUrl = Request.Query["returnUrl"].FirstOrDefault() });
     }
 
     [Authorize(Roles = "Project Director,Project Manager")]
@@ -226,7 +252,7 @@ public class WbsController(
         }
 
         TempData["SuccessMessage"] = "Đã cập nhật giai đoạn.";
-        return RedirectToAction(nameof(Index), new { projectId = model.ProjectId });
+        return RedirectToAction(nameof(Index), new { projectId = model.ProjectId, returnUrl = Request.Query["returnUrl"].FirstOrDefault() });
     }
 
     [Authorize(Roles = "Project Director,Project Manager")]
@@ -281,7 +307,7 @@ public class WbsController(
         }
 
         TempData["SuccessMessage"] = "Đã tạo hạng mục WBS.";
-        return RedirectToAction(nameof(Index), new { projectId = model.ProjectId });
+        return RedirectToAction(nameof(Index), new { projectId = model.ProjectId, returnUrl = Request.Query["returnUrl"].FirstOrDefault() });
     }
 
     [Authorize(Roles = "Project Director,Project Manager")]
@@ -386,7 +412,7 @@ public class WbsController(
             TempData["SuccessMessage"] = "Đã cập nhật hạng mục WBS.";
         }
 
-        return RedirectToAction(nameof(Index), new { projectId = model.ProjectId });
+        return RedirectToAction(nameof(Index), new { projectId = model.ProjectId, returnUrl = Request.Query["returnUrl"].FirstOrDefault() });
     }
 
     [HttpPost]
@@ -416,7 +442,7 @@ public class WbsController(
 
         TempData[result.Warning is null ? "SuccessMessage" : "WarningMessage"] =
             result.Warning ?? "Đã cập nhật trạng thái hạng mục.";
-        return RedirectToAction(nameof(Index), new { projectId = result.Value!.ProjectId });
+        return RedirectToAction(nameof(Index), new { projectId = result.Value!.ProjectId, returnUrl = Request.Query["returnUrl"].FirstOrDefault() });
     }
 
     [HttpPost]
@@ -517,7 +543,7 @@ public class WbsController(
         }
 
         TempData["SuccessMessage"] = restore ? "Đã khôi phục dữ liệu WBS." : "Đã lưu trữ dữ liệu WBS.";
-        return RedirectToAction(nameof(Index), new { projectId });
+        return RedirectToAction(nameof(Index), new { projectId, returnUrl = Request.Query["returnUrl"].FirstOrDefault() });
     }
 
     private async Task<IActionResult?> LoadItemOptionsAsync(

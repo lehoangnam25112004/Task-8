@@ -23,6 +23,20 @@ Theo dõi sự cố, yêu cầu làm rõ thông tin và nghiệm thu công việ
 ## Màn hình
 
 - `/Quality`: danh sách sự cố, RFI và yêu cầu nghiệm thu.
+  Dùng các nút **Sự cố**, **RFI**, **Nghiệm thu** để chuyển danh sách.
+  Từ khóa và dự án được dùng chung; trạng thái và mức độ sự cố, trạng thái RFI,
+  kết quả nghiệm thu được lọc riêng theo từng danh sách. Bộ lọc chỉ áp dụng khi bấm
+  **Tìm kiếm**; **Xóa lọc** xóa từ khóa, dự án và bộ lọc của danh sách hiện tại.
+  Nút **Chi tiết** mở hồ sơ; **Hủy** thoát biểu mẫu không lưu và trở về trang trước
+  cùng trạng thái lọc khi mở biểu mẫu từ danh sách.
+- Chi tiết hồ sơ có tab thông tin riêng, cùng các tab xử lý, lịch sử, tài liệu
+  và đầu việc khắc phục (nếu có). Mỗi danh sách có tìm kiếm,
+  lọc và phân trang riêng; bộ lọc chỉ áp dụng khi bấm **Tìm kiếm**. Tab và điều kiện
+  lọc được giữ khi tải lại hoặc gửi thao tác trong hồ sơ; có thể chuyển tab bằng
+  các phím mũi tên, Home và End. Thông tin hồ sơ hiển thị mỗi trường trên một dòng;
+  phân trang tài liệu và đầu việc đặt sau biểu mẫu thêm tương ứng. Lịch sử RFI gồm hai
+  tab con cho phiên bản phản hồi và lịch sử, mỗi tab có bộ lọc và phân trang riêng ở
+  cuối tab; tab con được lưu bằng URL.
 - `/Quality/CreateIncident`: tạo sự cố.
 - `/Quality/CreateRfi`: tạo RFI.
 - `/Quality/RespondRfi/{id}`: phản hồi RFI.

@@ -149,14 +149,14 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         var page = await fixture.LoginAsync(context, role);
         try
         {
-            Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Tasks"))!.Status);
+            Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Tasks?keyword={Uri.EscapeDataString(marker)}"))!.Status);
             Assert.Contains(marker, await page.Locator("main").InnerTextAsync());
             Assert.Equal(manageTask ? 1 : 0, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo công việc" }).CountAsync());
             await page.Locator("#ProjectId").SelectOptionAsync(fixture.ActiveId.ToString());
             await page.Locator("#Status").SelectOptionAsync("0");
             await page.Locator("#Priority").SelectOptionAsync("2");
-            await page.Locator("#Keyword").FillAsync(marker);
-            await page.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+            await page.Locator(".table-search-bar input[type=search]").FillAsync(marker);
+            await page.Locator(".table-search-bar button[type=submit]").ClickAsync();
             Assert.Equal(1, await page.Locator("tbody tr").CountAsync());
             Assert.Contains(marker, await page.Locator("tbody").InnerTextAsync());
             Assert.Contains("Chờ xử lý", await page.Locator("tbody").InnerTextAsync());
@@ -183,6 +183,9 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await page.GotoAsync($"{fixture.BaseUrl}/Progress?Keyword={Uri.EscapeDataString(marker)}");
             var activeRow = page.Locator("tbody tr").Filter(new() { HasText = marker })
                 .Filter(new() { HasNotText = "-UI-" }).Filter(new() { HasNotText = $"{marker}-OUTSIDE" });
+            var historyLink = activeRow.GetByRole(AriaRole.Link, new() { Name = "Lịch sử & trao đổi", Exact = true });
+            Assert.Contains("btn-info", await historyLink.GetAttributeAsync("class"));
+            Assert.Contains($"/Progress/Details/{activeId}", await historyLink.GetAttributeAsync("href"));
             Assert.Equal(progress ? 1 : 0, await activeRow.Locator("form").CountAsync());
             foreach (var project in fixture.ReadOnlyProjects)
                 Assert.Equal(0, await page.Locator("tbody tr").Filter(new() { HasText = $"{marker}-{project.Name}" }).Locator("form").CountAsync());
@@ -207,13 +210,14 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
                 Assert.Equal(ConstructionProjectManagement.Models.TaskStatus.InProgress, changed.Status);
             }
 
-            var qualityResponse = await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Quality", new() { MaxRedirects = 0 });
+            var qualityUrl = $"{fixture.BaseUrl}/Quality?Keyword={Uri.EscapeDataString(marker)}";
+            var qualityResponse = await context.APIRequest.GetAsync(qualityUrl, new() { MaxRedirects = 0 });
             Assert.Equal(quality ? 200 : 302, qualityResponse.Status);
             if (quality)
             {
                 var html = await qualityResponse.TextAsync();
                 Assert.Contains(marker, html);
-                await page.GotoAsync($"{fixture.BaseUrl}/Quality");
+                await page.GotoAsync(qualityUrl);
                 var form = page.Locator($"form[action$='/RecordInspection']:has(input[name=id][value='{inspectionId}'])");
                 Assert.Equal(role is "Client Representative" or "Worker" or "Materials Staff" ? 0 : 1, await form.CountAsync());
                 if (role == "Client Representative")

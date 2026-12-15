@@ -21,6 +21,11 @@ dotnet run
 Mặc định sử dụng SQLite với connection string trong `appsettings.json`. Có thể thay đổi connection string theo
 môi trường triển khai; không commit thông tin xác thực nhạy cảm.
 
+Sidebar nhóm các chức năng liên quan; các nút đầu trang chuyển giữa các route hiện có theo quyền tài khoản.
+Trong **Báo cáo**, chọn loại báo cáo rồi chọn **Hiện hành** hoặc **Đã chốt**. Liên kết quản trị tài khoản
+nằm trên thanh đầu trang; quản lý phòng ban và hoàn thành/lưu trữ nằm trong các nhóm nghiệp vụ tương ứng.
+Ở trang chất lượng, các tab chuyển từng bảng; truy cập route cũ không kèm tab vẫn hiển thị tất cả bảng được phép.
+
 ### Dữ liệu UI TASK-12
 
 DB phát triển mặc định là `Data\Databases\ConstructionProjectManagement.db`. Chạy từ thư mục gốc bằng
@@ -111,11 +116,15 @@ giá trị `TASK06_FAKE_PASSWORD` đã đặt lúc tạo. Sau khi dừng ứng d
 ### TASK-09 — Quản lý thiết bị
 
 Trang `/Equipment` hỗ trợ danh mục, bàn giao, thu hồi, bảo trì và lịch sử theo vai trò và phạm vi dự án.
-Tab **Nhóm thiết bị** kết hợp nhóm chuẩn với nhóm có trong thiết bị được phép xem, hiển thị số lượng theo
-phạm vi hiện hành và cho phép lọc danh sách; thiết bị chưa có nhóm được hiển thị riêng. Form thêm/sửa
-cho chọn nhóm chuẩn hoặc nhóm hiện hữu, giữ nhóm cũ khi chỉnh sửa. Không cần migration cho chức năng này.
-Trong tab **Thiết bị**, hai ô tìm kiếm lọc độc lập bảng danh mục và bảng đang sử dụng ngay trên trình duyệt,
-không thay đổi nhóm đang chọn hoặc phạm vi dữ liệu đã được phép xem.
+Tab **Nhóm thiết bị** hiển thị danh mục nhóm và số lượng theo phạm vi hiện hành; thiết bị chưa có nhóm
+được hiển thị riêng. Admin, Project Director và Materials Staff có thể tạo, sửa và bật/tắt nhóm.
+Tên được chuẩn hóa và kiểm tra trùng; đổi tên cập nhật thiết bị liên quan và ghi lịch sử thay đổi.
+Form thêm/sửa cho chọn nhóm đang hoạt động và giữ nhóm cũ khi chỉnh sửa.
+Migration `EquipmentCategoryCatalog` tạo bảng danh mục, nạp nhóm chuẩn và nhóm cũ mà không sửa dữ liệu
+thiết bị; cần sao lưu và kiểm thử trên bản sao trước khi nâng cấp database đang sử dụng.
+Trong tab **Thiết bị**, tìm kiếm kết hợp lọc tình trạng và nhóm (kể cả chưa phân nhóm) áp dụng khi bấm
+Tìm kiếm, giữ phạm vi dữ liệu được phép xem. Bộ lọc nhóm cũng áp dụng cho danh sách thiết bị đang sử dụng;
+liên kết từ trang Nhóm thiết bị tiếp tục dùng cùng bộ lọc đó.
 Nhật ký thi công có thể liên kết thiết bị từng được bàn giao cho cùng dự án; cảnh báo nhân sự còn thiết bị
 chưa thu hồi không tự động thay đổi phiếu bàn giao.
 
@@ -172,9 +181,11 @@ Các quyết định làm rõ được chấp thuận ngày 25/11/2026:
 4. Cấm người lập tự duyệt với mọi role, kể cả Admin/Project Director. Thao tác duyệt/từ chối dùng cùng
    chính sách người kiểm tra độc lập. Người duyệt được xuất nếu có role xuất; PM đơn vai trò không được xuất.
 5. Tồn khởi tạo dương bắt buộc gắn dự án đang mở, đúng scope; ghi Receipt và audit cùng transaction.
-   Chưa bổ sung nghiệp vụ nhập/điều chỉnh về sau. Sửa danh mục không được ghi đè tồn, kể cả HTTP giả mạo.
+   Nhập bổ sung/điều chỉnh sau đó phải qua giao dịch có lý do và đúng quyền, phạm vi dự án đang mở.
+   Sửa danh mục không được ghi đè tồn, kể cả HTTP giả mạo.
 6. Chỉ người lập còn quyền/scope hoặc Admin/Project Director sửa phiếu Pending; giữ nguyên ProjectId,
    cho sửa công việc/ghi chú/các dòng. Không thêm Draft/gửi lại/hủy. Không sửa phiếu đã xử lý.
+   Nút Hủy trên biểu mẫu chỉ thoát mà không lưu, không hủy hoặc đổi trạng thái phiếu.
 7. Người nhận, ghi chú bàn giao và tham chiếu chứng từ là văn bản tùy chọn; không tạo FK hoặc tự thay đổi
    Employee/Team/Document/Contract.
 8. Supervising Engineer không xem giao dịch/audit.
@@ -194,6 +205,16 @@ Nhật ký kiểm toán hiển thị tên người thực hiện khi có tài kh
 bằng tiếng Việt. Có thể mở nội dung gốc trong hộp thoại, kể cả dữ liệu cũ không phải JSON; lịch sử gốc không bị sửa.
 Xuất chỉ thực hiện khi Approved; kiểm lại dự án, tồn và concurrency, rollback toàn bộ nếu có lỗi.
 Xuất không tự đổi tiến độ, nhân sự, membership, nhật ký hay chi phí của module khác.
+
+#### Danh mục nhóm vật tư
+
+Tab quản lý nhóm dùng bảng `MaterialCategories`; vật tư vẫn giữ tên nhóm dạng chuỗi để tương thích dữ liệu cũ.
+Migration `MaterialCategoryCatalog` tạo tám nhóm chuẩn và nhập các tên nhóm đã có, không thay đổi nhóm trên vật tư.
+Tên được trim, gộp khoảng trắng và so sánh không phân biệt hoa/thường. Form vật tư cho phép chọn nhóm hoạt động
+trong dropdown hoặc nhập tên nhóm mới; nhập tên mới sẽ tạo
+nhóm hoạt động; không thể gán mới nhóm đã ngừng hoạt động. Đổi tên cập nhật vật tư liên quan trong cùng giao dịch;
+ngừng hoạt động không xóa hoặc gỡ nhóm khỏi vật tư hiện có. Thao tác nhóm được ghi kiểm toán.
+Sao lưu, kiểm tra bản sao SQLite và quyền trước khi áp dụng migration; migration dừng nếu nhóm cũ quá dài.
 
 #### An toàn migration TASK-08
 

@@ -1,0 +1,29 @@
+@model ConstructionProjectManagement.ViewModels.MaterialIndexPageViewModel
+<section class="tab-pane fade" id="material-groups-tab" role="tabpanel" data-material-table data-manual-filter-submit>
+    <partial name="_TableSearchBar" model="Model.Categories.Pagination" view-data="@(new ViewDataDictionary(ViewData) { ["SearchAfterFilters"] = true })" />
+    <div class="material-tab-results" role="region" aria-label="Danh sách nhóm vật tư" tabindex="0">
+        <div class="table-responsive"><table class="table"><thead><tr>
+            <th>Tên nhóm</th><th>Mô tả / Ghi chú</th><th>Số lượng vật tư</th><th>Trạng thái</th>
+            @if (Model.Access.CanManageCatalog) { <th>Thao tác</th> }
+        </tr></thead><tbody>
+        @foreach (var row in Model.Categories.Items)
+        {
+            <tr data-category-id="@row.Category.Id"><td>@row.Category.Name</td><td>@row.Category.Description</td><td>@row.MaterialCount</td>
+                <td><span class="badge @(row.Category.IsActive ? "text-bg-primary" : "text-bg-secondary")">@(row.Category.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span></td>
+                @if (Model.Access.CanManageCatalog)
+                {
+                    <td><div class="d-inline-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-primary" data-category-url="@Url.Action("EditCategory", new { id = row.Category.Id })">Sửa</button>
+                        <form asp-action="ToggleCategory" asp-route-id="@row.Category.Id" method="post" data-category-toggle>
+                            <input name="concurrencyStamp" type="hidden" value="@row.Category.ConcurrencyStamp" />
+                            <button type="submit" class="btn btn-sm btn-secondary">@(row.Category.IsActive ? "Ngừng hoạt động" : "Kích hoạt")</button>
+                        </form>
+                    </div></td>
+                }
+            </tr>
+        }
+        @if (Model.Categories.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy nhóm vật tư phù hợp.</td></tr> }
+        </tbody></table></div>
+    </div>
+    <partial name="_TablePagination" model="Model.Categories.Pagination" />
+</section>

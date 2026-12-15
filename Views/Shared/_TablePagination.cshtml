@@ -1,0 +1,29 @@
+@model ConstructionProjectManagement.ViewModels.TableSearchPaginationViewModel
+@{
+    var query = Model.PreservedQuery(Context.Request.Query);
+    var fragment = string.IsNullOrEmpty(Model.Fragment) ? "" : "#" + Model.Fragment;
+    var path = Context.Request.PathBase.Add(Context.Request.Path);
+}
+<div class="table-pagination d-flex flex-wrap justify-content-between align-items-center gap-3 mt-3 mb-4">
+    <span>Hiển thị @Model.FirstItem–@Model.LastItem trên tổng @Model.TotalCount mục</span>
+    <nav aria-label="Phân trang">
+        <ul class="pagination mb-0">
+            @for (var index = 0; index <= Model.TotalPages + 1; index++)
+            {
+                var target = index == 0 ? Model.Page - 1 : index == Model.TotalPages + 1 ? Model.Page + 1 : index;
+                var disabled = target < 1 || target > Model.TotalPages;
+                var label = index == 0 ? "« Trước" : index == Model.TotalPages + 1 ? "Sau »" : index.ToString();
+                var parameters = query.Concat(new[]
+                {
+                    new KeyValuePair<string, string?>(Model.KeywordName, Model.Keyword),
+                    new KeyValuePair<string, string?>(Model.PageName, target.ToString())
+                });
+                var href = path + Microsoft.AspNetCore.Http.QueryString.Create(parameters) + fragment;
+                <li class="page-item @(disabled ? "disabled" : "") @(index == Model.Page ? "active" : "")">
+                    <a class="page-link" href="@href" aria-disabled="@(disabled ? "true" : null)"
+                       aria-current="@(index == Model.Page ? "page" : null)">@label</a>
+                </li>
+            }
+        </ul>
+    </nav>
+</div>

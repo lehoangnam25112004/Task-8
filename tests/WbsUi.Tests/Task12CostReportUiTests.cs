@@ -64,7 +64,7 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
         await using var context = await fixture.Browser.NewContextAsync();
         var page = await fixture.LoginAsync(context, RoleNames.ProjectDirector);
         var response = await page.GotoAsync(
-            $"{fixture.BaseUrl}/CostReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03");
+            $"{fixture.BaseUrl}/CostReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&expenseKeyword={marker}");
         Assert.Equal(200, response!.Status);
         var content = await page.Locator("main").InnerTextAsync();
         Assert.Contains(marker, content);
@@ -88,7 +88,7 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
             });
             await db.SaveChangesAsync();
         }
-        var url = $"{fixture.BaseUrl}/CostReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03";
+        var url = $"{fixture.BaseUrl}/CostReport?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&maintenanceKeyword={marker}";
         await using var directorContext = await fixture.Browser.NewContextAsync();
         var director = await fixture.LoginAsync(directorContext, RoleNames.ProjectDirector);
         Assert.Equal(200, (await director.GotoAsync(url))!.Status);

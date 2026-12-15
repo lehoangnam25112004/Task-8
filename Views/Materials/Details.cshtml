@@ -2,15 +2,18 @@
 @{
     var row = Model.Row;
     var request = row.Request;
+    var items = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.MaterialRequestItem>)ViewData["ItemsPage"]!;
     ViewData["Title"] = $"Phiếu vật tư #{request.Id}";
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Materials", new { materialTab = "requests" });
 }
-<h1 class="h3">@ViewData["Title"]</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">@ViewData["Title"]</h1><partial name="_DetailsBackButton" /></div>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
 <dl>
     <dt>Dự án</dt><dd>@request.Project.ProjectCode - @request.Project.Name</dd>
     <dt>Người lập</dt><dd>@request.RequestedBy.FullName</dd>
     <dt>Ghi chú</dt><dd>@request.Notes</dd>
-    <dt>Trạng thái</dt><dd>@(request.Status switch { ConstructionProjectManagement.Models.MaterialRequestStatus.Pending => "Chờ duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Approved => "Đã duyệt", ConstructionProjectManagement.Models.MaterialRequestStatus.Rejected => "Bị từ chối", _ => "Đã xuất" })</dd>
+    <dt>Trạng thái</dt><dd><span class="badge @request.Status.StatusBadgeClass()">@request.Status.DisplayName()</span></dd>
     <dt>Lý do từ chối</dt><dd>@request.RejectionReason</dd>
     <dt>Người duyệt / Thời điểm</dt><dd>@request.ApprovedById / @request.ApprovedAt</dd>
     <dt>Người từ chối / Thời điểm</dt><dd>@request.RejectedById / @request.RejectedAt</dd>
@@ -18,23 +21,26 @@
     <dt>Người nhận</dt><dd>@request.ReceiverName</dd>
     <dt>Bàn giao / Chứng từ</dt><dd>@request.HandoverNote / @request.DocumentReference</dd>
 </dl>
-<table class="table"><thead><tr><th>Vật tư</th><th>Yêu cầu</th><th>Đã xuất</th></tr></thead><tbody>
-@foreach (var item in request.Items)
+<partial name="_TableSearchBar" model="items.Pagination" />
+<table id="material-items" class="table"><thead><tr><th>Vật tư</th><th>Yêu cầu</th><th>Đã xuất</th></tr></thead><tbody>
+@if (items.Items.Count == 0) { <tr><td colspan="3">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+@foreach (var item in items.Items)
 {
     <tr><td>@item.Material.MaterialCode - @item.Material.Name</td><td>@item.QuantityRequested @item.Material.Unit</td><td>@item.QuantityIssued</td></tr>
 }
 </tbody></table>
-@if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id">Sửa phiếu</a> }
+<partial name="_TablePagination" model="items.Pagination" />
+@if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id" asp-route-returnUrl="@cancelUrl">Sửa phiếu</a> }
 @if (row.CanReview)
 {
     <form asp-action="Approve" method="post" class="my-3">
         <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="concurrencyStamp" value="@request.ConcurrencyStamp" />
-        <button class="btn btn-success">Duyệt</button>
+        <div class="d-flex flex-wrap gap-2"><button type="submit" class="btn btn-success text-white w-auto">Duyệt</button><a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a></div>
     </form>
     <form asp-action="Reject" method="post" class="my-3">
         <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="concurrencyStamp" value="@request.ConcurrencyStamp" />
         <label for="rejectionReason">Lý do từ chối</label><input id="rejectionReason" name="rejectionReason" required maxlength="500" class="form-control" />
-        <button class="btn btn-outline-danger">Từ chối</button>
+        <div class="d-flex flex-wrap gap-2 mt-2"><button type="submit" class="btn btn-danger text-white w-auto">Từ chối</button><a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a></div>
     </form>
 }
 @if (row.CanIssue)
@@ -44,7 +50,6 @@
         <label for="ReceiverName">Người nhận (tùy chọn)</label><input id="ReceiverName" name="ReceiverName" maxlength="200" class="form-control" />
         <label for="HandoverNote">Ghi chú bàn giao</label><input id="HandoverNote" name="HandoverNote" maxlength="500" class="form-control" />
         <label for="DocumentReference">Tham chiếu chứng từ</label><input id="DocumentReference" name="DocumentReference" maxlength="500" class="form-control" />
-        <button class="btn btn-primary">Xuất vật tư</button>
+        <div class="d-flex flex-wrap gap-2 mt-2"><button type="submit" class="btn btn-primary text-white w-auto">Xuất vật tư</button><a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a></div>
     </form>
 }
-<a asp-action="Index">Về danh sách</a>

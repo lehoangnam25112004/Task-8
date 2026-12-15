@@ -28,9 +28,9 @@ public sealed class WbsUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixtur
         await RunWithPageAsync(role, async page =>
         {
             await page.GotoAsync($"{fixture.BaseUrl}/Wbs");
-            Assert.Equal(1, await page.Locator("#search").CountAsync());
+            Assert.Equal(1, await page.Locator(".table-search-bar input[type=search]").CountAsync());
             Assert.Equal(1, await page.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).CountAsync());
-            Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "Đặt lại" }).CountAsync());
+            Assert.Equal(0, await page.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).CountAsync());
             Assert.Equal(0, await page.GetByRole(AriaRole.Link, new() { Name = "Thêm hạng mục WBS" }).CountAsync());
             var card = page.Locator("section.card").Filter(new() { HasText = "UI-ACTIVE" });
             Assert.Equal(1, await card.CountAsync());
@@ -41,13 +41,13 @@ public sealed class WbsUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixtur
                 await page.Locator("section.card").Filter(new() { HasText = "UI-OUTSIDE" }).CountAsync());
             Assert.Equal(0, await page.Locator("section.card").Filter(new() { HasText = "UI-ARCHIVED" }).CountAsync());
 
-            await page.Locator("#search").FillAsync("UI-CHILD");
+            await page.Locator(".table-search-bar input[type=search]").FillAsync("UI-CHILD");
             await page.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
             Assert.Equal(1, await page.Locator("section.card").Filter(new() { HasText = "UI-ACTIVE" }).CountAsync());
             Assert.Equal(0, await page.Locator("section.card").Filter(new() { HasText = "UI-OUTSIDE" }).CountAsync());
-            await page.GetByRole(AriaRole.Link, new() { Name = "Đặt lại" }).ClickAsync();
-            Assert.Equal("", await page.Locator("#search").InputValueAsync());
-            await page.Locator("#search").FillAsync("UI-ACTIVE");
+            await page.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
+            Assert.Equal("", await page.Locator(".table-search-bar input[type=search]").InputValueAsync());
+            await page.Locator(".table-search-bar input[type=search]").FillAsync("UI-ACTIVE");
             await page.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
             Assert.Equal(1, await page.Locator("section.card").CountAsync());
             await page.Locator("section.card").Filter(new() { HasText = "UI-ACTIVE" })
@@ -70,7 +70,7 @@ public sealed class WbsUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixtur
             {
                 await SetArchivedFilterAsync(page, true);
                 Assert.Contains("UI-ARCHIVED-ITEM", await page.Locator("body").InnerTextAsync());
-                Assert.Equal(1, await page.Locator($"form[action$='/RestoreItem'] input[name=id][value='{fixture.ArchivedItemId}']").CountAsync());
+                Assert.Equal(1, await page.Locator($"form[action*='/RestoreItem'] input[name=id][value='{fixture.ArchivedItemId}']").CountAsync());
                 await SetArchivedFilterAsync(page, false);
             }
 
@@ -308,9 +308,13 @@ public sealed class WbsUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixtur
 
     private static async Task SetArchivedFilterAsync(IPage page, bool enabled)
     {
-        var navigation = page.WaitForURLAsync(url => url.Contains("includeArchived=true", StringComparison.OrdinalIgnoreCase) == enabled);
+        var originalUrl = page.Url;
         if (enabled) await page.Locator("#includeArchived").CheckAsync();
         else await page.Locator("#includeArchived").UncheckAsync();
+        await page.WaitForTimeoutAsync(250);
+        Assert.Equal(originalUrl, page.Url);
+        var navigation = page.WaitForURLAsync(url => url.Contains("includeArchived=true", StringComparison.OrdinalIgnoreCase) == enabled);
+        await page.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm", Exact = true }).ClickAsync();
         await navigation;
     }
 
@@ -320,7 +324,7 @@ public sealed class WbsUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixtur
         Assert.Equal(structure ? 1 : 0, await page.GetByRole(AriaRole.Link, new() { Name = "Thêm hạng mục WBS", Exact = true }).CountAsync());
         Assert.Equal(status, await page.Locator("select[name=status]").CountAsync() > 0);
         Assert.Equal(archived ? 1 : 0, await page.Locator("#includeArchived").CountAsync());
-        Assert.Equal(archived && !readOnly, await page.Locator("form[action$='/ArchiveItem']").CountAsync() > 0);
+        Assert.Equal(archived && !readOnly, await page.Locator("form[action*='/ArchiveItem']").CountAsync() > 0);
         Assert.Equal(structure, await page.Locator("a[href*='/Wbs/EditPhase/']").CountAsync() > 0);
         Assert.Equal(structure, await page.Locator("a[href*='/Wbs/EditItem/']").CountAsync() > 0);
         if (readOnly) Assert.Contains("Dự án chỉ đọc", await page.Locator("body").InnerTextAsync());

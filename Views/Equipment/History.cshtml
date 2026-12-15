@@ -1,13 +1,50 @@
-@model ConstructionProjectManagement.ViewModels.EquipmentHistoryViewModel
-@{ ViewData["Title"] = "Lịch sử thiết bị"; }
-<h1 class="h3">Lịch sử: @Model.Equipment.EquipmentCode - @Model.Equipment.Name</h1>
-<h2 class="h5 mt-3">Bàn giao và thu hồi</h2>
+@model ConstructionProjectManagement.ViewModels.EquipmentHistoryPageViewModel
+@{
+    ViewData["Title"] = "Lịch sử thiết bị";
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var backUrl = string.IsNullOrEmpty(returnUrl) ? Url.Action("Index", "Equipment") : returnUrl;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Lịch sử: @Model.History.Equipment.EquipmentCode - @Model.History.Equipment.Name</h1>
+    <a href="@backUrl" class="btn btn-secondary ms-auto">Quay lại</a>
+</div>
+<ul class="nav nav-tabs mb-3" id="equipment-history-tabs" role="tablist">
+    <li class="nav-item" role="presentation"><button class="nav-link active" id="equipment-history-assignments-button" data-bs-toggle="tab" data-bs-target="#equipment-history-assignments" type="button" role="tab" aria-controls="equipment-history-assignments" aria-selected="true">Bàn giao và thu hồi</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="equipment-history-maintenance-button" data-bs-toggle="tab" data-bs-target="#equipment-history-maintenance" type="button" role="tab" aria-controls="equipment-history-maintenance" aria-selected="false">Bảo trì</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="equipment-history-audit-button" data-bs-toggle="tab" data-bs-target="#equipment-history-audit" type="button" role="tab" aria-controls="equipment-history-audit" aria-selected="false">Nhật ký thay đổi</button></li>
+</ul>
+<div class="tab-content" id="equipment-history-content">
+<section class="tab-pane fade show active" id="equipment-history-assignments" role="tabpanel" aria-labelledby="equipment-history-assignments-button" tabindex="0" data-equipment-table data-manual-filter-submit>
+<partial name="_TableSearchBar" model="Model.Assignments.Pagination" />
+<div class="equipment-tab-results" role="region" aria-label="Danh sách bàn giao và thu hồi" tabindex="0"><div class="table-responsive">
 <table class="table"><thead><tr><th>Dự án</th><th>Người nhận</th><th>Bàn giao</th><th>Tình trạng giao</th><th>Thu hồi</th><th>Tình trạng trả</th></tr></thead><tbody>
-@foreach (var assignment in Model.Assignments) { <tr><td>@assignment.Project.ProjectCode</td><td>@assignment.AssignedTo.FullName</td><td>@assignment.HandedOverAt.ToLocalTime()</td><td>@(assignment.HandoverCondition?.ToString() ?? "Chưa xác minh")</td><td>@(assignment.ReturnedAt?.ToLocalTime().ToString() ?? "Chưa thu hồi")</td><td>@assignment.ReturnCondition</td></tr> }
+@if (Model.Assignments.Items.Count == 0) { <tr><td colspan="6" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+@foreach (var assignment in Model.Assignments.Items) { <tr><td>@assignment.Project.ProjectCode</td><td>@assignment.AssignedTo.FullName</td><td>@assignment.HandedOverAt.ToLocalTime()</td><td>@if (assignment.HandoverCondition is { } handover) { <span class="badge @handover.StatusBadgeClass()">@handover.DisplayName()</span> } else { <span class="badge text-bg-secondary">Chưa xác minh</span> }</td><td>@(assignment.ReturnedAt?.ToLocalTime().ToString() ?? "Chưa thu hồi")</td><td>@if (assignment.ReturnCondition is { } returned) { <span class="badge @returned.StatusBadgeClass()">@returned.DisplayName()</span> }</td></tr> }
 </tbody></table>
-<h2 class="h5">Bảo trì</h2><table class="table"><thead><tr><th>Loại</th><th>Ngày thực hiện</th><th>Hoàn tất</th><th>Chi phí</th><th>Ghi chú</th></tr></thead><tbody>
-@foreach (var log in Model.MaintenanceLogs) { <tr><td>@log.MaintenanceType</td><td>@log.PerformedAt.ToString("dd/MM/yyyy")</td><td>@log.CompletedAt?.ToString("dd/MM/yyyy")</td><td>@log.Cost</td><td>@log.Notes</td></tr> }
+</div></div>
+<partial name="_TablePagination" model="Model.Assignments.Pagination" />
+</section>
+<section class="tab-pane fade" id="equipment-history-maintenance" role="tabpanel" aria-labelledby="equipment-history-maintenance-button" tabindex="0" data-equipment-table data-manual-filter-submit>
+<partial name="_TableSearchBar" model="Model.Maintenance.Pagination" />
+<div class="equipment-tab-results" role="region" aria-label="Danh sách bảo trì" tabindex="0"><div class="table-responsive">
+<table class="table"><thead><tr><th>Loại</th><th>Ngày thực hiện</th><th>Hoàn tất</th><th>Chi phí</th><th>Ghi chú</th></tr></thead><tbody>
+@if (Model.Maintenance.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+@foreach (var log in Model.Maintenance.Items) { <tr><td>@log.MaintenanceType</td><td>@log.PerformedAt.ToString("dd/MM/yyyy")</td><td>@log.CompletedAt?.ToString("dd/MM/yyyy")</td><td>@log.Cost</td><td>@log.Notes</td></tr> }
 </tbody></table>
-<h2 class="h5">Nhật ký thay đổi</h2><table class="table"><thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Thay đổi</th><th>Ghi chú</th></tr></thead><tbody>
-@foreach (var log in Model.AuditLogs) { <tr><td>@log.OccurredAt.ToLocalTime()</td><td>@log.Action</td><td>@log.OldValue → @log.NewValue</td><td>@log.ReasonOrNotes</td></tr> }
+</div></div>
+<partial name="_TablePagination" model="Model.Maintenance.Pagination" />
+</section>
+<section class="tab-pane fade" id="equipment-history-audit" role="tabpanel" aria-labelledby="equipment-history-audit-button" tabindex="0" data-equipment-table data-manual-filter-submit>
+<partial name="_TableSearchBar" model="Model.Audit.Pagination" />
+<div class="equipment-tab-results" role="region" aria-label="Danh sách nhật ký thay đổi" tabindex="0"><div class="table-responsive">
+<table class="table"><thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Thay đổi</th><th>Ghi chú</th></tr></thead><tbody>
+@if (Model.Audit.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+@foreach (var log in Model.Audit.Items) { <tr><td>@log.OccurredAt.ToLocalTime()</td><td>@log.Action</td><td>@log.OldValue → @log.NewValue</td><td>@log.ReasonOrNotes</td></tr> }
 </tbody></table>
+</div></div>
+<partial name="_TablePagination" model="Model.Audit.Pagination" />
+</section>
+</div>
+@section Scripts {
+    <script src="~/js/table-tabs.js" asp-append-version="true"></script>
+}

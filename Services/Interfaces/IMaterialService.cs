@@ -13,6 +13,8 @@ public interface IMaterialService
     Task<MaterialHistoryViewModel> GetHistoryAsync(string actorUserId, CancellationToken cancellationToken = default);
     Task<(bool Succeeded, string? Error)> SaveMaterialAsync(MaterialEditViewModel model,
         string actorUserId, CancellationToken cancellationToken = default);
+    Task<(bool Succeeded, string? Error)> AdjustStockAsync(MaterialAdjustmentViewModel model,
+        string actorUserId, CancellationToken cancellationToken = default);
     Task<(bool Succeeded, string? Error)> CreateRequestAsync(MaterialRequestCreateViewModel model,
         string actorUserId, CancellationToken cancellationToken = default);
     Task<(bool Succeeded, string? Error)> UpdateRequestAsync(MaterialRequestCreateViewModel model,

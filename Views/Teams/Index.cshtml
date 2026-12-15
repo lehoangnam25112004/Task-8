@@ -1,27 +1,40 @@
 @model ConstructionProjectManagement.ViewModels.TeamIndexViewModel
-@{ ViewData["Title"] = "Đội thi công"; }
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Đội thi công";
+    var pagination = new TableSearchPaginationViewModel
+    {
+        Page = Model.Page, PageSize = 20, TotalCount = Model.Total, Keyword = Model.Keyword,
+        FormId = "team-filters", ResetFilterNames = ["projectId", "isActive"]
+    };
+}
 <div class="d-flex justify-content-between mb-3">
     <h1 class="h3">Đội thi công</h1>
-    @if (Model.CanCreate) { <a class="btn btn-primary" asp-action="Create">Tạo đội</a> }
+    @if (Model.CanCreate) { <a class="btn btn-success" asp-action="Create">Tạo đội</a> }
 </div>
 <partial name="_HrMessages" />
-<form method="get" class="row g-2 mb-3">
-    <div class="col-md-4"><input name="keyword" value="@Model.Keyword" class="form-control" placeholder="Tên đội, tên/mã nhân viên, phòng ban" aria-label="Tìm đội" /></div>
+@{
+    Func<dynamic, object> filterForm = @<form id="team-filters" method="get" class="table-search-filter-form">
     <div class="col-md-2"><input name="projectId" value="@Model.ProjectId" type="number" min="1" class="form-control" placeholder="Mã dự án" aria-label="Mã dự án" /></div>
     <div class="col-md-3"><select name="isActive" class="form-select" aria-label="Trạng thái đội">
         <option value="">Tất cả trạng thái</option>
         <option value="true" selected="@(Model.IsActive == true)">Đang hoạt động</option>
         <option value="false" selected="@(Model.IsActive == false)">Ngừng hoạt động</option>
     </select></div>
-    <div class="col-md-2"><button class="btn btn-outline-primary">Lọc</button></div>
-</form>
+</form>;
+}
+<partial name="_TableSearchBar" model="pagination" view-data='new ViewDataDictionary(ViewData) { ["TableSearchFilterForm"] = filterForm(Model) }' />
+@if (Model.Teams.Count == 0)
+{
+    <div class="alert alert-info">Không tìm thấy dữ liệu phù hợp.</div>
+}
 @foreach (var team in Model.Teams)
 {
     <section class="card mb-3" data-team-id="@team.Id">
         <div class="card-header">
             <strong>@team.Name</strong>
             <span class="badge @(team.IsActive ? "bg-success" : "bg-secondary")">@(team.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span>
-            @if (team.CanManage) { <a class="btn btn-sm btn-outline-primary" asp-action="Edit" asp-route-id="@team.Id">Sửa đội</a> }
+            @if (team.CanManage) { <a class="btn btn-sm btn-primary" asp-action="Edit" asp-route-id="@team.Id">Sửa đội</a> }
         </div>
         <div class="card-body">
             <p>@(team.ProjectName ?? "Đội cơ động") — Đội trưởng: @(team.LeaderName ?? "Chưa chỉ định")</p>
@@ -53,14 +66,10 @@
                         @foreach (var employee in team.Candidates) { <option value="@employee.Id">@employee.Name</option> }
                     </select></div>
                     <div class="col-md-4"><input name="RoleInTeam" maxlength="50" class="form-control" placeholder="Vai trò trong đội" aria-label="Vai trò trong đội" /></div>
-                    <div class="col-md-3"><button class="btn btn-outline-primary">Thêm thành viên</button></div>
+                    <div class="col-md-3"><button class="btn btn-success">Thêm thành viên</button></div>
                 </form>
             }
         </div>
     </section>
 }
-<nav aria-label="Phân trang đội">
-    <span>Trang @Model.Page / @Model.PageCount — @Model.Total đội</span>
-    @if (Model.Page > 1) { <a asp-route-page="@(Model.Page - 1)" asp-route-keyword="@Model.Keyword" asp-route-projectId="@Model.ProjectId" asp-route-isActive="@Model.IsActive">Trước</a> }
-    @if (Model.Page < Model.PageCount) { <a asp-route-page="@(Model.Page + 1)" asp-route-keyword="@Model.Keyword" asp-route-projectId="@Model.ProjectId" asp-route-isActive="@Model.IsActive">Sau</a> }
-</nav>
+<partial name="_TablePagination" model="pagination" />

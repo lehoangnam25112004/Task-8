@@ -7,10 +7,13 @@
     <label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">-- Chọn --</option></select>
     <label asp-for="StartDate">Từ ngày (UTC+07)</label><input asp-for="StartDate" type="date" class="form-control" />
     <label asp-for="EndDate">Đến hết ngày (UTC+07)</label><input asp-for="EndDate" type="date" class="form-control" />
-    <button class="btn btn-primary mt-3">Xem báo cáo</button>
+    <button class="btn btn-info mt-3 text-dark">Xem báo cáo</button>
 </form>
 @if (report is not null)
 {
+    var totals = (PagedTableViewModel<ResourceQuantityTotal>)ViewBag.TotalsPage;
+    var rows = (PagedTableViewModel<ResourceQuantityRow>)ViewBag.RowsPage;
+    var equipment = (PagedTableViewModel<ResourceEquipmentAssignmentRow>)ViewBag.EquipmentPage;
     <h2 class="h5 mt-3">@report.ProjectCode</h2>
     <p>Trạng thái hiện tại tại thời điểm truy xuất UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss"); không tái dựng trạng thái cuối kỳ.</p>
     @if (ViewBag.CanExport == true)
@@ -19,22 +22,28 @@
            <a asp-action="Download" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="pdf">Xuất PDF</a></p>
     }
     <p>Chỉ gồm nhật ký đã xác nhận hoặc khóa được phép xem. Lượt người theo nhật ký không phải số người duy nhất; số liệu nhật ký và phiếu kho không cộng chung.</p>
-    <h3 class="h5">Tổng theo nguồn và đơn vị</h3>
+    <h3 id="resource-totals" class="h5">Tổng theo nguồn và đơn vị</h3>
+    <partial name="_TableSearchBar" model="totals.Pagination" />
     <table class="table table-sm"><thead><tr><th>Nguồn</th><th>Nội dung</th><th>Đơn vị</th><th>Định lượng</th></tr></thead><tbody>
-    @foreach (var total in report.Totals.Take(100))
+    @if (totals.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var total in totals.Items)
     { <tr><td>@total.Source</td><td>@total.Name</td><td>@total.Unit</td><td>@total.Quantity</td></tr> }
     </tbody></table>
-    @if (report.Totals.Count > 100) { <p>Đang hiển thị 100 / @report.Totals.Count nhóm.</p> }
-    <h3 class="h5">Dòng dữ liệu (@report.Rows.Count)</h3>
+    <partial name="_TablePagination" model="totals.Pagination" />
+    <h3 id="resource-rows" class="h5">Dòng dữ liệu (@report.Rows.Count)</h3>
+    <partial name="_TableSearchBar" model="rows.Pagination" />
     <table class="table table-sm"><thead><tr><th>Ngày địa phương</th><th>Nguồn</th><th>Nội dung</th><th>Đơn vị</th><th>Định lượng</th></tr></thead><tbody>
-    @foreach (var row in report.Rows.Take(100))
+    @if (rows.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var row in rows.Items)
     { <tr><td>@row.Date.ToString("dd/MM/yyyy")</td><td>@row.Source</td><td>@row.Name</td><td>@row.Unit</td><td>@row.Quantity</td></tr> }
     </tbody></table>
-    @if (report.Rows.Count > 100) { <p>Đang hiển thị 100 / @report.Rows.Count dòng.</p> }
-    <h3 class="h5">Thiết bị bàn giao có khoảng giao kỳ (@report.EquipmentAssignments.Count)</h3>
+    <partial name="_TablePagination" model="rows.Pagination" />
+    <h3 id="resource-equipment" class="h5">Thiết bị bàn giao có khoảng giao kỳ (@report.EquipmentAssignments.Count)</h3>
+    <partial name="_TableSearchBar" model="equipment.Pagination" />
     <table class="table table-sm"><thead><tr><th>Thiết bị</th><th>Bàn giao (UTC+07)</th><th>Thu hồi (UTC+07)</th></tr></thead><tbody>
-    @foreach (var assignment in report.EquipmentAssignments.Take(100))
+    @if (equipment.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var assignment in equipment.Items)
     { <tr><td>@assignment.Equipment</td><td>@assignment.HandedOverAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@assignment.ReturnedAtUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td></tr> }
     </tbody></table>
-    @if (report.EquipmentAssignments.Count > 100) { <p>Đang hiển thị 100 / @report.EquipmentAssignments.Count dòng.</p> }
+    <partial name="_TablePagination" model="equipment.Pagination" />
 }

@@ -1,8 +1,11 @@
 @model ConstructionProjectManagement.ViewModels.QualityDetailsViewModel
+@{ var evidence = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.QualityDocumentLink>)ViewData["EvidencePage"]!; }
 <h2 class="h5 mt-4">Tài liệu / minh chứng</h2>
 <p class="text-muted">Chỉ hiển thị tài liệu bạn được phép xem. Xem/tải tệp theo quyền module Tài liệu.</p>
-<ul>
-@foreach(var link in Model.Documents)
+<partial name="_TableSearchBar" model="evidence.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+<ul id="quality-evidence" class="text-break">
+@if (evidence.Items.Count == 0) { <li>Không tìm thấy dữ liệu phù hợp.</li> }
+@foreach(var link in evidence.Items)
 {
     <li><a asp-controller="Documents" asp-action="Details" asp-route-id="@link.ProjectDocumentId">@link.ProjectDocument.DocumentCode - @link.ProjectDocument.Title</a> · Phiên bản @link.DocumentVersion.VersionNumber
         <a asp-controller="Documents" asp-action="Preview" asp-route-id="@link.ProjectDocumentId" asp-route-version="@link.DocumentVersion.VersionNumber">Xem</a> /
@@ -20,6 +23,7 @@
             @foreach(var version in Model.AvailableVersions){<option value="@version.Id">@version.Document.DocumentCode - @version.Document.Title / v@version.VersionNumber (@version.ApprovalStatus.DisplayName())</option>}
         </select>
         <input name="Note" maxlength="1000" class="form-control mb-2" placeholder="Ghi chú liên kết" />
-        <button class="btn btn-outline-primary">Liên kết minh chứng</button>
+        <partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Liên kết minh chứng" }' />
     </form>
 }
+<partial name="_TablePagination" model="evidence.Pagination" />

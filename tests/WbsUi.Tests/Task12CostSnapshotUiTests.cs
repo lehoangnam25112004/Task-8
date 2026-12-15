@@ -50,6 +50,7 @@ public sealed class Task12CostSnapshotUiTests(WbsUiFixture fixture) : IClassFixt
         var hidden = await directorPage.Locator("main").InnerTextAsync();
         Assert.DoesNotContain(marker, hidden);
         Assert.DoesNotContain("123.00", hidden);
+        Assert.Equal(0, await directorPage.Locator(".table-search-bar").CountAsync());
         var hiddenExport = await directorContext.APIRequest.GetAsync(download);
         Assert.Equal(200, hiddenExport.Status);
         using (var workbook = new XLWorkbook(new MemoryStream(await hiddenExport.BodyAsync())))

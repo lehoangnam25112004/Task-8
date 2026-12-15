@@ -1,0 +1,12 @@
+@model ConstructionProjectManagement.ViewModels.EquipmentIndexViewModel
+@{
+    var returnUrl = (string?)ViewData["EquipmentReturnUrl"];
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Quản lý thiết bị</h1>
+    <div class="d-flex flex-wrap justify-content-end gap-2 ms-auto">
+        @if (Model.CanAssign) { <a asp-action="Assign" asp-route-returnUrl="@returnUrl" data-equipment-return class="btn btn-primary text-white">Bàn giao</a> }
+        @if (Model.CanCreate) { <a asp-action="Create" asp-route-returnUrl="@returnUrl" data-equipment-return class="btn btn-success text-white">Thêm thiết bị</a> }
+        @if (Model.CanManageCatalog) { <button type="button" class="btn btn-primary text-white" data-equipment-category-url="@Url.Action("CreateCategory")">Thêm nhóm thiết bị</button> }
+    </div>
+</div>

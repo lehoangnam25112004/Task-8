@@ -8,7 +8,7 @@
         <h1 class="h3 mb-1">Thành viên — @Model.Project.Name</h1>
         <div class="text-muted">Project Manager chính: @(Model.Project.ProjectManager?.FullName ?? "Chưa bổ nhiệm")</div>
     </div>
-    <a class="btn btn-outline-secondary" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.Project.Id">Chi tiết dự án</a>
+    <a class="btn btn-info text-dark" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.Project.Id">Chi tiết dự án</a>
 </div>
 
 @if (TempData["SuccessMessage"] is string successMessage)

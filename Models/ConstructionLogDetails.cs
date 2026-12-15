@@ -4,11 +4,11 @@ namespace ConstructionProjectManagement.Models;
 
 public enum ConstructionLogStatus
 {
-    Draft,
-    Submitted,
-    RevisionRequired,
-    Confirmed,
-    Locked
+    [Display(Name = "Nháp")] Draft,
+    [Display(Name = "Chờ kiểm tra")] Submitted,
+    [Display(Name = "Cần chỉnh sửa")] RevisionRequired,
+    [Display(Name = "Đã xác nhận")] Confirmed,
+    [Display(Name = "Đã khóa")] Locked
 }
 
 public enum LogWorkflowAction

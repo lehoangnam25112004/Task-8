@@ -1,10 +1,16 @@
 using ConstructionProjectManagement.Models;
 using TaskEntity = ConstructionProjectManagement.Models.Task;
+using TaskStatusModel = ConstructionProjectManagement.Models.TaskStatus;
+using ConstructionProjectManagement.Services;
 
 namespace ConstructionProjectManagement.Services.Interfaces;
 
 public interface ITaskService
 {
+    System.Threading.Tasks.Task<(IReadOnlyCollection<TaskEntity> Items, int Total, int Page)> GetVisiblePageAsync(
+        TaskAccess access, int? projectId, TaskStatusModel? status, TaskPriority? priority, string? keyword,
+        int page, int pageSize, CancellationToken cancellationToken = default);
+
     System.Threading.Tasks.Task<IReadOnlyCollection<TaskEntity>> GetVisibleAsync(
         string userId,
         IReadOnlyCollection<string> roles,

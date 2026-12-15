@@ -1,0 +1,34 @@
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString();
+    var fallback = Url.Action("Index", controller)!;
+    var target = fallback;
+    var baseUri = new Uri($"{Context.Request.Scheme}://{Context.Request.Host}");
+    var listPaths = new List<string> { new Uri(baseUri, fallback).AbsolutePath.TrimEnd('/') };
+    if (string.Equals(controller, "Handover", StringComparison.OrdinalIgnoreCase))
+    {
+        listPaths.Add(new Uri(baseUri, Url.Action("Index", "HandoverReport")!).AbsolutePath.TrimEnd('/'));
+        listPaths.Add(new Uri(baseUri, Url.Action("Index", "Completion")!).AbsolutePath.TrimEnd('/'));
+    }
+    bool IsListPath(Uri uri)
+    {
+        var path = uri.AbsolutePath.TrimEnd('/');
+        return listPaths.Any(listPath => path.Equals(listPath, StringComparison.OrdinalIgnoreCase) ||
+               path.Equals(listPath + "/Index", StringComparison.OrdinalIgnoreCase)) &&
+               (!string.Equals(controller, "Wbs", StringComparison.OrdinalIgnoreCase) ||
+                !Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).ContainsKey("projectId"));
+    }
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var buttonClass = ViewData["BackButtonClass"] as string ?? "btn btn-outline-secondary no-print";
+    if (Url.IsLocalUrl(returnUrl) && Uri.TryCreate(baseUri, returnUrl, out var requested) &&
+        IsListPath(requested))
+    {
+        target = returnUrl;
+    }
+    else if (Uri.TryCreate(Context.Request.Headers.Referer.ToString(), UriKind.Absolute, out var referer) &&
+        referer.Scheme == baseUri.Scheme && referer.Authority.Equals(baseUri.Authority, StringComparison.OrdinalIgnoreCase) &&
+        IsListPath(referer))
+    {
+        target = referer.PathAndQuery + referer.Fragment;
+    }
+}
+<a href="@target" class="@buttonClass">Quay lại</a>
