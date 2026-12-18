@@ -20,6 +20,7 @@ public sealed class WbsUiFixture : IAsyncLifetime
     public IBrowser Browser { get; private set; } = null!;
     public string BaseUrl { get; private set; } = "";
     public string Root { get; } = FindRoot();
+    public string StorageRoot { get; } = Path.Combine(Path.GetTempPath(), $"cpms-wbs-content-{Guid.NewGuid():N}");
     public int ActiveId { get; private set; }
     public int OutsideId { get; private set; }
     public int InactiveMemberId { get; private set; }
@@ -39,6 +40,7 @@ public sealed class WbsUiFixture : IAsyncLifetime
     {
         try
         {
+            Directory.CreateDirectory(StorageRoot);
             await SeedAsync();
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -55,7 +57,8 @@ public sealed class WbsUiFixture : IAsyncLifetime
                 CreateNoWindow = true
             };
             foreach (var arg in new[] { "run", "--project", Path.Combine(Root, "ConstructionProjectManagement.csproj"),
-                         "--no-build", "--no-restore", "--no-launch-profile", "--urls", BaseUrl })
+                         "--no-build", "--no-restore", "--no-launch-profile", "--", "--urls", BaseUrl,
+                         "--contentRoot", StorageRoot, "--webroot", Path.Combine(Root, "wwwroot") })
                 start.ArgumentList.Add(arg);
             start.Environment["ConnectionStrings__DefaultConnection"] = $"Data Source={_dbPath};Pooling=False";
             start.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
@@ -130,6 +133,8 @@ public sealed class WbsUiFixture : IAsyncLifetime
                 }
             }
         }
+        if (Directory.Exists(StorageRoot))
+            Directory.Delete(StorageRoot, recursive: true);
     }
 
     public async Task<IPage> LoginAsync(IBrowserContext context, string account)

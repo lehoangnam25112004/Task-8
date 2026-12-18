@@ -1,0 +1,34 @@
+@model ConstructionProjectManagement.ViewModels.TableSearchPaginationViewModel
+@using ConstructionProjectManagement.ViewModels
+@{
+    var projectId = ViewData["ReportProjectId"]?.ToString();
+    var formId = ViewData["ReportFilterFormId"] as string ?? "live-report-filters";
+    var suffix = formId == "live-report-filters" ? "" : "-" + Model.PageName;
+    var startDate = ViewData["ReportStartDate"]?.ToString();
+    var endDate = ViewData["ReportEndDate"]?.ToString();
+    var resetNames = Model.Filters.Select(filter => filter.Name)
+        .Concat([Model.KeywordName, Model.PageName]).ToArray();
+    var resetQuery = Context.Request.Query.SelectMany(entry => entry.Value.Select(value =>
+            new KeyValuePair<string, string?>(entry.Key, value)))
+        .Where(entry => !resetNames.Contains(entry.Key, StringComparer.OrdinalIgnoreCase));
+    var path = Context.Request.PathBase.Add(Context.Request.Path);
+    var fragment = string.IsNullOrEmpty(Model.Fragment) ? "" : "#" + Model.Fragment;
+    var resetUrl = path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment;
+    var pagination = new TableSearchPaginationViewModel
+    {
+        Page = Model.Page, PageSize = Model.PageSize, TotalCount = Model.TotalCount, Keyword = Model.Keyword,
+        KeywordName = Model.KeywordName, PageName = Model.PageName, FormId = formId, Fragment = Model.Fragment,
+        ResetFilterNames = ["ProjectId", "StartDate", "EndDate"], Filters = Model.Filters,
+        SearchPlaceholder = (string)ViewData["ReportSearchPlaceholder"]!
+    };
+    Func<dynamic, object> filterForm = @<form id="@formId" method="get" action="@(path + fragment)" data-report-page-name="@Model.PageName" class="table-search-filter-form">
+        <div class="row g-2 align-items-end">
+            <input id="@("ProjectId" + suffix)" type="hidden" name="ProjectId" value="@projectId" />
+            <div><label for="@("StartDate" + suffix)">Từ ngày (UTC+07)</label><input id="@("StartDate" + suffix)" name="StartDate" type="date" value="@startDate" required class="form-control" /></div>
+            <div><label for="@("EndDate" + suffix)">Đến hết ngày (UTC+07)</label><input id="@("EndDate" + suffix)" name="EndDate" type="date" value="@endDate" required class="form-control" /></div>
+        </div>
+    </form>;
+}
+<partial name="_TableSearchBar" model="pagination" view-data='new ViewDataDictionary(ViewData) {
+    ["SearchTwoRows"] = true, ["TableSearchFilterForm"] = filterForm(Model), ["SearchResetUrl"] = resetUrl,
+    ["ReportTabFilters"] = true, ["SearchHasFilters"] = Model.Filters.Any(filter => !string.IsNullOrEmpty(filter.Value)) }' />

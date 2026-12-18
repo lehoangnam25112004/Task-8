@@ -1,54 +1,77 @@
 @model ConstructionProjectManagement.ViewModels.ResourceSnapshotRead
 @using ConstructionProjectManagement.ViewModels
 @{
-    ViewData["Title"] = "Báo cáo nguồn lực đã chốt"; var preview = ViewBag.Preview == true;
-    var tables = (IReadOnlyDictionary<int, ResourceSnapshotTables>)ViewBag.Tables;
+    ViewData["Title"] = "Báo cáo nguồn lực đã chốt";
+    ViewData["ReportTabFilters"] = true;
+    ViewData["SearchTwoRows"] = true;
+    var preview = ViewBag.Preview == true;
+    var names = (IReadOnlyDictionary<int, string>)ViewBag.ProjectNames;
+    var totals = (PagedTableViewModel<SnapshotProjectRow<ResourceQuantityTotal>>)ViewBag.TotalsPage;
+    var rows = (PagedTableViewModel<SnapshotProjectRow<ResourceQuantityRow>>)ViewBag.RowsPage;
+    var equipment = (PagedTableViewModel<SnapshotProjectRow<ResourceEquipmentAssignmentRow>>)ViewBag.EquipmentPage;
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var tabs = new (string Id, string Label)[] { ("snapshot-summary", "Thông tin chung"), ("snapshot-totals", "Tổng nguồn lực"), ("snapshot-rows", "Dòng dữ liệu"), ("snapshot-equipment", "Thiết bị") };
+    var summary = new SnapshotSummaryViewModel(Model.StartUtc, Model.EndUtc, Model.GeneratedAt,
+        Model.GeneratedBy, Model.PublishedAt, Model.Projects.Select(project =>
+            new SnapshotSummaryProject(project.Report.ProjectCode, names.GetValueOrDefault(project.ProjectId),
+                project.Report.RetrievedAtUtc)).ToArray());
 }
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">@(preview ? "Bản nguồn lực công bố cho khách hàng" : "Báo cáo nguồn lực đã chốt")</h1><partial name="_DetailsBackButton" /></div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">@(preview ? "Bản nguồn lực công bố cho khách hàng" : "Báo cáo nguồn lực đã chốt")</h1>
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.CanExport && !preview)
+        {
+            <a class="btn btn-success text-white w-auto" asp-action="Download" asp-route-id="@Model.Id" asp-route-format="xlsx">Xuất XLSX</a>
+            <a class="btn btn-danger text-white w-auto" asp-action="Download" asp-route-id="@Model.Id" asp-route-format="pdf">Xuất PDF</a>
+        }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+    </div>
+</div>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
-<p>Kỳ từ @Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy") đến hết @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy") (UTC+07).</p>
-<p>Chốt bởi @Model.GeneratedBy lúc UTC @Model.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss"); không tái dựng trạng thái cuối kỳ.</p>
-<p>Lượt người theo nhật ký không phải số người duy nhất; số liệu nhật ký và phiếu kho không cộng chung.</p>
-@if (Model.CanExport && !preview)
-{
-    <p><a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="xlsx">Xuất XLSX</a> ·
-       <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="pdf">Xuất PDF</a></p>
-}
-@if (Model.CanPublish && !preview) { <p><a asp-action="Preview" asp-route-id="@Model.Id">Xem trước bản công bố</a></p> }
-@if (Model.CanPublish && preview)
-{
-    <form asp-action="Publish" asp-route-id="@Model.Id" method="post">
-        <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
-        <label for="reason">Lý do (bắt buộc với Admin)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
-        <button class="btn btn-primary mt-2">Công bố cho khách hàng</button>
-    </form>
-}
-@foreach (var project in Model.Projects)
-{
-    var report = project.Report;
-    var table = tables[project.ProjectId];
-    <h2 class="h5 mt-3">@report.ProjectCode</h2>
-    <p>Truy xuất lúc UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</p>
-    <h3 id="@table.Totals.Pagination.Fragment" class="h5">Tổng theo nguồn và đơn vị (@report.Totals.Count)</h3>
-    <partial name="_TableSearchBar" model="table.Totals.Pagination" />
-    <table class="table table-sm"><thead><tr><th>Nguồn</th><th>Nội dung</th><th>Đơn vị</th><th>Định lượng</th></tr></thead><tbody>
-    @if (table.Totals.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-    @foreach (var total in table.Totals.Items) { <tr><td>@total.Source</td><td>@total.Name</td><td>@total.Unit</td><td>@total.Quantity</td></tr> }
-    </tbody></table>
-    <partial name="_TablePagination" model="table.Totals.Pagination" />
-    <h3 id="@table.Rows.Pagination.Fragment" class="h5">Dòng dữ liệu (@report.Rows.Count)</h3>
-    <partial name="_TableSearchBar" model="table.Rows.Pagination" />
-    <table class="table table-sm"><thead><tr><th>Ngày địa phương</th><th>Nguồn</th><th>Nội dung</th><th>Đơn vị</th><th>Định lượng</th></tr></thead><tbody>
-    @if (table.Rows.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-    @foreach (var row in table.Rows.Items) { <tr><td>@row.Date.ToString("dd/MM/yyyy")</td><td>@row.Source</td><td>@row.Name</td><td>@row.Unit</td><td>@row.Quantity</td></tr> }
-    </tbody></table>
-    <partial name="_TablePagination" model="table.Rows.Pagination" />
-    <h3 id="@table.Equipment.Pagination.Fragment" class="h5">Thiết bị bàn giao (@report.EquipmentAssignments.Count)</h3>
-    <partial name="_TableSearchBar" model="table.Equipment.Pagination" />
-    <table class="table table-sm"><thead><tr><th>Thiết bị</th><th>Bàn giao (UTC+07)</th><th>Thu hồi (UTC+07)</th></tr></thead><tbody>
-    @if (table.Equipment.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-    @foreach (var row in table.Equipment.Items) { <tr><td>@row.Equipment</td><td>@row.HandedOverAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.ReturnedAtUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td></tr> }
-    </tbody></table>
-    <partial name="_TablePagination" model="table.Equipment.Pagination" />
-}
+<partial name="_LiveReportDetailTabs" model="tabs" />
+<section id="snapshot-summary" role="tabpanel" aria-labelledby="snapshot-summary-tab" data-report-panel>
+    <partial name="_ReportSnapshotSummary" model="summary" />
+    @if (Model.CanPublish && !preview)
+    {
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5">Công bố cho khách hàng</h2>
+            <a class="btn btn-primary text-white w-auto" asp-action="Preview" asp-route-id="@Model.Id" asp-route-returnUrl="@returnUrl">Xem trước bản công bố</a>
+        </div></div>
+    }
+    @if (Model.CanPublish && preview)
+    {
+        <div class="card mb-3"><div class="card-body">
+            <h2 class="h5">Công bố cho khách hàng</h2>
+            <form asp-action="Publish" asp-route-id="@Model.Id" asp-route-returnUrl="@returnUrl" method="post">
+                <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                <label for="reason" class="form-label">Lý do (bắt buộc với Admin)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
+                <button class="btn btn-primary text-white w-auto mt-2">Công bố cho khách hàng</button>
+            </form>
+        </div></div>
+    }
+</section>
+<section id="snapshot-totals" role="tabpanel" aria-labelledby="snapshot-totals-tab" data-report-panel hidden>
+    <partial name="_TableSearchBar" model="totals.Pagination" />
+    <div class="table-responsive"><table class="table table-sm cost-list-table report-detail-table"><thead><tr><th>Dự án</th><th>Nguồn</th><th>Nội dung</th><th>Đơn vị</th><th class="text-end">Định lượng</th></tr></thead><tbody>
+    @if (totals.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var row in totals.Items) { <tr><td><span class="report-project-code" title="@row.ProjectCode - @row.ProjectName">@row.ProjectCode</span></td><td>@row.Data.Source</td><td>@row.Data.Name</td><td>@row.Data.Unit</td><td class="text-end">@row.Data.Quantity</td></tr> }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="totals.Pagination" />
+</section>
+<section id="snapshot-rows" role="tabpanel" aria-labelledby="snapshot-rows-tab" data-report-panel hidden>
+    <partial name="_TableSearchBar" model="rows.Pagination" />
+    <div class="table-responsive"><table class="table table-sm cost-list-table report-detail-table"><thead><tr><th>Dự án</th><th>Ngày địa phương</th><th>Nguồn</th><th>Nội dung</th><th>Đơn vị</th><th class="text-end">Định lượng</th></tr></thead><tbody>
+    @if (rows.Items.Count == 0) { <tr><td colspan="6" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var row in rows.Items) { <tr><td><span class="report-project-code" title="@row.ProjectCode - @row.ProjectName">@row.ProjectCode</span></td><td class="text-nowrap">@row.Data.Date.ToString("dd/MM/yyyy")</td><td>@row.Data.Source</td><td>@row.Data.Name</td><td>@row.Data.Unit</td><td class="text-end">@row.Data.Quantity</td></tr> }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="rows.Pagination" />
+</section>
+<section id="snapshot-equipment" role="tabpanel" aria-labelledby="snapshot-equipment-tab" data-report-panel hidden>
+    <partial name="_TableSearchBar" model="equipment.Pagination" />
+    <div class="table-responsive"><table class="table table-sm cost-list-table report-detail-table"><thead><tr><th>Dự án</th><th>Thiết bị</th><th>Bàn giao (UTC+07)</th><th>Thu hồi (UTC+07)</th></tr></thead><tbody>
+    @if (equipment.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var row in equipment.Items) { <tr><td><span class="report-project-code" title="@row.ProjectCode - @row.ProjectName">@row.ProjectCode</span></td><td>@row.Data.Equipment</td><td class="text-nowrap">@row.Data.HandedOverAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td class="text-nowrap">@row.Data.ReturnedAtUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td></tr> }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="equipment.Pagination" />
+</section>

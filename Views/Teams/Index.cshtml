@@ -1,4 +1,4 @@
-@model ConstructionProjectManagement.ViewModels.TeamIndexViewModel
+@model ConstructionProjectManagement.ViewModels.TeamProjectIndexViewModel
 @using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Đội thi công";
@@ -7,69 +7,45 @@
         Page = Model.Page, PageSize = 20, TotalCount = Model.Total, Keyword = Model.Keyword,
         FormId = "team-filters", ResetFilterNames = ["projectId", "isActive"]
     };
+    var returnUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+    Func<dynamic, object> filterForm = @<form id="team-filters" method="get" class="table-search-filter-form">
+        <div class="row g-2 align-items-end">
+            <div><label for="projectId">Dự án</label><select id="projectId" name="projectId" class="form-select">
+                <option value="">Tất cả dự án</option>
+                @foreach (var project in Model.ProjectOptions) { <option value="@project.Id" selected="@(project.Id == Model.ProjectId)">@project.Name</option> }
+            </select></div>
+            <div><label for="isActive">Trạng thái đội</label><select id="isActive" name="isActive" class="form-select">
+                <option value="">Tất cả trạng thái</option>
+                <option value="true" selected="@(Model.IsActive == true)">Đang hoạt động</option>
+                <option value="false" selected="@(Model.IsActive == false)">Ngừng hoạt động</option>
+            </select></div>
+        </div>
+    </form>;
 }
-<div class="d-flex justify-content-between mb-3">
-    <h1 class="h3">Đội thi công</h1>
-    @if (Model.CanCreate) { <a class="btn btn-success" asp-action="Create">Tạo đội</a> }
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Đội thi công</h1>
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.CanCreate) { <a class="btn btn-success text-white w-auto" asp-action="Create" asp-route-returnUrl="@returnUrl">Tạo đội</a> }
+    </div>
 </div>
 <partial name="_HrMessages" />
-@{
-    Func<dynamic, object> filterForm = @<form id="team-filters" method="get" class="table-search-filter-form">
-    <div class="col-md-2"><input name="projectId" value="@Model.ProjectId" type="number" min="1" class="form-control" placeholder="Mã dự án" aria-label="Mã dự án" /></div>
-    <div class="col-md-3"><select name="isActive" class="form-select" aria-label="Trạng thái đội">
-        <option value="">Tất cả trạng thái</option>
-        <option value="true" selected="@(Model.IsActive == true)">Đang hoạt động</option>
-        <option value="false" selected="@(Model.IsActive == false)">Ngừng hoạt động</option>
-    </select></div>
-</form>;
-}
-<partial name="_TableSearchBar" model="pagination" view-data='new ViewDataDictionary(ViewData) { ["TableSearchFilterForm"] = filterForm(Model) }' />
-@if (Model.Teams.Count == 0)
-{
-    <div class="alert alert-info">Không tìm thấy dữ liệu phù hợp.</div>
-}
-@foreach (var team in Model.Teams)
-{
-    <section class="card mb-3" data-team-id="@team.Id">
-        <div class="card-header">
-            <strong>@team.Name</strong>
-            <span class="badge @(team.IsActive ? "bg-success" : "bg-secondary")">@(team.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span>
-            @if (team.CanManage) { <a class="btn btn-sm btn-primary" asp-action="Edit" asp-route-id="@team.Id">Sửa đội</a> }
-        </div>
-        <div class="card-body">
-            <p>@(team.ProjectName ?? "Đội cơ động") — Đội trưởng: @(team.LeaderName ?? "Chưa chỉ định")</p>
-            <p>@team.Description</p>
-            <ul>
-            @foreach (var member in team.Members)
-            {
-                <li class="mb-2">
-                    @member.EmployeeCode - @member.FullName @member.RoleInTeam
-                    <span class="badge @(member.IsActive ? "bg-success" : "bg-secondary")">@(member.IsActive ? "Đang tham gia" : "Đã rời đội")</span>
-                    @if (!member.EmployeeIsActive) { <span class="badge bg-warning text-dark">Đã nghỉ việc</span> }
-                    <small>Gia nhập: @member.JoinedAt.ToString("dd/MM/yyyy HH:mm") — Rời đội: @(member.LeftAt?.ToString("dd/MM/yyyy HH:mm") ?? "—")</small>
-                    @if (team.CanManage && team.IsActive && member.IsActive)
-                    {
-                        <form asp-action="RemoveMember" method="post" class="d-inline">
-                            <input type="hidden" name="teamMemberId" value="@member.Id" />
-                            <button class="btn btn-sm btn-outline-danger">Gỡ thành viên</button>
-                        </form>
-                    }
-                </li>
-            }
-            </ul>
-            @if (team.CanManage && team.IsActive)
-            {
-                <form asp-action="AddMember" method="post" class="row g-2">
-                    <input type="hidden" name="TeamId" value="@team.Id" />
-                    <div class="col-md-5"><select name="EmployeeId" class="form-select" required aria-label="Nhân viên vào đội">
-                        <option value="">-- Chọn nhân viên đủ điều kiện --</option>
-                        @foreach (var employee in team.Candidates) { <option value="@employee.Id">@employee.Name</option> }
-                    </select></div>
-                    <div class="col-md-4"><input name="RoleInTeam" maxlength="50" class="form-control" placeholder="Vai trò trong đội" aria-label="Vai trò trong đội" /></div>
-                    <div class="col-md-3"><button class="btn btn-success">Thêm thành viên</button></div>
-                </form>
-            }
-        </div>
-    </section>
-}
+<partial name="_TableSearchBar" model="pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true, ["TableSearchFilterForm"] = filterForm(Model) }' />
+<div class="table-responsive">
+    <table class="table table-sm cost-list-table align-middle">
+        <thead><tr><th>Dự án</th><th class="text-end">Số đội đang hoạt động</th><th class="text-end">Số thành viên đang tham gia</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>
+        @if (Model.Projects.Count == 0) { <tr><td colspan="5" class="text-center text-muted py-4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var project in Model.Projects)
+        {
+            <tr>
+                <td>@(string.IsNullOrEmpty(project.ProjectCode) ? project.ProjectName : $"{project.ProjectCode} - {project.ProjectName}")</td>
+                <td class="text-end">@project.ActiveTeams</td><td class="text-end">@project.ActiveMembers</td>
+                <td>@if (project.Status is { } status) { <span class="badge @status.StatusBadgeClass() text-white">@status.DisplayName()</span> } else { <span>—</span> }</td>
+                <td><a asp-action="Details" asp-route-projectId="@project.ProjectId" asp-route-mobile="@(project.ProjectId is null ? true : (bool?)null)"
+                       asp-route-returnUrl="@returnUrl" class="btn btn-primary text-white w-auto">Chi tiết</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
 <partial name="_TablePagination" model="pagination" />

@@ -7,21 +7,30 @@ namespace ConstructionProjectManagement.Services;
 
 public sealed class HandoverReportService(ApplicationDbContext db, ProjectHandoverService handovers, TimeProvider clock)
 {
-    public async Task<(HandoverReportViewModel? Data, string? Error)> GetAsync(
-        HandoverReportFilter filter, string userId, CancellationToken ct = default)
+    public Task<(HandoverReportViewModel? Data, string? Error)> GetAsync(
+        HandoverReportFilter filter, string userId, CancellationToken ct = default) =>
+        ExecuteAsync(filter, userId, false, ct);
+
+    public Task<(HandoverReportViewModel? Data, string? Error)> GetAllAsync(
+        DateTime startDate, DateTime endDate, string userId, CancellationToken ct = default) =>
+        ExecuteAsync(new HandoverReportFilter { StartDate = startDate, EndDate = endDate }, userId, true, ct);
+
+    private async Task<(HandoverReportViewModel? Data, string? Error)> ExecuteAsync(
+        HandoverReportFilter filter, string userId, bool allProjects, CancellationToken ct)
     {
-        if (db.Database.CurrentTransaction is not null) return await GetCoreAsync(filter, userId, ct);
+        if (db.Database.CurrentTransaction is not null) return await GetCoreAsync(filter, userId, allProjects, ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        var result = await GetCoreAsync(filter, userId, ct);
+        var result = await GetCoreAsync(filter, userId, allProjects, ct);
         await transaction.CommitAsync(ct);
         return result;
     }
 
     private async Task<(HandoverReportViewModel? Data, string? Error)> GetCoreAsync(
-        HandoverReportFilter filter, string userId, CancellationToken ct)
+        HandoverReportFilter filter, string userId, bool allProjects, CancellationToken ct)
     {
         var access = await Task12Access.LoadAsync(db, userId, ct);
-        if (access is null || !ProgressReportService.CanViewLive(access) || !access.CanViewProject(filter.ProjectId))
+        if (access is null || !ProgressReportService.CanViewLive(access) ||
+            !allProjects && !access.CanViewProject(filter.ProjectId))
             return (null, "Không có quyền xem báo cáo bàn giao trong dự án này.");
         if (filter.StartDate == default || filter.EndDate == default || filter.StartDate.Date == DateTime.MinValue.Date ||
             filter.StartDate.Date > filter.EndDate.Date || filter.EndDate.Date == DateTime.MaxValue.Date)
@@ -30,9 +39,11 @@ public sealed class HandoverReportService(ApplicationDbContext db, ProjectHandov
         var end = filter.EndDate.Date.AddDays(1);
         var startUtc = Task12Rules.DateToUtc(start);
         var endUtc = Task12Rules.DateToUtc(end);
-        var project = await db.Projects.AsNoTracking().SingleAsync(x => x.Id == filter.ProjectId, ct);
+        var projectIds = allProjects ? access.ProjectIds : [filter.ProjectId];
+        var projectCode = allProjects ? string.Empty :
+            await db.Projects.AsNoTracking().Where(x => x.Id == filter.ProjectId).Select(x => x.ProjectCode).SingleAsync(ct);
         var entries = await db.ProjectHandovers.AsNoTracking().Include(x => x.Checklist)
-            .Where(x => x.ProjectId == project.Id &&
+            .Where(x => projectIds.Contains(x.ProjectId) &&
                 (x.Status == null && x.HandoverDate >= start && x.HandoverDate < end ||
                  x.Status != null && x.HandoverDate >= startUtc && x.HandoverDate < endUtc))
             .OrderBy(x => x.HandoverDate).ThenBy(x => x.Id).ToArrayAsync(ct);
@@ -47,7 +58,7 @@ public sealed class HandoverReportService(ApplicationDbContext db, ProjectHandov
         }
         return (new HandoverReportViewModel
         {
-            ProjectCode = project.ProjectCode,
+            ProjectCode = projectCode,
             RetrievedAtUtc = clock.GetUtcNow().UtcDateTime,
             Handovers = result
         }, null);

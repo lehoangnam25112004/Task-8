@@ -1,0 +1,56 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    var projects = ((IEnumerable<SelectListItem>)ViewBag.Projects).ToArray();
+    var selectedCount = projects.Count(project => project.Selected);
+}
+<div class="modal fade" id="cost-snapshot-create" tabindex="-1" aria-labelledby="cost-snapshot-create-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <form asp-action="Create" asp-route-returnUrl="@ViewData["SnapshotReturnUrl"]" asp-route-returnReport="@ViewData["SnapshotReturnReport"]" method="post">
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5" id="cost-snapshot-create-title">Chốt báo cáo kỳ</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="ProjectIds" class="form-label">Dự án</label>
+                        <div class="dropdown">
+                            <button id="ProjectIds" type="button" class="form-select text-start" data-bs-toggle="dropdown"
+                                    data-bs-auto-close="outside" aria-expanded="false" aria-describedby="snapshot-project-error">
+                                <span data-project-selection>@(selectedCount == 0 ? "Chọn dự án" : $"{selectedCount} dự án được chọn")</span>
+                            </button>
+                            <div class="dropdown-menu w-100 p-2 overflow-auto" style="max-height: 16rem">
+                                @foreach (var project in projects)
+                                {
+                                    <div class="form-check">
+                                        <input id="snapshot-project-@project.Value" type="checkbox" class="form-check-input"
+                                               name="ProjectIds" value="@project.Value" checked="@project.Selected" />
+                                        <label class="form-check-label text-break" for="snapshot-project-@project.Value">@project.Text</label>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                        <div id="snapshot-project-error" class="text-danger mt-1" role="alert" hidden>Vui lòng chọn ít nhất một dự án.</div>
+                    </div>
+                    <script src="~/js/cost-snapshot-create.js" asp-append-version="true" defer></script>
+                    <div class="row g-2 mb-3">
+                        <div class="col-sm-6">
+                            <label for="StartDate" class="form-label">Từ ngày (UTC+07)</label>
+                            <input id="StartDate" name="StartDate" type="date" value="@ViewBag.DefaultStart" required class="form-control" />
+                        </div>
+                        <div class="col-sm-6">
+                            <label for="EndDate" class="form-label">Đến hết ngày (UTC+07)</label>
+                            <input id="EndDate" name="EndDate" type="date" value="@ViewBag.DefaultEnd" required class="form-control" />
+                        </div>
+                    </div>
+                    <label for="Reason" class="form-label">Lý do @(ViewBag.IsAdmin == true ? "(bắt buộc với Admin)" : "")</label>
+                    <input id="Reason" name="Reason" maxlength="1000" class="form-control" />
+                </div>
+                <div class="modal-footer d-flex justify-content-end align-items-center gap-2 flex-nowrap">
+                    <button type="submit" class="btn btn-primary text-white w-auto">Chốt báo cáo chi phí</button>
+                    <button type="button" class="btn btn-secondary text-white w-auto" data-bs-dismiss="modal">Hủy</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

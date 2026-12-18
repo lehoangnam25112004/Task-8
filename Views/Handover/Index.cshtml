@@ -1,17 +1,29 @@
 @model ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.ViewModels.HandoverReadViewModel>
-@{ ViewData["Title"] = "Bàn giao dự án"; }
-<h1 class="h3">Bàn giao dự án</h1>
+@{ ViewData["Title"] = "Bàn giao dự án"; var projectNames = (IReadOnlyDictionary<int, string>)ViewBag.ProjectNames; }
+<style>
+    footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
+    @@media (max-width: 380px) { .handover-header-actions .btn { padding-inline: .4rem; font-size: .875rem; } }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Bàn giao dự án</h1>
+    @if (ViewBag.CanCreate || ViewBag.CanManageTemplates)
+    {
+        <div class="handover-header-actions d-flex align-items-center gap-2 flex-nowrap ms-auto">
+            @if (ViewBag.CanCreate) { <a asp-action="Create" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-success text-white w-auto">Lập bàn giao</a> }
+            @if (ViewBag.CanManageTemplates) { <a asp-action="Template" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-primary text-white w-auto">Phát hành checklist chuẩn</a> }
+        </div>
+    }
+</div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
-@if (ViewBag.CanCreate) { <a asp-action="Create" class="btn btn-success mb-3">Lập bàn giao</a> }
-@if (ViewBag.CanManageTemplates) { <a asp-action="Template" class="btn btn-outline-primary mb-3">Phát hành checklist chuẩn</a> }
-<partial name="_TableSearchBar" model="Model.Pagination" />
-<table class="table"><thead><tr><th>Mã</th><th>Dự án</th><th>Tiêu đề</th><th>Loại</th><th>Trạng thái</th></tr></thead><tbody>
-@if (Model.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+<partial name="_TableSearchBar" model="Model.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+<table class="table cost-list-table cost-card-table"><thead><tr><th>Mã</th><th>Dự án</th><th>Tiêu đề</th><th>Loại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+@if (Model.Items.Count == 0) { <tr><td colspan="6" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
 @foreach (var entry in Model.Items)
 {
-    <tr><td>@(entry.HandoverCode ?? "Legacy")</td><td>@entry.ProjectId</td><td><a asp-action="Details" asp-route-id="@entry.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">@entry.Title</a></td>
-        <td>@entry.HandoverType</td><td>@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }</td></tr>
+    <tr><td data-label="Mã" class="text-break" title="@entry.HandoverCode">@entry.DisplayHandoverCode</td><td data-label="Dự án" class="text-break">@projectNames[entry.ProjectId]</td><td data-label="Tiêu đề" class="text-break">@entry.Title</td>
+        <td data-label="Loại">@(entry.HandoverType switch { ConstructionProjectManagement.Models.HandoverType.InternalHandover => "Nội bộ", ConstructionProjectManagement.Models.HandoverType.ClientHandover => "Khách hàng", _ => entry.HandoverType.ToString() })</td><td data-label="Trạng thái">@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }</td>
+        <td data-label="Thao tác" class="text-nowrap"><a asp-action="Details" asp-route-id="@entry.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-primary btn-sm text-white w-auto text-nowrap">Chi tiết</a></td></tr>
 }
 </tbody></table>
-<partial name="_TablePagination" model="Model.Pagination" />
+<div class="cost-pagination"><partial name="_TablePagination" model="Model.Pagination" /></div>

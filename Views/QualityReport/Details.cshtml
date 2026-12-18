@@ -1,0 +1,79 @@
+@model ConstructionProjectManagement.ViewModels.QualityReportFilter
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Chi tiết báo cáo chất lượng"; ViewData["HideModuleTabs"] = true;
+    var report = ViewBag.Report as QualityReportViewModel;
+    var incidentsFilter = report is null ? new TableSearchPaginationViewModel { KeywordName = "incidentKeyword", PageName = "incidentPage" } :
+        ((PagedTableViewModel<QualityIncidentRow>)ViewBag.IncidentsPage).Pagination;
+    var projectLabel = ((IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewBag.Projects)
+        .FirstOrDefault(item => item.Value == Model.ProjectId.ToString())?.Text;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0">Chi tiết báo cáo chất lượng, sự cố và RFI</h1>
+    <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+</div>
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (report is null)
+{
+    <partial name="_LiveReportFilters" model="incidentsFilter" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportSearchPlaceholder"] = "Tìm sự cố" }' />
+}
+@if (report is not null)
+{
+    var incidents = (PagedTableViewModel<QualityIncidentRow>)ViewBag.IncidentsPage;
+    var rfis = (PagedTableViewModel<QualityRfiRow>)ViewBag.RfisPage;
+    var inspections = (PagedTableViewModel<QualityInspectionTableRow>)ViewBag.InspectionsPage;
+    var tabs = new (string Id, string Label)[] {
+        ("report-incidents", "Sự cố"),
+        ("report-rfis", "RFI"),
+        ("report-inspections", "Nghiệm thu")
+    };
+    <h2 class="h5 mt-3">@(projectLabel ?? report.ProjectCode)</h2>
+    <partial name="_LiveReportDetailTabs" model="tabs" />
+    <section id="report-incidents" role="tabpanel" aria-labelledby="report-incidents-tab" data-report-panel>
+    <div data-report-filter-for="report-incidents"><partial name="_LiveReportFilters" model="incidents.Pagination" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportSearchPlaceholder"] = "Tìm sự cố" }' /></div>
+    <div class="table-responsive"><table class="table table-sm cost-list-table"><thead><tr><th>Ngày xảy ra / tạo (UTC+07)</th><th>Sự cố</th><th>Trạng thái hiện tại</th></tr></thead><tbody>
+    @if (incidents.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var incident in incidents.Items)
+    { <tr><td>@incident.OccurredAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@incident.Title</td><td><span class="badge @incident.Status.StatusBadgeClass()">@incident.Status.DisplayName()</span></td></tr> }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="incidents.Pagination" />
+    </section>
+    <section id="report-rfis" role="tabpanel" aria-labelledby="report-rfis-tab" data-report-panel hidden>
+    <div data-report-filter-for="report-rfis"><partial name="_LiveReportFilters" model="rfis.Pagination" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportFilterFormId"] = "live-report-filters-rfis",
+        ["ReportSearchPlaceholder"] = "Tìm RFI" }' /></div>
+    <div class="table-responsive"><table class="table table-sm cost-list-table"><thead><tr><th>Ngày tạo (UTC+07)</th><th>RFI</th><th>Trạng thái hiện tại</th></tr></thead><tbody>
+    @if (rfis.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var rfi in rfis.Items)
+    { <tr><td>@rfi.CreatedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@rfi.Subject</td><td><span class="badge @rfi.Status.StatusBadgeClass()">@rfi.Status.DisplayName()</span></td></tr> }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="rfis.Pagination" />
+    </section>
+    <section id="report-inspections" role="tabpanel" aria-labelledby="report-inspections-tab" data-report-panel hidden>
+    <div data-report-filter-for="report-inspections"><partial name="_LiveReportFilters" model="inspections.Pagination" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportFilterFormId"] = "live-report-filters-inspections",
+        ["ReportSearchPlaceholder"] = "Tìm lịch sử nghiệm thu" }' /></div>
+    @{ var displayedTasks = new HashSet<int>(); }
+    <div class="table-responsive"><table class="table table-sm cost-list-table report-detail-table"><thead><tr><th>Công việc</th><th>Mới nhất hiện tại</th><th>Yêu cầu (UTC+07)</th><th>Kết quả trong kỳ</th></tr></thead><tbody>
+    @if (inspections.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var row in inspections.Items)
+    {
+        <tr id="@(displayedTasks.Add(row.TaskId) ? $"inspection-{row.TaskId}" : null)">
+            <td>@row.TaskTitle</td>
+            <td>@if (row.LatestVisible && row.Latest is not null)
+                { <span class="badge @row.Latest.Result.StatusBadgeClass()">@row.Latest.Result.DisplayName()</span> <span class="text-nowrap">@row.Latest.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</span> }
+                else { <span>Không thể hiển thị theo quyền.</span> }</td>
+            <td class="text-nowrap">@row.History.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td>
+            <td><span class="badge @row.History.Result.StatusBadgeClass()">@row.History.Result.DisplayName()</span></td>
+        </tr>
+    }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="inspections.Pagination" />
+    </section>
+}

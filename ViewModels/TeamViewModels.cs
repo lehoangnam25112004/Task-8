@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using ConstructionProjectManagement.Models;
 
 namespace ConstructionProjectManagement.ViewModels;
 
@@ -48,3 +49,21 @@ public sealed record TeamMemberItem(int Id, string EmployeeCode, string? FullNam
 public sealed record HrOption(int Id, string Name);
 public sealed record TeamFormData(TeamEditViewModel Form, IReadOnlyList<HrOption> Projects,
     IReadOnlyList<HrOption> Leaders, bool CanChooseMobile);
+
+public sealed record TeamProjectItem(int? ProjectId, string ProjectCode, string ProjectName,
+    ProjectStatus? Status, int ActiveTeams, int ActiveMembers);
+
+public sealed class TeamProjectIndexViewModel
+{
+    public required IReadOnlyList<TeamProjectItem> Projects { get; init; }
+    public required IReadOnlyList<HrOption> ProjectOptions { get; init; }
+    public string? Keyword { get; init; }
+    public int? ProjectId { get; init; }
+    public bool? IsActive { get; init; }
+    public int Page { get; init; }
+    public int Total { get; init; }
+    public bool CanCreate { get; init; }
+}
+
+public sealed record TeamProjectDetailViewModel(int? ProjectId, string ProjectCode, string ProjectName,
+    bool CanCreate, TeamIndexViewModel TeamPage);

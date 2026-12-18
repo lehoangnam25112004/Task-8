@@ -670,7 +670,7 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             Assert.Equal(0, await page.Locator($"form[action$='/RecordInspection']:has(input[name=id][value='{inspectionId}'])").CountAsync());
             await using var independentContext = await fixture.Browser.NewContextAsync();
             page = await fixture.LoginAsync(independentContext, role == "Supervising Engineer" ? "Project Manager" : "Supervising Engineer");
-            await page.GotoAsync($"{fixture.BaseUrl}/Quality?Keyword={marker}");
+            await page.GotoAsync($"{fixture.BaseUrl}/Quality?Keyword={marker}#quality-inspection");
             var form = page.Locator($"form[action$='/RecordInspection']:has(input[name=id][value='{inspectionId}'])");
             Assert.Equal(1, await form.CountAsync());
             await form.Locator("select[name=Result]").SelectOptionAsync("Passed");

@@ -8,9 +8,13 @@
     var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
     var navigation = await NavigationViewModel.CreateAsync(NavigationDb, NavigationMaterials, User,
         controller, action, Context.Request.Query["kind"].FirstOrDefault(), Context.RequestAborted);
+    var reportPage = controller is "ProgressReport" or "QualityReport" or "ResourceReport" or
+        "ProgressSnapshot" or "QualitySnapshot" or "ResourceSnapshot";
+    var reportDetail = (controller is "ProgressSnapshot" or "QualitySnapshot" or "ResourceSnapshot") &&
+        (action is "Details" or "Preview");
 }
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" class="@(controller is "Handover" or "HandoverReport" or "Completion" ? "handover-pages" : controller is "ProgressReport" or "QualityReport" or "ResourceReport" or "ProgressSnapshot" or "QualitySnapshot" or "ResourceSnapshot" ? "report-pages" : controller is "Employees" or "Teams" or "Departments" ? "personnel-pages" : null)">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -19,6 +23,11 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/ConstructionProjectManagement.styles.css" asp-append-version="true" />
+    @if (controller is "Handover" or "HandoverReport" or "Completion" or
+        "ProgressReport" or "QualityReport" or "ResourceReport" or "ProgressSnapshot" or "QualitySnapshot" or "ResourceSnapshot")
+    {
+        <style>@@view-transition { navigation: auto; }</style>
+    }
 </head>
 <body>
     <div class="app-shell">
@@ -63,10 +72,17 @@
                     <partial name="_LoginPartial" />
                 </div>
             </header>
-            <main role="main" class="container-fluid py-4">
-                @if (!controller.Equals("Quality", StringComparison.OrdinalIgnoreCase) || !action.Equals("Index", StringComparison.OrdinalIgnoreCase))
+            <main role="main" class="container-fluid py-4" data-report-ui="@(reportPage ? "true" : null)">
+                @if ((!controller.Equals("Quality", StringComparison.OrdinalIgnoreCase) || !action.Equals("Index", StringComparison.OrdinalIgnoreCase)) &&
+                     !(controller.Equals("Handover", StringComparison.OrdinalIgnoreCase) && action.Equals("Details", StringComparison.OrdinalIgnoreCase)) &&
+                     !reportDetail && !Equals(ViewData["HideModuleTabs"], true))
                 {
                     <partial name="_ModuleTabs" model="navigation" />
+                }
+                @if (reportPage)
+                {
+                    <div class="alert alert-danger" id="report-refresh-error" role="alert" hidden></div>
+                    <div class="visually-hidden" id="report-refresh-status" role="status" aria-live="polite"></div>
                 }
                 @RenderBody()
             </main>
@@ -80,6 +96,14 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (controller is "Handover" or "HandoverReport" or "Completion")
+    {
+        <script src="~/js/handover-interactions.js" asp-append-version="true"></script>
+    }
+    @if (reportPage)
+    {
+        <script src="~/js/project-reports.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -18,12 +18,16 @@ public sealed class ProgressSnapshotController(ApplicationDbContext db, Progress
     UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
-    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1,
+        int? filterProjectId = null, DateTime? filterStartDate = null, DateTime? filterEndDate = null)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
         var access = await Task12Access.LoadAsync(db, userId, ct);
         if (access is null) return Forbid();
+        if (!ModelState.IsValid || !ReportSnapshotUi.ValidFilters(filterProjectId, filterStartDate, filterEndDate))
+            return BadRequest("Bộ lọc báo cáo đã chốt không hợp lệ.");
+        if (filterProjectId.HasValue && !access.CanViewProject(filterProjectId.Value)) return NotFound();
         var ids = await db.ReportSnapshots.AsNoTracking().Where(x => x.ReportType == ProjectReportType.Progress.ToString())
             .OrderByDescending(x => x.GeneratedAt).ThenByDescending(x => x.Id).Select(x => x.Id).ToArrayAsync(ct);
         var visible = new List<ProgressSnapshotRead>();
@@ -34,14 +38,23 @@ public sealed class ProgressSnapshotController(ApplicationDbContext db, Progress
         }
         ViewBag.CanCreate = access.CanGenerateSnapshot;
         ViewBag.IsAdmin = access.IsAdmin;
+        var labels = await ReportSnapshotUi.ProjectsAsync(db, access.ProjectIds, ct);
+        var names = labels.ToDictionary(project => project.Id, project => project.Name);
+        ViewBag.ProjectNames = names;
+        ViewBag.FilterProjects = labels.Select(project => new SelectListItem($"{project.Code} - {project.Name}",
+            project.Id.ToString(), project.Id == filterProjectId)).ToList();
+        ViewBag.FilterStart = filterStartDate?.ToString("yyyy-MM-dd");
+        ViewBag.FilterEnd = filterEndDate?.ToString("yyyy-MM-dd");
         ViewBag.Projects = await db.Projects.AsNoTracking().Where(x => access.Scope.WritableProjectIds.Contains(x.Id))
             .OrderBy(x => x.ProjectCode)
             .Select(x => new SelectListItem(x.ProjectCode + " - " + x.Name, x.Id.ToString())).ToListAsync(ct);
         var today = Task12Rules.LocalDate(DateTime.UtcNow);
         ViewBag.DefaultStart = new DateTime(today.Year, today.Month, 1).ToString("yyyy-MM-dd");
         ViewBag.DefaultEnd = today.ToString("yyyy-MM-dd");
-        return View(PagedTableViewModel<ProgressSnapshotRead>.FromVisible(visible, keyword, page, entry =>
-            entry.Payload.Projects.Select(x => x.Report.ProjectCode)
+        var filtered = visible.Where(entry => (!filterProjectId.HasValue || entry.Payload.Projects.Any(x => x.ProjectId == filterProjectId)) &&
+            ReportSnapshotUi.Matches(entry.StartUtc, entry.EndUtc, filterStartDate, filterEndDate));
+        return View(PagedTableViewModel<ProgressSnapshotRead>.FromVisible(filtered, keyword, page, entry =>
+            entry.Payload.Projects.SelectMany(x => new[] { x.Report.ProjectCode, names.GetValueOrDefault(x.ProjectId) })
                 .Concat([entry.GeneratedBy, entry.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố"])));
     }
 
@@ -64,18 +77,33 @@ public sealed class ProgressSnapshotController(ApplicationDbContext db, Progress
         if (userId is null) return Challenge();
         var (snapshot, _) = await snapshots.GetAsync(id, userId, ct);
         if (snapshot is null) return NotFound();
-        var pages = new Dictionary<(int ProjectId, bool Cancelled), PagedTableViewModel<ProgressReportRow>>();
-        foreach (var project in snapshot.Payload.Projects)
+        ViewBag.ProjectNames = (await ReportSnapshotUi.ProjectsAsync(db, snapshot.Payload.Projects.Select(x => x.ProjectId), ct))
+            .ToDictionary(project => project.Id, project => project.Name);
+        var names = (IReadOnlyDictionary<int, string>)ViewBag.ProjectNames;
+        var pages = new Dictionary<bool, PagedTableViewModel<ProgressSnapshotTableRow>>();
+        foreach (var cancelled in new[] { false, true })
         {
-            foreach (var cancelled in new[] { false, true })
-            {
-                var name = $"project{project.ProjectId}{(cancelled ? "Cancelled" : "Active")}";
-                if (!PagedTableViewModel<ProgressReportRow>.TryFromQuery(
-                    project.Report.Tasks.Where(row => (row.Status == Models.TaskStatus.Cancelled) == cancelled),
-                    Request.Query, name, name, row => row.SearchFields(), out var page))
-                    return BadRequest("Trang báo cáo tiến độ không hợp lệ.");
-                pages[(project.ProjectId, cancelled)] = page;
-            }
+            var prefix = cancelled ? "snapshotCancelled" : "snapshotActive";
+            var rows = snapshot.Payload.Projects.SelectMany(project => project.Report.Tasks
+                .Where(row => (row.Status == Models.TaskStatus.Cancelled) == cancelled)
+                .Select(row => new ProgressSnapshotTableRow(project.ProjectId, project.Report.ProjectCode,
+                    names.GetValueOrDefault(project.ProjectId), row))).ToArray();
+            var filters = new[] {
+                LiveReportTableFilters.FromRows(Request.Query, prefix + "Project", "Dự án", rows,
+                    row => row.ProjectId.ToString(), row => $"{row.ProjectCode} - {row.ProjectName}"),
+                LiveReportTableFilters.Wbs(Request.Query, prefix + "Wbs", rows.Select(row => row.Task.WbsCode)),
+                LiveReportTableFilters.FromRows(Request.Query, prefix + "Status", "Trạng thái", rows,
+                    row => row.Task.Status.ToString(), row => row.Task.Status.DisplayName())
+            };
+            if (!int.TryParse(Request.Query[prefix + "Page"].FirstOrDefault() ?? "1", out var page) || page < 1)
+                return BadRequest("Trang báo cáo tiến độ không hợp lệ.");
+            pages[cancelled] = PagedTableViewModel<ProgressSnapshotTableRow>.FromVisible(
+                rows.Where(row => LiveReportTableFilters.Matches(filters[0], row.ProjectId.ToString()) &&
+                    LiveReportTableFilters.MatchesWbs(filters[1], row.Task.WbsCode) &&
+                    LiveReportTableFilters.Matches(filters[2], row.Task.Status.ToString())),
+                Request.Query[prefix + "Keyword"].ToString(), page,
+                row => row.Task.SearchFields().Concat([row.ProjectCode, row.ProjectName]),
+                prefix + "Keyword", prefix + "Page", cancelled ? "snapshot-cancelled" : "snapshot-active", filters);
         }
         ViewBag.TaskPages = pages;
         return View(snapshot);
@@ -95,7 +123,7 @@ public sealed class ProgressSnapshotController(ApplicationDbContext db, Progress
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Publish(int id, Guid rowVersion, string? reason, CancellationToken ct)
+    public async Task<IActionResult> Publish(int id, Guid rowVersion, string? reason, CancellationToken ct, string? returnUrl = null)
     {
         var userId = users.GetUserId(User);
         if (userId is null) return Challenge();
@@ -103,6 +131,6 @@ public sealed class ProgressSnapshotController(ApplicationDbContext db, Progress
         var result = await snapshots.PublishAsync(id, rowVersion, userId, reason, ct);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã công bố báo cáo tiến độ." : result.Error;
-        return RedirectToAction(nameof(Details), new { id });
+        return RedirectToAction(nameof(Details), new { id, returnUrl });
     }
 }

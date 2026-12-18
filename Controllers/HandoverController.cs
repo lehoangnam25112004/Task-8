@@ -18,7 +18,8 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
 {
     private string? UserId => users.GetUserId(User);
 
-    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1,
+        int? projectId = null, HandoverType? handoverType = null, string? handoverStatus = null)
     {
         if (UserId is null) return Challenge();
         var access = await Task12Access.LoadAsync(db, UserId, ct);
@@ -31,12 +32,35 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
             var (entry, _) = await service.GetAsync(id, UserId, ct);
             if (entry is not null) entries.Add(entry);
         }
+        if (!ModelState.IsValid || (handoverType.HasValue && !Enum.IsDefined(handoverType.Value)) ||
+            (!string.IsNullOrEmpty(handoverStatus) && handoverStatus != "Legacy" &&
+             !Enum.GetNames<HandoverStatus>().Contains(handoverStatus, StringComparer.Ordinal)))
+            return BadRequest("Bộ lọc bàn giao không hợp lệ.");
+        var projects = await db.Projects.AsNoTracking().Where(x => access.ProjectIds.Contains(x.Id))
+            .OrderBy(x => x.ProjectCode).Select(x => new { x.Id, x.ProjectCode, x.Name }).ToListAsync(ct);
+        var projectNames = projects.ToDictionary(x => x.Id, x => x.ProjectCode + " - " + x.Name);
+        ViewBag.ProjectNames = projectNames;
+        var filters = new TableFilter[]
+        {
+            new("projectId", "Dự án", projectId?.ToString(),
+                new[] { new TableFilterOption("", "Tất cả dự án") }.Concat(projects.Select(x => new TableFilterOption(x.Id.ToString(), projectNames[x.Id]))).ToArray()),
+            new("handoverType", "Loại bàn giao", handoverType?.ToString(),
+                new[] { new TableFilterOption("", "Tất cả loại bàn giao"),
+                    new TableFilterOption(nameof(HandoverType.InternalHandover), "Bàn giao nội bộ"),
+                    new TableFilterOption(nameof(HandoverType.ClientHandover), "Bàn giao khách hàng") }),
+            new("handoverStatus", "Trạng thái", handoverStatus,
+                new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Legacy - chỉ đọc") }
+                    .Concat(Enum.GetValues<HandoverStatus>().Select(x => new TableFilterOption(x.ToString(), x.DisplayName()))).ToArray())
+        };
         ViewBag.CanCreate = access.CanCreateHandover(HandoverType.InternalHandover) ||
             access.CanCreateHandover(HandoverType.ClientHandover);
         ViewBag.CanManageTemplates = access.IsAdmin || access.Has(RoleNames.ProjectDirector);
-        return View(PagedTableViewModel<HandoverReadViewModel>.FromVisible(entries, keyword, page, entry =>
-            [entry.HandoverCode ?? "Legacy", entry.ProjectId.ToString(), entry.Title,
-                entry.HandoverType.ToString(), entry.Status?.ToString() ?? "Legacy - chỉ đọc"]));
+        var visible = entries.Where(entry => (!projectId.HasValue || entry.ProjectId == projectId) &&
+            (!handoverType.HasValue || entry.HandoverType == handoverType) &&
+            (string.IsNullOrEmpty(handoverStatus) || (entry.Status?.ToString() ?? "Legacy") == handoverStatus));
+        return View(PagedTableViewModel<HandoverReadViewModel>.FromVisible(visible, keyword, page, entry =>
+            [entry.HandoverCode, entry.DisplayHandoverCode, projectNames[entry.ProjectId], entry.Title,
+                entry.HandoverType.ToString(), entry.Status?.ToString() ?? "Legacy - chỉ đọc", entry.Status?.DisplayName()], filters: filters));
     }
 
     public async Task<IActionResult> Details(int id, CancellationToken ct)
@@ -96,6 +120,9 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
             if (result.Succeeded)
             {
                 TempData["SuccessMessage"] = "Đã lưu bản nháp bàn giao.";
+                var sourceId = model.Id ?? model.SupplementOfHandoverId;
+                var target = HandoverReturnUrl.Resolve(Url, Request, sourceId);
+                if (target is not null) return LocalRedirect(target);
                 return RedirectToAction(nameof(Index));
             }
             ModelState.AddModelError(string.Empty, result.Error!);
@@ -173,6 +200,8 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
             if (result.Succeeded)
             {
                 TempData["SuccessMessage"] = "Đã phát hành phiên bản checklist chuẩn.";
+                var target = HandoverReturnUrl.Resolve(Url, Request, null);
+                if (target is not null) return LocalRedirect(target);
                 return RedirectToAction(nameof(Index));
             }
             ModelState.AddModelError(string.Empty, result.Error!);
@@ -201,9 +230,11 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
         Id = entry.Id, ProjectId = entry.ProjectId, HandoverType = entry.HandoverType, WorkItemId = entry.WorkItemId,
         Title = entry.Title, Notes = entry.Notes, ReceivedByName = entry.ReceivedByName,
         AssignedReceiverId = entry.AssignedReceiverId, HandoverDate = entry.HandoverDate,
-        SupplementOfHandoverId = entry.SupplementOfHandoverId, RowVersion = entry.RowVersion, Items = entry.Items
+        SupplementOfHandoverId = entry.SupplementOfHandoverId, RowVersion = entry.RowVersion,
+        Items = entry.Items.Count == 0 ? [new HandoverItemInput()] : entry.Items
     };
 
     private void SetMessage((bool Succeeded, string? Error) result, string success) =>
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] = result.Succeeded ? success : result.Error!;
+
 }

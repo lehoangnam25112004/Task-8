@@ -48,7 +48,26 @@ public sealed class Task12ResourceReportUiTests(WbsUiFixture fixture) : IClassFi
             Assert.Equal(role != RoleNames.MaterialsStaff, html.Contains(linked));
             Assert.Equal(role is not (RoleNames.Worker or RoleNames.MaterialsStaff), html.Contains(workforce));
             Assert.Equal(role != RoleNames.Worker, html.Contains(material));
-            Assert.Contains("Lượt người theo nhật ký", html);
+            Assert.DoesNotContain("Lượt người theo nhật ký", html);
         }
+        await using var managerContext = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(managerContext, RoleNames.ProjectManager);
+        await page.GotoAsync($"{fixture.BaseUrl}/ResourceReport/Details?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&totalsKeyword={marker}&rowsKeyword={marker}");
+        await page.Locator("#live-report-filters-totalsSource").SelectOptionAsync("Nhật ký vật tư");
+        await page.Locator("#resource-totals button[type=submit]").ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("totalsSource="));
+        Assert.Contains(material, await page.Locator("#resource-totals tbody").InnerTextAsync());
+        Assert.DoesNotContain(linked, await page.Locator("#resource-totals tbody").InnerTextAsync());
+        await page.Locator("#resource-rows-tab").ClickAsync();
+        await page.Locator("#live-report-filters-rows-rowsUnit").SelectOptionAsync("m");
+        await page.Locator("#resource-rows button[type=submit]").ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("rowsUnit=m"));
+        Assert.Contains(linked, await page.Locator("#resource-rows tbody").InnerTextAsync());
+        Assert.DoesNotContain(material, await page.Locator("#resource-rows tbody").InnerTextAsync());
+        await page.Locator("#resource-totals-tab").ClickAsync();
+        Assert.Equal("Nhật ký vật tư", await page.Locator("#live-report-filters-totalsSource").InputValueAsync());
+        await page.Locator("#resource-totals .table-search-reset").ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("totalsSource="));
+        Assert.Contains("rowsUnit=m", page.Url);
     }
 }

@@ -1,31 +1,87 @@
 @model ConstructionProjectManagement.ViewModels.ExpenseReadViewModel
 @using ConstructionProjectManagement.ViewModels
-@{ ViewData["Title"] = "Chi tiết chi phí"; var histories = (PagedTableViewModel<ExpenseHistoryReadViewModel>)ViewBag.History; }
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">Chi tiết chi phí @(Model.ExpenseCode ?? "Legacy")</h1><partial name="_DetailsBackButton" /></div>
+@{
+    ViewData["Title"] = "Chi tiết chi phí";
+    var histories = (PagedTableViewModel<ExpenseHistoryReadViewModel>)ViewBag.History;
+    var detailUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+    var formReturnUrl = detailUrl + "#cost-detail";
+}
+<script src="~/js/detail-tabs.js" asp-append-version="true" data-panels="cost-detail expense-history"></script>
+<style>
+    footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
+    html[data-detail-other-initial] [data-detail-default] { display: none; }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0 text-break">Chi tiết chi phí @Model.DisplayExpenseCode</h1>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" class="btn btn-primary text-white w-auto" data-detail-return>Sửa</a> }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+    </div>
+</div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
-<p>Dự án: @Model.ProjectId · @Model.Description · @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }</p>
-@if (Model.Amount.HasValue) { <p>Số tiền: @Model.Amount.Value.ToString("N2") @Model.CurrencyCode</p> }
-@if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">Sửa</a> }
-@if (Model.CanCreateCorrection) { <a asp-action="Correction" asp-route-id="@Model.Id" class="btn btn-success">Lập điều chỉnh</a> }
+<ul class="nav nav-tabs mb-3" role="tablist" aria-label="Các mục chi tiết chi phí">
+    <li class="nav-item" role="presentation"><button id="cost-detail-tab" type="button" class="nav-link active" role="tab" aria-controls="cost-detail" aria-selected="true" aria-current="page" data-detail-tab="cost-detail">Chi tiết &amp; Xử lý</button></li>
+    <li class="nav-item" role="presentation"><button id="expense-history-tab" type="button" class="nav-link" role="tab" aria-controls="expense-history" aria-selected="false" tabindex="-1" data-detail-tab="expense-history">Lịch sử</button></li>
+</ul>
+<section id="cost-detail" role="tabpanel" aria-labelledby="cost-detail-tab" data-detail-panel data-detail-default>
+<div id="cost-detail-info">
+    <p class="text-break">Mã chi phí: @Model.DisplayExpenseCode</p>
+    <p class="text-break">Dự án: @Model.DisplayProject</p>
+    <p>Trạng thái: @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }</p>
+    <p>Ngày phát sinh: @Model.ExpenseDate.ToString("dd/MM/yyyy")</p>
+    <p>Danh mục: @Model.Category</p>
+    <p class="text-break">Mô tả: @Model.Description</p>
+    @if (Model.Amount.HasValue) { <p>Số tiền: @Model.Amount.Value.ToString("N2") @Model.CurrencyCode</p> }
+</div>
+@if (Model.CanCreateCorrection) { <a asp-action="Correction" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" class="btn btn-success text-white w-auto mb-2" data-detail-return>Lập điều chỉnh</a> }
 @foreach (var operation in new[] { "Submit", "Delete", "Confirm", "Reject" })
 {
     if ((operation is "Submit" or "Delete" && Model.CanSubmit) || (operation is "Confirm" or "Reject" && Model.CanConfirm))
     {
-        <form asp-action="Transition" asp-route-id="@Model.Id" method="post" class="d-inline-block">
+        var reasonId = $"cost-reason-{operation}";
+        <form asp-action="Transition" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" method="post" class="cost-transition-form d-flex flex-wrap align-items-center gap-2 mb-2">
             <input name="operation" value="@operation" type="hidden" /><input name="RowVersion" value="@Model.RowVersion" type="hidden" />
-            <label>Lý do <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-secondary">@operation</button>
+            <label for="@reasonId" class="form-label mb-0">Lý do (@operation)</label>
+            <input id="@reasonId" name="Reason" maxlength="1000" class="form-control cost-transition-reason" />
+            <div class="d-flex flex-nowrap align-items-center gap-2">
+                @if (operation == "Delete")
+                {
+                    <button type="button" class="btn btn-danger text-white w-auto" data-bs-toggle="modal" data-bs-target="#cost-delete-confirm">Delete</button>
+                }
+                else
+                {
+                    <button type="submit" class="btn btn-primary text-white w-auto">@operation</button>
+                }
+                <button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button>
+            </div>
+            @if (operation == "Delete")
+            {
+                <div class="modal fade" id="cost-delete-confirm" tabindex="-1" aria-labelledby="cost-delete-title" aria-hidden="true">
+                    <div class="modal-dialog"><div class="modal-content">
+                        <div class="modal-header"><h2 class="modal-title fs-5" id="cost-delete-title">Xác nhận xóa chi phí</h2></div>
+                        <div class="modal-body">Bạn có chắc muốn xóa chi phí này?</div>
+                        <div class="modal-footer d-flex flex-nowrap gap-2">
+                            <button type="submit" class="btn btn-danger text-white w-auto">Xác nhận xóa</button>
+                            <button type="button" class="btn btn-secondary text-white w-auto" data-bs-dismiss="modal">Hủy</button>
+                        </div>
+                    </div></div>
+                </div>
+            }
         </form>
     }
 }
-<h2 id="expense-history" class="h5 mt-3">Lịch sử</h2>
-<partial name="_TableSearchBar" model="histories.Pagination" />
-<table class="table"><thead><tr><th>Thao tác</th><th>Người thực hiện</th><th>Thời gian UTC</th><th>Lý do</th>@if (Model.Amount.HasValue) { <th>Số tiền</th> }</tr></thead><tbody>
+</section>
+<section id="expense-history" role="tabpanel" aria-labelledby="expense-history-tab" data-detail-panel hidden>
+<h2 class="h5 mt-3">Lịch sử</h2>
+<partial name="_TableSearchBar" model="histories.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+<table class="table cost-list-table cost-history-table"><thead><tr><th>Thao tác</th><th>Người thực hiện</th><th>Thời gian UTC</th><th>Lý do</th>@if (Model.Amount.HasValue) { <th>Số tiền</th> }</tr></thead><tbody>
 @if (histories.Items.Count == 0) { <tr><td colspan="@(Model.Amount.HasValue ? 5 : 4)" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
 @foreach (var history in histories.Items)
 {
-    <tr><td>@history.Action</td><td>@history.ActorName</td><td>@history.CreatedAt</td><td>@history.Reason</td>
-        @if (Model.Amount.HasValue) { <td>@history.Amount?.ToString("N2")</td> }</tr>
+    <tr><td data-label="Thao tác">@history.Action</td><td data-label="Người thực hiện" class="text-break">@history.ActorName</td><td data-label="Thời gian UTC">@history.CreatedAt</td><td data-label="Lý do" class="text-break">@history.Reason</td>
+        @if (Model.Amount.HasValue) { <td data-label="Số tiền">@history.Amount?.ToString("N2")</td> }</tr>
 }
 </tbody></table>
 <partial name="_TablePagination" model="histories.Pagination" />
+</section>

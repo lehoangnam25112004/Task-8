@@ -5,7 +5,18 @@ namespace ConstructionProjectManagement.ViewModels;
 public sealed record TableFilterOption(string Value, string Label);
 
 public sealed record TableFilter(string Name, string Label, string? Value,
-    IReadOnlyCollection<TableFilterOption> Options);
+    IReadOnlyCollection<TableFilterOption> Options)
+{
+    public static TableFilter FromValues(string name, string label, string? selected, IEnumerable<string> values)
+    {
+        var options = values.Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.Ordinal).OrderBy(value => value, StringComparer.Ordinal).ToList();
+        if (!string.IsNullOrEmpty(selected) && !options.Contains(selected, StringComparer.Ordinal)) options.Add(selected);
+        return new TableFilter(name, label, selected,
+            new[] { new TableFilterOption("", $"Tất cả {label.ToLowerInvariant()}") }
+                .Concat(options.Select(value => new TableFilterOption(value, value))).ToArray());
+    }
+}
 
 public sealed record TableCheckboxFilter(string Name, string Label, bool IsChecked);
 

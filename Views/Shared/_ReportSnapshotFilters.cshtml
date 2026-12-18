@@ -1,0 +1,18 @@
+@model ConstructionProjectManagement.ViewModels.TableSearchPaginationViewModel
+@using ConstructionProjectManagement.ViewModels
+@{
+    var pagination = new TableSearchPaginationViewModel
+    {
+        Page = Model.Page, PageSize = Model.PageSize, TotalCount = Model.TotalCount, Keyword = Model.Keyword,
+        FormId = "report-snapshot-filters", ResetFilterNames = ["filterProjectId", "filterStartDate", "filterEndDate"],
+        SearchPlaceholder = "Tìm dự án, người tạo hoặc trạng thái"
+    };
+    Func<dynamic, object> filterForm = @<form id="report-snapshot-filters" method="get" class="table-search-filter-form">
+        <div class="row g-2 align-items-end">
+            <div><label for="filterProjectId">Dự án</label><select id="filterProjectId" name="filterProjectId" asp-items="ViewBag.FilterProjects" class="form-select"><option value="">Tất cả dự án</option></select></div>
+            <div><label for="filterStartDate">Từ ngày (UTC+07)</label><input id="filterStartDate" name="filterStartDate" type="date" value="@ViewBag.FilterStart" class="form-control" /></div>
+            <div><label for="filterEndDate">Đến hết ngày (UTC+07)</label><input id="filterEndDate" name="filterEndDate" type="date" value="@ViewBag.FilterEnd" class="form-control" /></div>
+        </div>
+    </form>;
+}
+<partial name="_TableSearchBar" model="pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true, ["TableSearchFilterForm"] = filterForm(Model) }' />

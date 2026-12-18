@@ -1,8 +1,12 @@
 @model ConstructionProjectManagement.ViewModels.ExpenseFormViewModel
 @using ConstructionProjectManagement.Models
-@{ ViewData["Title"] = Model.Id.HasValue ? "Sửa chi phí" : "Lập chi phí"; }
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Sửa chi phí" : "Lập chi phí";
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var cancelUrl = Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Action("Index", "Cost")!;
+}
 <h1 class="h3">@ViewData["Title"]</h1>
-<form asp-action="Save" method="post" class="card card-body">
+<form asp-action="Save" asp-route-returnUrl="@cancelUrl" method="post" class="card card-body">
     <div asp-validation-summary="All" class="text-danger"></div>
     <input asp-for="Id" type="hidden" /><input asp-for="RowVersion" type="hidden" />
     <input asp-for="CorrectionOfExpenseId" type="hidden" />
@@ -23,5 +27,8 @@
         <div class="col-12"><label asp-for="Reason">Lý do / giải trình</label><textarea asp-for="Reason" class="form-control"></textarea></div>
     </div>
     @if (!(bool)ViewBag.CanSeeMoney && Model.Id.HasValue) { <p class="text-muted mt-2">Để trống số tiền để giữ nguyên; giá trị đã lưu không được hiển thị.</p> }
-    <button class="btn btn-primary mt-3">Lưu nháp</button>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+        <button class="btn btn-primary text-white w-auto">Lưu nháp</button>
+        <a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a>
+    </div>
 </form>

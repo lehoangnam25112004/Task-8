@@ -29,24 +29,24 @@ public sealed class HandoverReportController(ApplicationDbContext db, HandoverRe
         ViewBag.Projects = await db.Projects.AsNoTracking().Where(x => access.ProjectIds.Contains(x.Id))
             .OrderBy(x => x.ProjectCode)
             .Select(x => new SelectListItem(x.ProjectCode + " - " + x.Name, x.Id.ToString())).ToListAsync(ct);
-        if (filter.ProjectId == 0 && filter.StartDate == default && filter.EndDate == default)
-        {
-            var today = Task12Rules.LocalDate(DateTime.UtcNow);
-            filter.StartDate = new DateTime(today.Year, today.Month, 1);
-            filter.EndDate = today;
-            ModelState.Clear();
-            return View(filter);
-        }
-        if (!access.CanViewProject(filter.ProjectId)) return NotFound();
+        var today = Task12Rules.LocalDate(DateTime.UtcNow);
+        if (!Request.Query.ContainsKey(nameof(filter.StartDate))) filter.StartDate = new DateTime(today.Year, today.Month, 1);
+        if (!Request.Query.ContainsKey(nameof(filter.EndDate))) filter.EndDate = today;
+        var projectQuery = Request.Query[nameof(filter.ProjectId)].ToString();
+        if (filter.ProjectId == 0 && (string.IsNullOrEmpty(projectQuery) || projectQuery == "0"))
+            ModelState.Remove(nameof(filter.ProjectId));
+        if (filter.ProjectId != 0 && !access.CanViewProject(filter.ProjectId)) return NotFound();
         if (ModelState.IsValid)
         {
-            var (report, error) = await reports.GetAsync(filter, userId, ct);
+            var (report, error) = filter.ProjectId == 0
+                ? await reports.GetAllAsync(filter.StartDate, filter.EndDate, userId, ct)
+                : await reports.GetAsync(filter, userId, ct);
             if (report is not null)
             {
                 ViewBag.Report = report;
                 ViewBag.Handovers = PagedTableViewModel<HandoverReadViewModel>.FromVisible(
                     report.Handovers, keyword, page, entry =>
-                        [entry.Title, entry.HandoverDate.ToString("dd/MM/yyyy"), entry.HandoverType.ToString(),
+                        [entry.Title, entry.HandoverCode, entry.DisplayHandoverCode, entry.ProjectCode, entry.ProjectName, entry.HandoverDate.ToString("dd/MM/yyyy"), entry.HandoverType.ToString(),
                             entry.Status?.ToString() ?? (entry.IsConfirmed ? "Legacy (đã xác nhận)" : "Legacy (chưa xác nhận)")]);
             }
             else ModelState.AddModelError(string.Empty, error!);

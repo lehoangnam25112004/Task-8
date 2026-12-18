@@ -16,9 +16,12 @@ public sealed record ProgressReportRow(int Id, string Title, string? WbsCode, Da
     Guid SourceVersion)
 {
     public IEnumerable<string?> SearchFields() =>
-        [WbsCode, Title, Status.ToString(), PlannedStart.ToString("dd/MM/yyyy"), PlannedEnd.ToString("dd/MM/yyyy"),
-            ActualStart?.ToString("yyyy-MM-dd HH:mm:ss"), ActualEnd?.ToString("yyyy-MM-dd HH:mm:ss"), PercentComplete.ToString()];
+        [WbsCode, Title, Status.ToString(), Status.DisplayName(), PlannedStart.ToString("dd/MM/yyyy"), PlannedEnd.ToString("dd/MM/yyyy"),
+            ActualStart?.ToString("yyyy-MM-dd HH:mm:ss"), ActualEnd?.ToString("yyyy-MM-dd HH:mm:ss"),
+            ActualStart?.ToString("dd/MM/yyyy"), ActualEnd?.ToString("dd/MM/yyyy"), PercentComplete.ToString()];
 }
+
+public sealed record ProgressSnapshotTableRow(int ProjectId, string ProjectCode, string? ProjectName, ProgressReportRow Task);
 
 public sealed class ProgressReportViewModel
 {

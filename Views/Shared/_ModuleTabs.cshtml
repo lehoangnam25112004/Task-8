@@ -1,20 +1,63 @@
 @model ConstructionProjectManagement.ViewModels.NavigationViewModel
 @foreach (var row in Model.TabRows)
 {
-    <nav class="module-tabs d-flex flex-wrap gap-2 mb-3" aria-label="Chuyển mục">
+    var costModes = row.Any(tab => tab.Controller == "CostSnapshot" && tab.Label == "Đã chốt");
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var reportModes = currentController is "ProgressReport" or "QualityReport" or "ResourceReport" or
+        "ProgressSnapshot" or "QualitySnapshot" or "ResourceSnapshot";
+    var reportModeRow = reportModes && row.Any(tab => tab.Label == "Đã chốt");
+    var personnelRow = (currentController is "Employees" or "Teams" or "Departments") && row.Any(tab => tab.Controller == "Teams");
+    <nav class="module-tabs @(personnelRow ? "personnel-module-tabs" : "") @((costModes || reportModeRow) ? "nav nav-tabs" : "d-flex flex-wrap gap-2") mb-3" aria-label="@(costModes ? "Chế độ báo cáo chi phí" : reportModeRow ? "Chế độ báo cáo" : "Chuyển mục")">
         @foreach (var tab in row)
         {
-            <a class="btn @(tab.Active ? "btn-primary" : "btn-outline-primary")"
-               href="@(Url.Action(tab.Action, tab.Controller, new { area = "" }) + (tab.Fragment is null ? "" : "#" + tab.Fragment))"
+            var href = Url.Action(tab.Action, tab.Controller, new { area = "" }) + (tab.Fragment is null ? "" : "#" + tab.Fragment);
+            var snapshotFromLive = costModes && currentController == "CostReport" && tab.Controller == "CostSnapshot";
+            if (snapshotFromLive)
+            {
+                var current = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+                var parameters = new Dictionary<string, string?> { ["returnReport"] = current };
+                foreach (var name in new[] { "ProjectId", "StartDate", "EndDate" })
+                {
+                    var value = Context.Request.Query[name].ToString();
+                    if (!string.IsNullOrWhiteSpace(value)) parameters[name] = value;
+                }
+                href = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(href, parameters);
+            }
+            if (costModes && currentController == "CostSnapshot" && tab.Controller == "CostReport")
+            {
+                var target = Context.Request.Query["returnReport"].ToString();
+                var baseUri = new Uri($"{Context.Request.Scheme}://{Context.Request.Host}");
+                var reportPath = Url.Action("Index", "CostReport")!.TrimEnd('/');
+                if (Url.IsLocalUrl(target) && Uri.TryCreate(baseUri, target, out var uri) &&
+                    (uri.AbsolutePath.TrimEnd('/').Equals(reportPath, StringComparison.OrdinalIgnoreCase) ||
+                     uri.AbsolutePath.TrimEnd('/').Equals(reportPath + "/Index", StringComparison.OrdinalIgnoreCase) ||
+                     uri.AbsolutePath.TrimEnd('/').Equals(reportPath + "/Details", StringComparison.OrdinalIgnoreCase)))
+                    href = target;
+            }
+            if (costModes && currentController == "CostReport" && tab.Controller == "CostReport")
+                href = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+            if (reportModes)
+            {
+                var sourceSnapshot = currentController!.EndsWith("Snapshot", StringComparison.Ordinal);
+                var targetSnapshot = tab.Controller.EndsWith("Snapshot", StringComparison.Ordinal);
+                var parameters = new Dictionary<string, string?>();
+                foreach (var names in new[]
+                {
+                    (Live: "listProjectId", Snapshot: "filterProjectId"),
+                    (Live: "StartDate", Snapshot: "filterStartDate"),
+                    (Live: "EndDate", Snapshot: "filterEndDate"),
+                    (Live: "keyword", Snapshot: "keyword")
+                })
+                {
+                    var value = Context.Request.Query[sourceSnapshot ? names.Snapshot : names.Live].ToString();
+                    if (!string.IsNullOrWhiteSpace(value)) parameters[targetSnapshot ? names.Snapshot : names.Live] = value;
+                }
+                if (parameters.Count > 0) href = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(href, parameters);
+            }
+            <a class="@((costModes || reportModeRow) ? $"nav-link {(tab.Active ? "active" : "")}" : (reportModes || personnelRow) ? $"btn {(tab.Active ? "btn-primary text-white" : "btn-outline-primary")} w-auto" : $"btn {(tab.Active ? "btn-primary" : "btn-outline-primary")}")"
+               href="@href" data-cost-report-snapshot="@(snapshotFromLive ? "true" : null)"
+               data-cost-report-current="@(costModes && currentController == "CostReport" && tab.Controller == "CostReport" ? "true" : null)"
                aria-current="@(tab.Active ? "page" : null)">@tab.Label</a>
         }
     </nav>
-}
-@if (Model.CanManageDepartments && Model.TabRows.Any(row => row.Any(tab => tab.Controller == "Employees")))
-{
-    <div class="mb-3"><a asp-area="" asp-controller="Departments" asp-action="Index">Quản lý phòng ban</a></div>
-}
-@if (Model.ShowCompletion)
-{
-    <div class="mb-3"><a asp-area="" asp-controller="Completion" asp-action="Index">Hoàn thành và lưu trữ dự án</a></div>
 }

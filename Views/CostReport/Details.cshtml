@@ -1,0 +1,105 @@
+@model ConstructionProjectManagement.ViewModels.CostReportFilter
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Báo cáo chi phí dự án";
+    var report = ViewBag.Report as CostReportViewModel;
+}
+@if (report is not null)
+{
+    <script src="~/js/detail-tabs.js" asp-append-version="true" data-panels="cost-summary cost-categories cost-work-items cost-maintenance cost-expenses" data-anchored-hash></script>
+    <span id="cost-summary" class="position-absolute top-0 start-0" aria-hidden="true"></span>
+    <span id="cost-categories" class="position-absolute top-0 start-0" aria-hidden="true"></span>
+    <span id="cost-work-items" class="position-absolute top-0 start-0" aria-hidden="true"></span>
+    <span id="cost-maintenance" class="position-absolute top-0 start-0" aria-hidden="true"></span>
+    <span id="cost-expenses" class="position-absolute top-0 start-0" aria-hidden="true"></span>
+}
+<style>
+    footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
+    html[data-detail-other-initial] [data-detail-default] { display: none; }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3">Chi tiết báo cáo chi phí dự án</h1>
+    <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+</div>
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (report is not null)
+{
+    var categories = (PagedTableViewModel<CostReportCategory>)ViewBag.CategoriesPage;
+    var workItems = (PagedTableViewModel<CostReportWorkItem>)ViewBag.WorkItemsPage;
+    var maintenance = (PagedTableViewModel<CostReportMaintenance>)ViewBag.MaintenancePage;
+    var expenses = (PagedTableViewModel<CostReportRow>)ViewBag.ExpensesPage;
+    <ul class="nav nav-tabs my-3" role="tablist" aria-label="Các bảng báo cáo chi phí">
+        <li class="nav-item" role="presentation"><button id="cost-summary-tab" type="button" class="nav-link active" role="tab" aria-controls="cost-summary-panel" aria-selected="true" aria-current="page" data-detail-tab="cost-summary-panel">Thông tin tổng hợp</button></li>
+        <li class="nav-item" role="presentation"><button id="cost-categories-tab" type="button" class="nav-link" role="tab" aria-controls="cost-categories-panel" aria-selected="false" tabindex="-1" data-detail-tab="cost-categories-panel">Danh mục chi phí trong kỳ</button></li>
+        <li class="nav-item" role="presentation"><button id="cost-work-items-tab" type="button" class="nav-link" role="tab" aria-controls="cost-work-items-panel" aria-selected="false" tabindex="-1" data-detail-tab="cost-work-items-panel">Hạng mục WBS</button></li>
+        <li class="nav-item" role="presentation"><button id="cost-maintenance-tab" type="button" class="nav-link" role="tab" aria-controls="cost-maintenance-panel" aria-selected="false" tabindex="-1" data-detail-tab="cost-maintenance-panel">Chi phí bảo trì tham chiếu trong kỳ</button></li>
+        <li class="nav-item" role="presentation"><button id="cost-expenses-tab" type="button" class="nav-link" role="tab" aria-controls="cost-expenses-panel" aria-selected="false" tabindex="-1" data-detail-tab="cost-expenses-panel">Chi tiết chi phí trong kỳ</button></li>
+    </ul>
+    <section id="cost-summary-panel" role="tabpanel" aria-labelledby="cost-summary-tab" data-detail-fragment="cost-summary" data-detail-panel data-detail-default>
+    <h2 class="h5">Thông tin tổng hợp</h2>
+    <div id="cost-report-summary">
+        <p class="text-break">Dự án: @report.ProjectCode</p>
+        <p>Kỳ báo cáo (UTC+07): @Model.StartDate.ToString("dd/MM/yyyy") đến hết @Model.EndDate.ToString("dd/MM/yyyy")</p>
+        <p>Tiền tệ: @report.CurrencyCode</p>
+        <p>Trạng thái hiện tại tại thời điểm truy xuất UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss"); không tái dựng trạng thái cuối kỳ.</p>
+        <p>Chi phí ghi nhận trong kỳ: @report.RecordedInPeriod.ToString("N2")</p>
+        <p>Chi phí xác nhận trong kỳ: @report.ConfirmedInPeriod.ToString("N2")</p>
+        <p>Chi phí xác nhận lũy kế đến hết kỳ: @report.ConfirmedToCutoff.ToString("N2")</p>
+        @if (report.Baseline.HasValue)
+        {
+            <p>Dự toán phiên bản @report.BaselineVersion: @report.Baseline.Value.ToString("N2")</p>
+            <p>Chênh lệch: @report.Variance?.ToString("N2")</p>
+            <p>Tỷ lệ: @(report.VariancePercent?.ToString("N2") ?? "Không xác định")</p>
+        }
+        else { <p>Chưa có dự toán được phê duyệt tại cutoff; chênh lệch không xác định.</p> }
+    </div>
+    </section>
+    <section id="cost-categories-panel" role="tabpanel" aria-labelledby="cost-categories-tab" data-detail-fragment="cost-categories" data-detail-panel hidden>
+        <h2 class="h5">Danh mục chi phí trong kỳ</h2>
+        <partial name="_TableSearchBar" model="categories.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+        <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Danh mục</th><th>Ghi nhận</th><th>Xác nhận</th></tr></thead><tbody>
+        @if (categories.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var category in categories.Items)
+        { <tr><td data-label="Danh mục" class="text-break">@category.Category</td><td data-label="Ghi nhận">@category.Recorded.ToString("N2")</td><td data-label="Xác nhận">@category.Confirmed.ToString("N2")</td></tr> }
+        </tbody></table>
+        <div class="cost-pagination"><partial name="_TablePagination" model="categories.Pagination" /></div>
+    </section>
+    <section id="cost-work-items-panel" role="tabpanel" aria-labelledby="cost-work-items-tab" data-detail-fragment="cost-work-items" data-detail-panel hidden>
+        <h2 class="h5">Hạng mục WBS</h2>
+        <partial name="_TableSearchBar" model="workItems.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+        <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Hạng mục</th><th>Ghi nhận trực tiếp trong kỳ</th><th>Ghi nhận cả cây trong kỳ</th><th>Xác nhận trực tiếp lũy kế</th><th>Xác nhận cả cây lũy kế</th>@if (report.Baseline.HasValue) { <th>Phân bổ dự toán cả cây</th> }</tr></thead><tbody>
+        @if (workItems.Items.Count == 0) { <tr><td colspan="@(report.Baseline.HasValue ? 6 : 5)" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var item in workItems.Items)
+        { <tr><td data-label="Hạng mục" class="text-break">@item.Code @item.Name</td><td data-label="Ghi nhận trực tiếp trong kỳ">@item.DirectRecorded.ToString("N2")</td><td data-label="Ghi nhận cả cây trong kỳ">@item.SubtreeRecorded.ToString("N2")</td><td data-label="Xác nhận trực tiếp lũy kế">@item.DirectConfirmed.ToString("N2")</td><td data-label="Xác nhận cả cây lũy kế">@item.SubtreeConfirmed.ToString("N2")</td>@if (report.Baseline.HasValue) { <td data-label="Phân bổ dự toán cả cây">@item.SubtreeBudget.ToString("N2")</td> }</tr> }
+        </tbody></table>
+        <p>Chưa phân bổ WBS — ghi nhận trong kỳ: @report.UnallocatedRecorded.ToString("N2")</p>
+        <p>Chưa phân bổ WBS — xác nhận lũy kế: @report.UnallocatedConfirmed.ToString("N2")</p>
+        <div class="cost-pagination"><partial name="_TablePagination" model="workItems.Pagination" /></div>
+    </section>
+    <section id="cost-maintenance-panel" role="tabpanel" aria-labelledby="cost-maintenance-tab" data-detail-fragment="cost-maintenance" data-detail-panel hidden>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h5 mb-0">Chi phí bảo trì tham chiếu trong kỳ</h2>
+            <div class="d-flex align-items-center gap-2 flex-nowrap ms-auto">
+                <a asp-action="DownloadMaintenance" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="xlsx" class="btn btn-success text-white w-auto text-nowrap">Xuất bảo trì XLSX</a>
+                <a asp-action="DownloadMaintenance" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="pdf" class="btn btn-danger text-white w-auto text-nowrap">Xuất bảo trì PDF</a>
+            </div>
+        </div>
+        <partial name="_TableSearchBar" model="maintenance.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+        <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Ngày thực hiện</th><th>Thiết bị</th><th>Loại bảo trì</th><th>Chi phí tham chiếu</th></tr></thead><tbody>
+        @if (maintenance.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var entry in maintenance.Items)
+        { <tr><td data-label="Ngày thực hiện">@entry.PerformedAt.ToString("dd/MM/yyyy")</td><td data-label="Thiết bị" class="text-break">@entry.EquipmentCode @entry.EquipmentName</td><td data-label="Loại bảo trì" class="text-break">@entry.MaintenanceType</td><td data-label="Chi phí tham chiếu">@entry.Cost.ToString("N2")</td></tr> }
+        </tbody></table>
+        <div class="cost-pagination"><partial name="_TablePagination" model="maintenance.Pagination" /></div>
+    </section>
+    <section id="cost-expenses-panel" role="tabpanel" aria-labelledby="cost-expenses-tab" data-detail-fragment="cost-expenses" data-detail-panel hidden>
+        <h2 class="h5">Chi tiết chi phí trong kỳ</h2>
+        <partial name="_TableSearchBar" model="expenses.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+        <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Ngày</th><th>Danh mục</th><th>Mô tả</th><th>Trạng thái</th><th>Số tiền</th></tr></thead><tbody>
+        @if (expenses.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var expense in expenses.Items)
+        { <tr><td data-label="Ngày">@expense.ExpenseDate.ToString("dd/MM/yyyy")</td><td data-label="Danh mục" class="text-break">@expense.Category</td><td data-label="Mô tả" class="text-break">@expense.Description</td><td data-label="Trạng thái">@if (expense.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy</span> }</td><td data-label="Số tiền">@expense.Amount.ToString("N2")</td></tr> }
+        </tbody></table>
+        <div class="cost-pagination"><partial name="_TablePagination" model="expenses.Pagination" /></div>
+    </section>
+}

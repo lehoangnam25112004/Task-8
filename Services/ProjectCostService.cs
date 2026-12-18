@@ -27,6 +27,8 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
             logger.LogWarning("Từ chối đọc chi phí {Id}, actor {ActorId}.", id, userId);
             return (null, "Không có quyền xem chi phí này.");
         }
+        var project = await db.Projects.AsNoTracking().Where(x => x.Id == expense.ProjectId)
+            .Select(x => new { x.ProjectCode, x.Name }).SingleOrDefaultAsync(ct);
         var canEdit = access.CanWrite(expense.ProjectId) && expense.RecordedById == userId &&
             expense.Status is ExpenseStatus.Draft or ExpenseStatus.Rejected &&
             expense.Discipline.HasValue && expense.CategoryType.HasValue &&
@@ -34,6 +36,7 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
         return (new ExpenseReadViewModel
         {
             Id = expense.Id, ProjectId = expense.ProjectId, ExpenseCode = expense.ExpenseCode,
+            ProjectCode = project?.ProjectCode, ProjectName = project?.Name,
             Category = expense.Category, CategoryType = expense.CategoryType, Discipline = expense.Discipline,
             Description = expense.Description, Status = expense.Status,
             ExpenseDate = Task12Rules.ExpenseLocalDate(expense), CurrencyCode = expense.CurrencyCode,
@@ -60,9 +63,12 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
             logger.LogWarning("Từ chối đọc dự toán {Id}, actor {ActorId}.", id, userId);
             return (null, "Không có quyền xem dự toán này.");
         }
+        var project = await db.Projects.AsNoTracking().Where(x => x.Id == budget.ProjectId)
+            .Select(x => new { x.ProjectCode, x.Name }).SingleOrDefaultAsync(ct);
         return (new BudgetReadViewModel
         {
             Id = budget.Id, ProjectId = budget.ProjectId, VersionNo = budget.VersionNo,
+            ProjectCode = project?.ProjectCode, ProjectName = project?.Name,
             CurrencyCode = budget.CurrencyCode, TotalBudgetAmount = access.CanSeeMoney ? budget.TotalBudgetAmount : null,
             EffectiveDate = Task12Rules.LocalDate(budget.EffectiveDate), Status = budget.Status,
             ChangeReason = budget.ChangeReason, CreatedById = budget.CreatedById,
@@ -148,7 +154,7 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
             var entry = existing ?? new ProjectExpense
             {
                 ProjectId = model.ProjectId, RecordedById = userId,
-                ExpenseCode = $"CP-{model.ProjectId}-{Guid.NewGuid():N}", Category = model.CategoryType.ToString(),
+                Category = model.CategoryType.ToString(),
                 Description = model.Description.Trim(), Status = ExpenseStatus.Draft
             };
             var previous = existing?.Status;
@@ -182,6 +188,16 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
                 });
             }
             AddHistory(entry, access, existing is null ? "Created" : "Updated", previous, model.Reason);
+            if (existing is null)
+            {
+                await db.SaveChangesAsync(ct);
+                var baseCode = $"CP-{entry.Id:D6}";
+                var code = baseCode;
+                var suffix = 1;
+                while (await db.ProjectExpenses.AnyAsync(x => x.ProjectId == entry.ProjectId && x.ExpenseCode == code, ct))
+                    code = $"{baseCode}-{suffix++}";
+                entry.ExpenseCode = code;
+            }
             return (true, null);
         }, ct);
 

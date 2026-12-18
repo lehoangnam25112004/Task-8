@@ -9,6 +9,148 @@ namespace WbsUi.Tests;
 public sealed class Task12BudgetUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
+    public async Task BudgetListFormsAndDetailTabsKeepFiltersAndAuditHistory()
+    {
+        int id, version;
+        string projectCode, projectName;
+        var marker = "AUDIT-" + Guid.NewGuid().ToString("N");
+        await using (var db = fixture.OpenDb())
+        {
+            var manager = await db.Users.SingleAsync(x => x.Email == fixture.Emails[RoleNames.ProjectManager]);
+            var project = await db.Projects.SingleAsync(x => x.Id == fixture.ActiveId);
+            projectCode = project.ProjectCode;
+            projectName = project.Name;
+            version = (await db.ProjectBudgetVersions.Where(x => x.ProjectId == fixture.ActiveId)
+                .Select(x => (int?)x.VersionNo).MaxAsync() ?? 0) + 1;
+            var budget = new ProjectBudgetVersion
+            {
+                ProjectId = fixture.ActiveId, VersionNo = version, CreatedById = manager.Id,
+                ChangeReason = marker, CurrencyCode = project.CurrencyCode, Status = BudgetVersionStatus.Draft,
+                EffectiveDate = DateTime.UtcNow.AddDays(-1), CreatedAt = DateTime.UtcNow, TotalBudgetAmount = 100
+            };
+            budget.Allocations.Add(new ProjectBudgetAllocation
+            {
+                WorkItemId = fixture.ChildId, CategoryType = ExpenseCategory.Other, AllocatedAmount = 50, Notes = "allocation-note"
+            });
+            db.ProjectBudgetVersions.Add(budget);
+            await db.SaveChangesAsync();
+            id = budget.Id;
+            for (var index = 0; index < 23; index++)
+                db.Set<Task12AuditLog>().Add(new Task12AuditLog
+                {
+                    ProjectId = fixture.ActiveId, BudgetVersionId = id, Action = "BudgetUpdated",
+                    ActorId = manager.Id, ActorNameSnapshot = "Người kiểm tra", Reason = marker,
+                    CreatedAt = DateTime.UtcNow.AddSeconds(index)
+                });
+            db.Set<Task12AuditLog>().Add(new Task12AuditLog
+            {
+                ProjectId = fixture.ActiveId, BudgetVersionId = id, Action = "BudgetProposed",
+                ActorId = manager.Id, ActorNameSnapshot = "Người kiểm tra", Reason = "other"
+            });
+            await db.SaveChangesAsync();
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.ProjectManager);
+        await page.GotoAsync($"{fixture.BaseUrl}/Budget");
+        var heading = page.GetByRole(AriaRole.Heading, new() { Name = "Dự toán dự án", Exact = true });
+        Assert.True(await heading.EvaluateAsync<bool>(@"heading => {
+            const button = heading.parentElement.querySelector('a');
+            const h = heading.getBoundingClientRect(), b = button.getBoundingClientRect(), p = heading.parentElement.getBoundingClientRect();
+            const s = getComputedStyle(button);
+            return Math.abs(h.top + h.height / 2 - b.top - b.height / 2) < 2 && Math.abs(b.right - p.right) < 2 &&
+                button.classList.contains('w-auto') && s.color === 'rgb(255, 255, 255)' && s.backgroundColor !== 'rgba(0, 0, 0, 0)';
+        }"));
+        var before = page.Url;
+        await page.Locator("select[name=projectId]").SelectOptionAsync(fixture.ActiveId.ToString());
+        await page.Locator("select[name=status]").SelectOptionAsync("Draft");
+        Assert.Equal(before, page.Url);
+        await page.Locator("input[type=search]").FillAsync(version.ToString());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("status=Draft", StringComparison.Ordinal));
+        var row = page.Locator("table.cost-list-table tbody tr").Filter(new() { HasText = projectName })
+            .Filter(new() { Has = page.Locator($"a[href*='/Budget/Details/{id}']") });
+        Assert.Equal(1, await row.CountAsync());
+        Assert.Contains(projectCode, await row.Locator("td").First.InnerTextAsync());
+        await Task12CostUiTests.AssertListAction(page, "Chi tiết");
+        await Task12CostUiTests.AssertMobileSearch(page, ".quality-search-controls");
+        await page.GetByRole(AriaRole.Link, new() { Name = "Đề xuất dự toán" }).ClickAsync();
+        var form = page.Locator("form[action*='/Budget/Save']");
+        await page.Locator("#add-allocation").ClickAsync();
+        Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+        Assert.True(await form.Locator("button:has-text('Lưu nháp')").EvaluateAsync<bool>(@"button => {
+            const cancel = button.nextElementSibling, a = button.getBoundingClientRect(), b = cancel.getBoundingClientRect();
+            return Math.abs(a.top - b.top) < 2 && b.left - a.right < 12 && [button, cancel].every(el => {
+                const s = getComputedStyle(el);
+                return el.classList.contains('w-auto') && s.color === 'rgb(255, 255, 255)' && s.backgroundColor !== 'rgba(0, 0, 0, 0)';
+            });
+        }"));
+        await form.GetByRole(AriaRole.Link, new() { Name = "Hủy" }).ClickAsync();
+        Assert.Contains("status=Draft", page.Url);
+        await page.SetViewportSizeAsync(1280, 900);
+        await row.GetByRole(AriaRole.Link, new() { Name = "Chi tiết" }).ClickAsync();
+        var detailTab = page.GetByRole(AriaRole.Tab, new() { Name = "Chi tiết & Xử lý" });
+        var allocationTab = page.GetByRole(AriaRole.Tab, new() { Name = "Phân bổ WBS" });
+        var historyTab = page.GetByRole(AriaRole.Tab, new() { Name = "Lịch sử" });
+        Assert.True(await page.Locator("#budget-detail").IsVisibleAsync());
+        Assert.False(await page.Locator("#budget-history").IsVisibleAsync());
+        Assert.True(await page.Locator("h1").EvaluateAsync<bool>(@"heading => {
+            const links = [...heading.parentElement.querySelectorAll('a')], a = links[0].getBoundingClientRect(), b = links[1].getBoundingClientRect();
+            return links.map(x => x.textContent.trim()).join('|') === 'Sửa|Quay lại' &&
+                Math.abs(a.top - b.top) < 2 && b.left - a.right >= 0 && b.left - a.right < 12 &&
+                links.every(el => el.classList.contains('w-auto') && getComputedStyle(el).color === 'rgb(255, 255, 255)');
+        }"));
+        var lines = await page.Locator("#budget-detail-info > p").AllInnerTextsAsync();
+        Assert.Contains(lines, line => line.Contains(projectName, StringComparison.Ordinal));
+        Assert.All(lines, line => Assert.DoesNotContain("·", line));
+        await allocationTab.ClickAsync();
+        Assert.EndsWith("#budget-allocations", page.Url);
+        Assert.Contains("allocation-note", await page.Locator("#budget-allocations").InnerTextAsync());
+        await historyTab.ClickAsync();
+        var history = page.Locator("#budget-history");
+        var filter = history.Locator("select[name=historyAction]");
+        before = page.Url;
+        await filter.SelectOptionAsync("BudgetUpdated");
+        Assert.Equal(before, page.Url);
+        await history.Locator("input[type=search]").FillAsync(marker);
+        await history.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("historyAction=BudgetUpdated", StringComparison.Ordinal));
+        Assert.EndsWith("#budget-history", page.Url);
+        Assert.Contains("23 mục", await history.Locator(".table-pagination").InnerTextAsync());
+        await Task12CostUiTests.AssertMobileSearch(page, "#budget-history .quality-search-controls");
+        await history.Locator(".table-pagination").GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("historyPage=2", StringComparison.OrdinalIgnoreCase));
+        await page.ReloadAsync();
+        await history.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        await page.GetByRole(AriaRole.Link, new() { Name = "Sửa", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Link, new() { Name = "Hủy", Exact = true }).ClickAsync();
+        await history.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        Assert.EndsWith("#budget-history", page.Url);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Sửa", Exact = true }).ClickAsync();
+        await page.Locator("#ChangeReason").FillAsync(marker + " saved");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu nháp" }).ClickAsync();
+        await history.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        Assert.EndsWith("#budget-history", page.Url);
+        Assert.Contains("historyPage=2", page.Url, StringComparison.OrdinalIgnoreCase);
+        await history.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
+        Assert.DoesNotContain("historyAction=", page.Url);
+        Assert.Contains("returnUrl=", page.Url);
+        Assert.EndsWith("#budget-history", page.Url);
+        await allocationTab.ClickAsync();
+        await page.Locator("#budget-allocations input[type=search]").FillAsync("allocation-note");
+        await page.Locator("#budget-allocations").GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("allocationKeyword=allocation-note", StringComparison.Ordinal));
+        Assert.EndsWith("#budget-allocations", page.Url);
+        await historyTab.ClickAsync();
+        await page.Locator("#budget-history select[name=historyAction]").SelectOptionAsync("BudgetUpdated");
+        await page.Locator("#budget-history").GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("historyAction=BudgetUpdated", StringComparison.Ordinal));
+        await page.Locator("#budget-history").GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
+        Assert.Contains("allocationKeyword=allocation-note", page.Url);
+        await detailTab.ClickAsync();
+        Assert.True(await page.Locator("#budget-detail").IsVisibleAsync());
+    }
+
+    [Fact]
     public async Task ClientManagerWritesBudgetWithoutReadingAmountsAndDirectorApproves()
     {
         await using (var db = fixture.OpenDb())
@@ -59,8 +201,11 @@ public sealed class Task12BudgetUiTests(WbsUiFixture fixture) : IClassFixture<Wb
         }
         await using var directorContext = await fixture.Browser.NewContextAsync();
         var director = await fixture.LoginAsync(directorContext, RoleNames.ProjectDirector);
-        await director.GotoAsync($"{fixture.BaseUrl}/Budget/Details/{id}");
+        await director.GotoAsync($"{fixture.BaseUrl}/Budget/Details/{id}?allocationKeyword=keep#budget-detail");
         await director.GetByRole(AriaRole.Button, new() { Name = "Phê duyệt", Exact = true }).ClickAsync();
+        await director.Locator(".alert-success").WaitForAsync();
+        Assert.Contains("allocationKeyword=keep", director.Url);
+        Assert.EndsWith("#budget-detail", director.Url);
         await using var verify = fixture.OpenDb();
         Assert.Equal(BudgetVersionStatus.Approved, (await verify.ProjectBudgetVersions.SingleAsync(x => x.Id == id)).Status);
     }
@@ -85,11 +230,16 @@ public sealed class Task12BudgetUiTests(WbsUiFixture fixture) : IClassFixture<Wb
         foreach (var role in RoleNames.All)
         {
             await using var context = await fixture.Browser.NewContextAsync();
-            await fixture.LoginAsync(context, role);
+            var page = await fixture.LoginAsync(context, role);
             var list = await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Budget", new() { MaxRedirects = 0 });
             Assert.Equal(role is RoleNames.Admin or RoleNames.ProjectManager or RoleNames.ProjectDirector ? 200 : 302, list.Status);
             var details = await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Budget/Details/{id}", new() { MaxRedirects = 0 });
             Assert.Equal(role == RoleNames.Admin ? 200 : 404, details.Status);
+            if (role == RoleNames.Admin)
+            {
+                await page.GotoAsync($"{fixture.BaseUrl}/Budget?keyword={fixture.OutsideId}");
+                await Task12CostUiTests.AssertListAction(page, "Chi tiết");
+            }
         }
     }
 

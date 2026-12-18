@@ -1,0 +1,89 @@
+@model ConstructionProjectManagement.ViewModels.TeamProjectDetailViewModel
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Đội thi công";
+    var teams = Model.TeamPage;
+    var pagination = new TableSearchPaginationViewModel
+    {
+        Page = teams.Page, PageSize = 20, TotalCount = teams.Total, Keyword = teams.Keyword,
+        FormId = "team-detail-filters", ResetFilterNames = ["isActive"]
+    };
+    var currentUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+    Func<dynamic, object> filterForm = @<form id="team-detail-filters" method="get" class="table-search-filter-form">
+        <div class="row g-2 align-items-end">
+            <div><label for="isActive">Trạng thái đội</label><select id="isActive" name="isActive" class="form-select">
+                <option value="">Tất cả trạng thái</option>
+                <option value="true" selected="@(teams.IsActive == true)">Đang hoạt động</option>
+                <option value="false" selected="@(teams.IsActive == false)">Ngừng hoạt động</option>
+            </select></div>
+        </div>
+    </form>;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">@(string.IsNullOrEmpty(Model.ProjectCode) ? Model.ProjectName : $"{Model.ProjectCode} - {Model.ProjectName}")</h1>
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.CanCreate) { <a asp-action="Create" asp-route-projectId="@Model.ProjectId" asp-route-returnUrl="@currentUrl" class="btn btn-success text-white w-auto">Tạo đội</a> }
+        <a href="@ViewBag.BackUrl" class="btn btn-secondary text-white w-auto">Quay lại</a>
+    </div>
+</div>
+<partial name="_HrMessages" />
+<partial name="_TableSearchBar" model="pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true, ["TableSearchFilterForm"] = filterForm(Model) }' />
+@if (teams.Teams.Count == 0) { <p class="text-center text-muted py-4">Không tìm thấy dữ liệu phù hợp.</p> }
+@foreach (var team in teams.Teams)
+{
+    var teamReturn = currentUrl + $"#team-{team.Id}";
+    <section id="team-@team.Id" class="card mb-2" data-team-id="@team.Id">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <strong>@team.Name</strong>
+                    <span class="badge @(team.IsActive ? "text-bg-success" : "text-bg-secondary") text-white">@(team.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span>
+                    <div>Đội trưởng: @(team.LeaderName ?? "Chưa chỉ định")</div>
+                    <div>Phạm vi: @(string.IsNullOrWhiteSpace(team.Description) ? "Chưa có mô tả" : team.Description)</div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @if (team.CanManage) { <a class="btn btn-primary text-white w-auto" asp-action="Edit" asp-route-id="@team.Id" asp-route-returnUrl="@teamReturn">Sửa đội</a> }
+                    <button class="btn btn-secondary text-white w-auto" type="button" data-bs-toggle="collapse" data-bs-target="#team-members-@team.Id" aria-expanded="false" aria-controls="team-members-@team.Id">Thành viên</button>
+                </div>
+            </div>
+            <div class="collapse mt-3" id="team-members-@team.Id">
+                <div class="table-responsive"><table class="table table-sm align-middle">
+                    <thead><tr><th>Thành viên</th><th>Vai trò</th><th>Trạng thái</th><th>Gia nhập</th><th>Rời đội</th><th>Thao tác</th></tr></thead>
+                    <tbody>
+                    @if (team.Members.Count == 0) { <tr><td colspan="6" class="text-center text-muted">Chưa có thành viên.</td></tr> }
+                    @foreach (var member in team.Members)
+                    {
+                        <tr>
+                            <td>@member.EmployeeCode - @member.FullName</td><td>@member.RoleInTeam</td>
+                            <td><span class="badge @(member.IsActive ? "text-bg-success" : "text-bg-secondary") text-white">@(member.IsActive ? "Đang tham gia" : "Đã rời đội")</span>
+                                @if (!member.EmployeeIsActive) { <span class="badge text-bg-warning text-white">Đã nghỉ việc</span> }</td>
+                            <td class="text-nowrap">@member.JoinedAt.ToString("dd/MM/yyyy HH:mm")</td><td class="text-nowrap">@(member.LeftAt?.ToString("dd/MM/yyyy HH:mm") ?? "—")</td>
+                            <td>@if (team.CanManage && team.IsActive && member.IsActive)
+                                {
+                                    <form asp-action="RemoveMember" asp-route-returnUrl="@teamReturn" method="post">
+                                        <input type="hidden" name="teamMemberId" value="@member.Id" />
+                                        <button class="btn btn-danger text-white w-auto" type="submit">Gỡ thành viên</button>
+                                    </form>
+                                }</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table></div>
+                @if (team.CanManage && team.IsActive)
+                {
+                    <form asp-action="AddMember" asp-route-returnUrl="@teamReturn" method="post" class="d-flex flex-wrap align-items-end gap-2">
+                        <input type="hidden" name="TeamId" value="@team.Id" />
+                        <div><label for="employee-@team.Id" class="form-label">Nhân viên</label><select id="employee-@team.Id" name="EmployeeId" class="form-select" required>
+                            <option value="">Chọn nhân viên đủ điều kiện</option>
+                            @foreach (var employee in team.Candidates) { <option value="@employee.Id">@employee.Name</option> }
+                        </select></div>
+                        <div><label for="role-@team.Id" class="form-label">Vai trò trong đội</label><input id="role-@team.Id" name="RoleInTeam" maxlength="50" class="form-control" /></div>
+                        <button class="btn btn-success text-white w-auto" type="submit">Thêm thành viên</button>
+                    </form>
+                }
+            </div>
+        </div>
+    </section>
+}
+<partial name="_TablePagination" model="pagination" />
+@section Scripts { <script src="~/js/team-project.js" asp-append-version="true"></script> }

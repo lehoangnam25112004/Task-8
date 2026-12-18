@@ -1,9 +1,18 @@
 using ConstructionProjectManagement.Data;
+using ConstructionProjectManagement.Controllers;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using System.Security.Claims;
 using TaskEntity = ConstructionProjectManagement.Models.Task;
 using TaskStatus = ConstructionProjectManagement.Models.TaskStatus;
 using Task = System.Threading.Tasks.Task;
@@ -135,6 +144,48 @@ public sealed class Task12ArchiveTests : IAsyncLifetime
         }
         Assert.True((await Service.ArchiveProjectAsync(project.Id, actorId, null)).Succeeded);
         Assert.Equal(1, await db.Set<Task12AuditLog>().CountAsync(x => x.ProjectId == project.Id));
+    }
+
+    [Fact]
+    public async Task ArchiveControllerReportsOnlySuccessfulProjectAndPreservesFailure()
+    {
+        var project = await ProjectAsync(ProjectStatus.InProgress);
+        var manager = users[RoleNames.ProjectManager];
+        await AddMemberAsync(project.Id, manager.Id);
+        using var usersManager = new UserManager<ApplicationUser>(
+            new UserStore<ApplicationUser, IdentityRole, ApplicationDbContext>(db),
+            Options.Create(new IdentityOptions()), new PasswordHasher<ApplicationUser>(), [], [],
+            new UpperInvariantLookupNormalizer(), new IdentityErrorDescriber(),
+            new ServiceCollection().BuildServiceProvider(), NullLogger<UserManager<ApplicationUser>>.Instance);
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, manager.Id)], "test"))
+        };
+        var controller = new CompletionController(db, Service, usersManager)
+        {
+            ControllerContext = new ControllerContext { HttpContext = context },
+            TempData = new TempDataDictionary(context, new TestTempDataProvider())
+        };
+        var rejected = Assert.IsType<RedirectToActionResult>(await controller.Archive(project.Id, null, default));
+        Assert.Equal("completion-handovers", rejected.Fragment);
+        Assert.NotNull(controller.TempData["ErrorMessage"]);
+        Assert.Null(controller.TempData["SuccessMessage"]);
+
+        await LegacyHandoverAsync(project.Id);
+        var accepted = Assert.IsType<RedirectToActionResult>(await controller.Archive(project.Id, null, default));
+        Assert.Equal("completion-handovers", accepted.Fragment);
+        var message = Assert.IsType<string>(controller.TempData["SuccessMessage"]);
+        Assert.Contains(project.ProjectCode, message);
+        Assert.Contains(project.Name, message);
+        Assert.Contains("Chỉ đọc", message);
+        Assert.Contains("nhật ký kiểm toán", message);
+        Assert.Equal(1, await db.Set<Task12AuditLog>().CountAsync(x => x.ProjectId == project.Id));
+    }
+
+    private sealed class TestTempDataProvider : ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
     }
 
     private async Task<Project> ProjectAsync(ProjectStatus status)

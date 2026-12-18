@@ -1,0 +1,60 @@
+@model ConstructionProjectManagement.ViewModels.ProgressReportFilter
+@using ConstructionProjectManagement.ViewModels
+@using ConstructionProjectManagement.Models
+@{
+    ViewData["Title"] = "Chi tiết báo cáo tiến độ";
+    ViewData["HideModuleTabs"] = true;
+    var report = ViewBag.Report as ProgressReportViewModel;
+    var active = report is null ? new TableSearchPaginationViewModel { KeywordName = "activeKeyword", PageName = "activePage" } :
+        ((PagedTableViewModel<ProgressReportRow>)ViewBag.ActiveTasks).Pagination;
+    var projectLabel = ((IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewBag.Projects)
+        .FirstOrDefault(item => item.Value == Model.ProjectId.ToString())?.Text;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0">Chi tiết báo cáo tiến độ</h1>
+    <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+</div>
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (report is null)
+{
+    <partial name="_LiveReportFilters" model="active" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportSearchPlaceholder"] = "Tìm công việc chưa hủy" }' />
+}
+@if (report is not null)
+{
+    var activeRows = (PagedTableViewModel<ProgressReportRow>)ViewBag.ActiveTasks;
+    var cancelledRows = (PagedTableViewModel<ProgressReportRow>)ViewBag.CancelledTasks;
+    var tabs = new (string Id, string Label)[] {
+        ("active-tasks", "Công việc chưa hủy"),
+        ("cancelled-tasks", "Công việc đã hủy")
+    };
+    <h2 class="h5 mt-3">@(projectLabel ?? report.ProjectCode)</h2>
+    <partial name="_LiveReportDetailTabs" model="tabs" />
+    @foreach (var cancelled in new[] { false, true })
+    {
+        var panelId = cancelled ? "cancelled-tasks" : "active-tasks";
+        var rows = cancelled ? cancelledRows : activeRows;
+        <section id="@panelId" role="tabpanel" aria-labelledby="@(panelId)-tab" data-report-panel hidden="@cancelled">
+        <div data-report-filter-for="@panelId">
+            <partial name="_LiveReportFilters" model="rows.Pagination" view-data='new ViewDataDictionary(ViewData) {
+                ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+                ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"),
+                ["ReportFilterFormId"] = cancelled ? "live-report-filters-cancelled" : "live-report-filters",
+                ["ReportSearchPlaceholder"] = cancelled ? "Tìm công việc đã hủy" : "Tìm công việc chưa hủy" }' />
+        </div>
+        <div class="table-responsive"><table class="table table-sm cost-list-table report-detail-table"><thead><tr><th>WBS</th><th>Công việc</th><th>Kế hoạch</th><th>Thực tế bắt đầu</th><th>Thực tế kết thúc</th><th>Trạng thái hiện tại</th><th class="text-end">Hoàn thành (%)</th></tr></thead><tbody>
+        @if (rows.Items.Count == 0) { <tr><td colspan="7" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var task in rows.Items)
+        {
+            <tr><td class="report-wbs">@task.WbsCode</td><td class="report-task-name">@task.Title</td>
+                <td class="text-nowrap">@task.PlannedStart.ToString("dd/MM/yyyy") – @task.PlannedEnd.ToString("dd/MM/yyyy")</td>
+                <td>@if (task.ActualStart is { } start) { <time class="report-timestamp" datetime="@start.ToString("yyyy-MM-ddTHH:mm:ss")" title="@start.ToString("yyyy-MM-dd HH:mm:ss")"><span>@start.ToString("dd/MM/yyyy")</span><small>@start.ToString("HH:mm:ss")</small></time> }</td>
+                <td>@if (task.ActualEnd is { } end) { <time class="report-timestamp" datetime="@end.ToString("yyyy-MM-ddTHH:mm:ss")" title="@end.ToString("yyyy-MM-dd HH:mm:ss")"><span>@end.ToString("dd/MM/yyyy")</span><small>@end.ToString("HH:mm:ss")</small></time> }</td>
+                <td><span class="badge @task.Status.StatusBadgeClass()">@task.Status.DisplayName()</span></td><td class="text-end">@task.PercentComplete</td></tr>
+        }
+        </tbody></table></div>
+        <partial name="_TablePagination" model="rows.Pagination" />
+        </section>
+    }
+}

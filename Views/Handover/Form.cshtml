@@ -1,8 +1,19 @@
 @model ConstructionProjectManagement.ViewModels.HandoverFormViewModel
 @using ConstructionProjectManagement.Models
-@{ ViewData["Title"] = Model.Id.HasValue ? "Sửa bàn giao" : "Lập bàn giao"; }
+@using ConstructionProjectManagement.Helpers
+@{
+    ViewData["Title"] = Model.Id.HasValue ? "Sửa bàn giao" : "Lập bàn giao";
+    var sourceId = Model.Id ?? Model.SupplementOfHandoverId;
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var fallback = sourceId.HasValue ? Url.Action("Details", new { id = sourceId.Value })! : Url.Action("Index")!;
+    var cancelUrl = HandoverReturnUrl.Resolve(Url, Context.Request, sourceId) ?? fallback;
+}
+<style>
+    footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
+    .handover-row label, .handover-row input, .handover-row select { max-width: 100%; }
+</style>
 <h1 class="h3">@ViewData["Title"]</h1>
-<form asp-action="Save" method="post" class="card card-body">
+<form asp-action="Save" asp-route-returnUrl="@returnUrl" method="post" class="card card-body" data-handover-editor>
     <div asp-validation-summary="All" class="text-danger"></div>
     <input asp-for="Id" type="hidden" /><input asp-for="RowVersion" type="hidden" /><input asp-for="SupplementOfHandoverId" type="hidden" />
     <div class="row g-3">
@@ -27,34 +38,16 @@
             <label>Đơn vị <input asp-for="Items[i].Unit" class="form-control" /></label>
             <label>Số lượng <input asp-for="Items[i].DeliveredQuantity" type="number" step="0.01" min="0" class="form-control" /></label>
             <label>Ghi chú <input asp-for="Items[i].Notes" class="form-control" /></label>
-            <button type="button" class="btn btn-danger remove-row">Xóa dòng</button>
+            <button type="button" class="btn btn-danger text-white w-auto remove-row">Xóa dòng</button>
         </div>
     }
     </div>
-    <button type="button" id="add-handover-row" class="btn btn-success">Thêm dòng</button>
-    <button class="btn btn-primary mt-3">Lưu nháp</button>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="button" id="add-handover-row" class="btn btn-success text-white w-auto">Thêm dòng</button>
+        <button class="btn btn-primary text-white w-auto">Lưu nháp</button>
+        <a href="@cancelUrl" class="btn btn-secondary text-white w-auto" data-handover-edit-cancel>Hủy</a>
+    </div>
 </form>
 @section Scripts {
-<script>
-(() => {
-    const container = document.getElementById('handover-items');
-    const original = container.firstElementChild.cloneNode(true);
-    const reindex = () => container.querySelectorAll('.handover-row').forEach((row, i) => {
-        row.querySelectorAll('[name]').forEach(input => { input.name = input.name.replace(/Items\[\d+\]/, `Items[${i}]`); });
-        row.querySelectorAll('[id]').forEach(input => { input.id = input.id.replace(/Items_\d+__/, `Items_${i}__`); });
-        row.querySelectorAll('[data-valmsg-for]').forEach(input => { input.dataset.valmsgFor = input.dataset.valmsgFor.replace(/Items\[\d+\]/, `Items[${i}]`); });
-    });
-    document.getElementById('add-handover-row').addEventListener('click', () => {
-        const row = original.cloneNode(true);
-        row.querySelectorAll('input').forEach(input => { input.value = ''; });
-        row.querySelectorAll('select').forEach(input => { input.selectedIndex = 0; });
-        container.appendChild(row); reindex();
-    });
-    container.addEventListener('click', event => {
-        if (event.target.classList.contains('remove-row') && container.children.length > 1) {
-            event.target.closest('.handover-row').remove(); reindex();
-        }
-    });
-})();
-</script>
+<script src="~/js/handover-form.js" asp-append-version="true"></script>
 }

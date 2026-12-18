@@ -40,14 +40,28 @@ public class CompletionController(
             : null;
         var handovers = await dbContext.ProjectHandovers.AsNoTracking().Include(h => h.Project)
             .Where(h => projectIds.Contains(h.ProjectId)).OrderByDescending(h => h.HandoverDate).Take(100).ToListAsync(cancellationToken);
-        if (!PagedTableViewModel<ProjectExpense>.TryFromQuery(expenses, Request.Query, "expense", "completion-expenses",
-                item => [item.Project.ProjectCode, item.ExpenseDate.ToString("dd/MM/yyyy"), item.Category,
-                    item.Description, item.Amount.ToString(), item.CurrencyCode], out var expensePage) ||
-            !PagedTableViewModel<ProjectHandover>.TryFromQuery(handovers, Request.Query, "handover", "completion-handovers",
-                item => [item.Project.ProjectCode, item.Title, item.ReceivedByName, item.Status?.ToString()], out var handoverPage) ||
-            !PagedTableViewModel<ConstructionProjectManagement.Models.Task>.TryFromQuery(openTasks, Request.Query, "task", "completion-tasks",
-                item => [item.Project.ProjectCode, item.Title, item.PlannedEndDate.ToString("dd/MM/yyyy"),
-                    item.Status.DisplayName()], out var taskPage))
+        var projects = await dbContext.Projects.AsNoTracking().Where(p => projectIds.Contains(p.Id))
+            .OrderBy(p => p.ProjectCode).Select(p => new { p.Id, p.ProjectCode, p.Name }).ToListAsync(cancellationToken);
+        var options = new[] { new TableFilterOption("", "Tất cả dự án") }
+            .Concat(projects.Select(p => new TableFilterOption(p.Id.ToString(), p.ProjectCode + " - " + p.Name))).ToArray();
+        var projectFilters = new Dictionary<string, int?>();
+        foreach (var prefix in new[] { "expense", "handover", "task" })
+        {
+            var value = Request.Query[prefix + "ProjectId"].ToString();
+            if (!string.IsNullOrEmpty(value) && (!int.TryParse(value, out var id) || id < 1))
+                return BadRequest("Bộ lọc dự án không hợp lệ.");
+            projectFilters[prefix] = string.IsNullOrEmpty(value) ? null : int.Parse(value);
+        }
+        TableFilter Filter(string prefix) => new(prefix + "ProjectId", "Dự án",
+            projectFilters[prefix]?.ToString(), options);
+        if (!PagedTableViewModel<ProjectExpense>.TryFromQuery(expenses.Where(x => !projectFilters["expense"].HasValue || x.ProjectId == projectFilters["expense"]), Request.Query, "expense", "completion-costs",
+                item => [item.Project.ProjectCode, item.Project.Name, item.ExpenseDate.ToString("dd/MM/yyyy"), item.Category,
+                    item.Description, item.Amount.ToString(), item.CurrencyCode], out var expensePage, [Filter("expense")]) ||
+            !PagedTableViewModel<ProjectHandover>.TryFromQuery(handovers.Where(x => !projectFilters["handover"].HasValue || x.ProjectId == projectFilters["handover"]), Request.Query, "handover", "completion-handovers",
+                item => [item.Project.ProjectCode, item.Project.Name, item.Title, item.HandoverCode, HandoverReadViewModel.FormatHandoverCode(item.Id), item.ReceivedByName, item.Status?.ToString()], out var handoverPage, [Filter("handover")]) ||
+            !PagedTableViewModel<ConstructionProjectManagement.Models.Task>.TryFromQuery(openTasks.Where(x => !projectFilters["task"].HasValue || x.ProjectId == projectFilters["task"]), Request.Query, "task", "completion-tasks",
+                item => [item.Project.ProjectCode, item.Project.Name, item.Title, item.PlannedEndDate.ToString("dd/MM/yyyy"),
+                    item.Status.DisplayName()], out var taskPage, [Filter("task")]))
             return BadRequest("Trang không hợp lệ.");
         ViewData["ExpensePage"] = expensePage;
         ViewData["HandoverPage"] = handoverPage;
@@ -84,8 +98,14 @@ public class CompletionController(
         var userId = userManager.GetUserId(User);
         if (userId is null) return Challenge();
         var result = await completionService.ArchiveProjectAsync(id, userId, reason, cancellationToken);
-        TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] = result.Succeeded ? "Đã đóng và lưu trữ dự án." : result.Error!;
-        return RedirectToAction(nameof(Index));
+        if (result.Succeeded)
+        {
+            var project = await dbContext.Projects.AsNoTracking().Where(p => p.Id == id)
+                .Select(p => new { p.ProjectCode, p.Name }).SingleAsync(cancellationToken);
+            TempData["SuccessMessage"] = $"Dự án {project.ProjectCode} - {project.Name} đã chuyển sang Hoàn thành & Lưu trữ (Chỉ đọc) và được ghi vào nhật ký kiểm toán.";
+        }
+        else TempData["ErrorMessage"] = result.Error!;
+        return RedirectToAction(nameof(Index), null, null, "completion-handovers");
     }
 
 }

@@ -1,0 +1,11 @@
+@model IReadOnlyList<(string Id, string Label)>
+<nav class="nav nav-tabs flex-wrap mb-3" role="tablist" aria-label="Nội dung báo cáo">
+    @for (var index = 0; index < Model.Count; index++)
+    {
+        var tab = Model[index];
+        <a id="@(tab.Id)-tab" class="nav-link @(index == 0 ? "active" : "")" href="#@tab.Id"
+           role="tab" data-report-tab="@tab.Id" aria-controls="@tab.Id"
+           aria-selected="@(index == 0 ? "true" : "false")" tabindex="@(index == 0 ? "0" : "-1")">@tab.Label</a>
+    }
+</nav>
+<noscript><style>.report-pages [data-report-panel][hidden], .report-pages [data-report-filter-for][hidden] { display: block !important; }</style></noscript>

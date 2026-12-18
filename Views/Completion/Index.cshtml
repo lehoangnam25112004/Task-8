@@ -1,41 +1,87 @@
 @model ConstructionProjectManagement.ViewModels.CompletionIndexViewModel
 @using ConstructionProjectManagement.Models
 @{
-    ViewData["Title"] = "Chi phí, hoàn thành và bàn giao";
+    ViewData["Title"] = "Hoàn thành & Lưu trữ";
     var expenses = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ProjectExpense>)ViewData["ExpensePage"]!;
     var handovers = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ProjectHandover>)ViewData["HandoverPage"]!;
     var tasks = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.Task>)ViewData["TaskPage"]!;
+    bool CanArchive(ProjectHandover h) =>
+        (h.Status == HandoverStatus.Accepted && h.HandoverType == HandoverType.ClientHandover && h.WorkItemId == null ||
+         h.Status == null && h.IsConfirmed) &&
+        !h.Project.IsArchived && h.Project.Status is not (ProjectStatus.Completed or ProjectStatus.Cancelled);
 }
-<div class="d-flex justify-content-between align-items-center mb-3"><h1 class="h3">Chi phí, hoàn thành và bàn giao</h1><div><a asp-controller="Cost" asp-action="Index" class="btn btn-outline-primary">Chi phí</a> <a asp-controller="Handover" asp-action="Index" class="btn btn-primary">Bàn giao</a></div></div>
-@if(TempData["SuccessMessage"] is string success){<div class="alert alert-success">@success</div>}@if(TempData["ErrorMessage"] is string error){<div class="alert alert-danger">@error</div>}
-@if (Model.RecordedExpenseByCurrency is not null)
-{
-    <div class="alert alert-info">Chi phí đã ghi nhận:
-        @foreach (var total in Model.RecordedExpenseByCurrency) { <strong>@total.RecordedExpense.ToString("N2") @total.CurrencyCode</strong> }
-    </div>
-    <h2 class="h5">Chi phí gần đây</h2>
-    <partial name="_TableSearchBar" model="expenses.Pagination" />
-    <table id="completion-expenses" class="table table-sm"><thead><tr><th>Dự án</th><th>Ngày</th><th>Loại</th><th>Mô tả</th><th>Số tiền</th></tr></thead><tbody>@if(expenses.Items.Count == 0){<tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr>}@foreach(var e in expenses.Items){<tr><td>@e.Project.ProjectCode</td><td>@e.ExpenseDate.ToString("dd/MM/yyyy")</td><td>@e.Category</td><td>@e.Description</td><td>@e.Amount.ToString("N2") @e.CurrencyCode</td></tr>}</tbody></table>
-    <partial name="_TablePagination" model="expenses.Pagination" />
-}
-<h2 class="h5 mt-4">Bàn giao</h2>
-<partial name="_TableSearchBar" model="handovers.Pagination" />
-<table id="completion-handovers" class="table table-sm"><thead><tr><th>Dự án</th><th>Tiêu đề</th><th>Người nhận</th><th>Trạng thái</th><th></th></tr></thead><tbody>
-@if(handovers.Items.Count == 0){<tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr>}
-@foreach (var h in handovers.Items)
-{
-    var qualifyingHandover = h.Status == HandoverStatus.Accepted && h.HandoverType == HandoverType.ClientHandover && h.WorkItemId == null ||
-        h.Status == null && h.IsConfirmed;
-    <tr><td>@h.Project.ProjectCode</td><td><a asp-controller="Handover" asp-action="Details" asp-route-id="@h.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#completion-handovers")">@h.Title</a></td><td>@h.ReceivedByName</td><td>@if (h.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(h.IsConfirmed ? "Legacy - đã xác nhận" : "Legacy - chưa xác nhận")</span> }</td><td>
-    @if (qualifyingHandover && !h.Project.IsArchived && h.Project.Status is not (ProjectStatus.Completed or ProjectStatus.Cancelled))
+<script src="~/js/completion-initial-tab.js" asp-append-version="true"></script>
+<style>footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0">Hoàn thành &amp; Lưu trữ</h1>
+    <div class="d-flex flex-wrap align-items-center gap-2"><a asp-controller="Cost" asp-action="Index" class="btn btn-secondary text-white w-auto">Chi phí</a><a asp-controller="Handover" asp-action="Index" class="btn btn-primary text-white w-auto">Bàn giao</a></div>
+</div>
+<p>Rà soát các dự án đã nghiệm thu bàn giao khách hàng toàn dự án, hết công việc mở và vấn đề chất lượng để chốt hoàn thành &amp; chuyển sang chế độ chỉ đọc.</p>
+@if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success" role="status">@success</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger" role="alert">@error</div> }
+
+<ul id="completion-tabs" class="nav nav-tabs flex-wrap mb-3" role="tablist" aria-label="Rà soát hoàn thành">
+    <li class="nav-item" role="presentation"><button id="completion-handovers-tab" class="nav-link active" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#completion-handovers" aria-controls="completion-handovers" aria-selected="true">Bàn giao</button></li>
+    @if (Model.RecordedExpenseByCurrency is not null)
     {
-        <form asp-action="Archive" method="post"><input type="hidden" name="id" value="@h.ProjectId" /><label>Lý do (bắt buộc với Admin) <input name="reason" maxlength="1000" /></label> <button class="btn btn-sm btn-outline-danger">Lưu trữ dự án</button></form>
+        <li class="nav-item" role="presentation"><button id="completion-costs-tab" class="nav-link" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#completion-costs" aria-controls="completion-costs" aria-selected="false">Chi phí gần đây</button></li>
     }
-    </td></tr>
+    <li class="nav-item" role="presentation"><button id="completion-tasks-tab" class="nav-link" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#completion-tasks" aria-controls="completion-tasks" aria-selected="false">Công việc còn mở</button></li>
+</ul>
+<div class="tab-content">
+    <section id="completion-handovers" class="tab-pane active" role="tabpanel" aria-labelledby="completion-handovers-tab" tabindex="0">
+        <partial name="_TableSearchBar" model="handovers.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+        <table class="table cost-list-table cost-card-table"><thead><tr><th>Dự án</th><th>Tiêu đề</th><th>Người nhận</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+        @if (handovers.Items.Count == 0) { <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+        @foreach (var h in handovers.Items)
+        {
+            <tr><td data-label="Dự án" class="text-break">@h.Project.ProjectCode - @h.Project.Name</td><td data-label="Tiêu đề" class="text-break">@h.Title <small class="d-block text-muted" title="@h.HandoverCode">@ConstructionProjectManagement.ViewModels.HandoverReadViewModel.FormatHandoverCode(h.Id)</small></td><td data-label="Người nhận" class="text-break">@h.ReceivedByName</td><td data-label="Trạng thái">@if (h.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(h.IsConfirmed ? "Legacy - đã xác nhận" : "Legacy - chưa xác nhận")</span> }</td><td data-label="Thao tác">
+                <div class="d-flex flex-wrap align-items-center gap-2"><a asp-controller="Handover" asp-action="Details" asp-route-id="@h.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#completion-handovers")" class="btn btn-primary btn-sm text-white w-auto">Chi tiết</a>
+                @if (CanArchive(h))
+                {
+                    <button type="button" class="btn btn-sm btn-danger text-white w-auto" data-bs-toggle="modal" data-bs-target="#archive-confirm-@h.Id">Chốt hoàn thành &amp; Lưu trữ</button>
+                }
+                </div>
+            </td></tr>
+        }
+        </tbody></table>
+        <div class="cost-pagination"><partial name="_TablePagination" model="handovers.Pagination" /></div>
+    </section>
+    @if (Model.RecordedExpenseByCurrency is not null)
+    {
+        <section id="completion-costs" class="tab-pane" role="tabpanel" aria-labelledby="completion-costs-tab" tabindex="0">
+            <div class="alert alert-info">Chi phí đã ghi nhận:
+                @foreach (var total in Model.RecordedExpenseByCurrency) { <strong>@total.RecordedExpense.ToString("N2") @total.CurrencyCode</strong> }
+            </div>
+            <partial name="_TableSearchBar" model="expenses.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+            <table class="table cost-list-table cost-card-table"><thead><tr><th>Dự án</th><th>Ngày</th><th>Loại</th><th>Mô tả</th><th>Số tiền</th></tr></thead><tbody>@if (expenses.Items.Count == 0) { <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var e in expenses.Items) { <tr><td data-label="Dự án" class="text-break">@e.Project.ProjectCode - @e.Project.Name</td><td data-label="Ngày">@e.ExpenseDate.ToString("dd/MM/yyyy")</td><td data-label="Loại" class="text-break">@e.Category</td><td data-label="Mô tả" class="text-break">@e.Description</td><td data-label="Số tiền"><span class="text-nowrap">@e.Amount.ToString("N2") @e.CurrencyCode</span></td></tr> }</tbody></table>
+            <div class="cost-pagination"><partial name="_TablePagination" model="expenses.Pagination" /></div>
+        </section>
+    }
+    <section id="completion-tasks" class="tab-pane" role="tabpanel" aria-labelledby="completion-tasks-tab" tabindex="0">
+        <partial name="_TableSearchBar" model="tasks.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+        <table class="table cost-list-table cost-card-table"><thead><tr><th>Dự án</th><th>Công việc</th><th>Hạn kế hoạch</th><th>Trạng thái</th></tr></thead><tbody>@if (tasks.Items.Count == 0) { <tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var t in tasks.Items) { <tr><td data-label="Dự án" class="text-break">@t.Project.ProjectCode - @t.Project.Name</td><td data-label="Công việc" class="text-break">@t.Title</td><td data-label="Hạn kế hoạch">@t.PlannedEndDate.ToString("dd/MM/yyyy")</td><td data-label="Trạng thái"><span class="badge @t.Status.StatusBadgeClass()">@t.Status.DisplayName()</span></td></tr> }</tbody></table>
+        <div class="cost-pagination"><partial name="_TablePagination" model="tasks.Pagination" /></div>
+    </section>
+</div>
+@foreach (var h in handovers.Items.Where(CanArchive))
+{
+    <div class="modal fade" id="archive-confirm-@h.Id" tabindex="-1" aria-labelledby="archive-title-@h.Id" aria-hidden="true" data-handover-modal>
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <form asp-action="Archive" method="post">
+                <div class="modal-header"><h2 class="modal-title fs-5" id="archive-title-@h.Id">Xác nhận lưu trữ dự án</h2></div>
+                <div class="modal-body">
+                    <p><strong>Dự án:</strong> @h.Project.ProjectCode - @h.Project.Name</p>
+                    <p class="alert alert-warning">Dự án sẽ chuyển sang Hoàn thành &amp; Lưu trữ (Chỉ đọc).</p>
+                    <input type="hidden" name="id" value="@h.ProjectId" />
+                    <label class="form-label" for="archive-reason-@h.Id">Lý do @(User.IsInRole(RoleNames.Admin) ? "(bắt buộc với Admin)" : "")</label>
+                    <textarea id="archive-reason-@h.Id" name="reason" maxlength="1000" class="form-control" required="@User.IsInRole(RoleNames.Admin)"></textarea>
+                </div>
+                <div class="modal-footer d-flex justify-content-end gap-2">
+                    <button type="submit" class="btn btn-danger text-white w-auto">Xác nhận lưu trữ</button>
+                    <button type="button" class="btn btn-secondary text-white w-auto" data-bs-dismiss="modal">Hủy</button>
+                </div>
+            </form>
+        </div></div>
+    </div>
 }
-</tbody></table>
-<partial name="_TablePagination" model="handovers.Pagination" />
-<h2 class="h5 mt-4">Công việc còn mở</h2>
-<partial name="_TableSearchBar" model="tasks.Pagination" />
-<table id="completion-tasks" class="table table-sm"><thead><tr><th>Dự án</th><th>Công việc</th><th>Hạn kế hoạch</th><th>Trạng thái</th></tr></thead><tbody>@if(tasks.Items.Count == 0){<tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr>}@foreach(var t in tasks.Items){<tr><td>@t.Project.ProjectCode</td><td>@t.Title</td><td>@t.PlannedEndDate.ToString("dd/MM/yyyy")</td><td><span class="badge @t.Status.StatusBadgeClass()">@t.Status.DisplayName()</span></td></tr>}</tbody></table>
-<partial name="_TablePagination" model="tasks.Pagination" />

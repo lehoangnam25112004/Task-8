@@ -47,11 +47,18 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
         var documents = new List<Task12DocumentReference>();
         if (full)
             foreach (var link in entry.Documents)
-                if (await costs.VisibleVersionAsync(link.DocumentVersionId, entry.ProjectId, access, ct) is not null)
-                    documents.Add(new(link.ProjectDocumentId, link.DocumentVersionId, link.DocumentRole));
+            {
+                var version = await costs.VisibleVersionAsync(link.DocumentVersionId, entry.ProjectId, access, ct);
+                if (version is not null && version.DocumentId == link.ProjectDocumentId)
+                    documents.Add(new(link.ProjectDocumentId, link.DocumentVersionId, link.DocumentRole)
+                    {
+                        Title = link.ProjectDocument.Title, VersionNumber = version.VersionNumber
+                    });
+            }
         return (new HandoverReadViewModel
         {
-            Id = entry.Id, ProjectId = entry.ProjectId, HandoverCode = entry.HandoverCode,
+            Id = entry.Id, ProjectId = entry.ProjectId, ProjectCode = entry.Project.ProjectCode,
+            ProjectName = entry.Project.Name, HandoverCode = entry.HandoverCode,
             Title = entry.Title, Notes = access.IsWorkerOnly ? null : entry.Notes,
             HandoverType = entry.HandoverType, Status = entry.Status, IsConfirmed = entry.IsConfirmed,
             WorkItemId = entry.WorkItemId, HandoverDate = entry.Status is null ? entry.HandoverDate.Date : Task12Rules.LocalDate(entry.HandoverDate),
@@ -366,7 +373,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
     }
 
     private Task<ProjectHandover?> LoadAsync(int id, CancellationToken ct) =>
-        db.ProjectHandovers.Include(x => x.Items).Include(x => x.Checklist).Include(x => x.Documents)
+        db.ProjectHandovers.Include(x => x.Project).Include(x => x.Items).Include(x => x.Checklist).Include(x => x.Documents).ThenInclude(x => x.ProjectDocument)
             .Include(x => x.Inspections).ThenInclude(x => x.InspectionRequest).Include(x => x.History)
             .AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id, ct);
 

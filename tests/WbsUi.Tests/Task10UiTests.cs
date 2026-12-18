@@ -689,7 +689,7 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
     {
         var log = await SeedLogAsync(fixture.ActiveId, "Site Manager", ConstructionLogStatus.Draft);
         var name = $"task10-doc-{Guid.NewGuid():N}.pdf";
-        var directory = Path.Combine(fixture.Root, "App_Data", "Documents");
+        var directory = Path.Combine(fixture.StorageRoot, "App_Data", "Documents");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, name);
         var content = "%PDF-task10-linked"u8.ToArray();
@@ -827,7 +827,7 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
     {
         var log = await SeedLogAsync(fixture.OutsideId, "Site Manager", ConstructionLogStatus.Submitted);
         var storage = $"task10-ui-{Guid.NewGuid():N}.pdf";
-        var directory = Path.Combine(fixture.Root, "App_Data", "ConstructionLogs");
+        var directory = Path.Combine(fixture.StorageRoot, "App_Data", "ConstructionLogs");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, storage);
         var content = "%PDF-1.4 TASK10 UI"u8.ToArray();
@@ -986,7 +986,7 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             var files = await db.ConstructionLogAttachments.Where(a => a.ConstructionLog.SiteArea == marker)
                 .Select(a => a.StorageName).ToListAsync();
             foreach (var file in files)
-                File.Delete(Path.Combine(fixture.Root, "App_Data", "ConstructionLogs", Path.GetFileName(file)));
+                File.Delete(Path.Combine(fixture.StorageRoot, "App_Data", "ConstructionLogs", Path.GetFileName(file)));
         }
     }
 

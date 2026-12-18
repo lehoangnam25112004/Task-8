@@ -10,6 +10,11 @@ public sealed class CostReportFilter
     [DataType(DataType.Date)] public DateTime EndDate { get; set; }
 }
 
+public sealed record CostReportProject(int Id, string Code, string Name);
+public sealed record CostReportListRow(CostReportProject Project, CostReportViewModel? Report, string? Error);
+public sealed record CostReportListViewModel(DateTime StartDate, DateTime EndDate, int? ProjectId,
+    IReadOnlyList<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> Projects, PagedTableViewModel<CostReportListRow> Page);
+
 public sealed record CostReportRow(int Id, string Category, string Description, DateTime ExpenseDate,
     ExpenseStatus? Status, decimal Amount, int? WorkItemId, int? TaskId);
 

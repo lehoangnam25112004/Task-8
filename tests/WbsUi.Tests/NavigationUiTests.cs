@@ -155,7 +155,7 @@ public sealed class NavigationUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
     public async Task ContractDocument_DownloadButtonPreservesDownloadAndAuthorization()
     {
         var name = $"ui-contract-{Guid.NewGuid():N}.txt";
-        var path = Path.Combine(fixture.Root, "App_Data", "Documents", name);
+        var path = Path.Combine(fixture.StorageRoot, "App_Data", "Documents", name);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         await using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
         await using (var writer = new StreamWriter(stream))
@@ -415,6 +415,9 @@ public sealed class NavigationUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
             Assert.Equal(0, await page.Locator(".module-tabs a").Filter(new() { HasText = "Hiện hành" }).CountAsync());
             Assert.Equal("/CostSnapshot", await page.Locator(".module-tabs a").Filter(new() { HasText = "Báo cáo chi phí" }).GetAttributeAsync("href"));
             Assert.Equal(1, await page.Locator(".module-tabs a").Filter(new() { HasText = "Đã chốt" }).CountAsync());
+            var mode = page.GetByRole(AriaRole.Navigation, new() { Name = "Chế độ báo cáo chi phí" });
+            Assert.Contains("nav-tabs", await mode.GetAttributeAsync("class"));
+            Assert.Equal(1, await mode.Locator("a.nav-link.active").CountAsync());
         }
         finally
         {

@@ -411,6 +411,8 @@ public sealed class TablePaginationUiTests(WbsUiFixture fixture) : IClassFixture
         Assert.Equal(originalUrl, page.Url);
         await bar.Locator("input[type=search]").FillAsync("no-such-item");
         await bar.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.Locator(selector).Locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' table-search-bar ')]")
+            .Locator(".table-search-reset").WaitForAsync();
         Assert.Equal(value, await page.Locator(selector).InputValueAsync());
         bar = page.Locator(selector).Locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' table-search-bar ')]");
         Assert.True(await bar.EvaluateAsync<bool>(@"bar => {
@@ -418,7 +420,7 @@ public sealed class TablePaginationUiTests(WbsUiFixture fixture) : IClassFixture
             const filter = bar.querySelector('select').getBoundingClientRect();
             const submit = bar.querySelector('button[type=submit]').getBoundingClientRect();
             const reset = bar.querySelector('.table-search-reset').getBoundingClientRect();
-            if (bar.classList.contains('table-search-bar-multifilter'))
+            if (bar.classList.contains('table-search-bar-multifilter') || bar.classList.contains('quality-search-bar'))
                 return search.right <= submit.left && submit.right <= reset.left &&
                     Math.abs(search.top - submit.top) < 2 && Math.abs(search.top - reset.top) < 2 &&
                     filter.top <= search.top && bar.scrollWidth <= bar.clientWidth + 1;
@@ -427,6 +429,7 @@ public sealed class TablePaginationUiTests(WbsUiFixture fixture) : IClassFixture
                 Math.abs(search.top - reset.top) < 2;
         }"));
         await bar.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
+        await page.WaitForFunctionAsync("selector => document.querySelector(selector)?.value === ''", selector);
         Assert.Equal("", await page.Locator(selector).InputValueAsync());
         Assert.Equal("", await page.Locator(selector).Locator("xpath=ancestor::div[contains(concat(' ', normalize-space(@class), ' '), ' table-search-bar ')]")
             .Locator("input[type=search]").InputValueAsync());

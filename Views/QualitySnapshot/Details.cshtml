@@ -1,64 +1,99 @@
 @model ConstructionProjectManagement.ViewModels.QualitySnapshotRead
 @using ConstructionProjectManagement.ViewModels
+@using ConstructionProjectManagement.Helpers
 @{
-    ViewData["Title"] = "Báo cáo chất lượng đã chốt"; var preview = ViewBag.Preview == true;
-    var tables = (IReadOnlyDictionary<int, QualitySnapshotTables>)ViewBag.Tables;
+    ViewData["Title"] = "Báo cáo chất lượng đã chốt";
+    var preview = ViewBag.Preview is true;
+    var names = (IReadOnlyDictionary<int, string>)ViewBag.ProjectNames;
+    var incidents = (PagedTableViewModel<SnapshotProjectRow<QualityIncidentRow>>)ViewBag.IncidentsPage;
+    var rfis = (PagedTableViewModel<SnapshotProjectRow<QualityRfiRow>>)ViewBag.RfisPage;
+    var inspections = (PagedTableViewModel<SnapshotProjectRow<QualitySnapshotInspectionRow>>)ViewBag.InspectionsPage;
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var tabs = new (string Id, string Label)[] { ("snapshot-summary", "Thông tin chung"), ("snapshot-incidents", "Sự cố"), ("snapshot-rfis", "RFI"), ("snapshot-inspections", "Nghiệm thu") };
+    var summary = new SnapshotSummaryViewModel(Model.StartUtc, Model.EndUtc, Model.GeneratedAt,
+        Model.GeneratedBy, Model.PublishedAt, Model.Projects.Select(project =>
+            new SnapshotSummaryProject(project.Report.ProjectCode, names.GetValueOrDefault(project.ProjectId),
+                project.Report.RetrievedAtUtc)).ToArray());
+    ViewData["ReportTabFilters"] = true;
+    ViewData["SearchTwoRows"] = true;
 }
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">@(preview ? "Bản chất lượng công bố cho khách hàng" : "Báo cáo chất lượng đã chốt")</h1><partial name="_DetailsBackButton" /></div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">@ViewData["Title"] @(preview ? "(xem trước phía khách hàng)" : "")</h1>
+    <div class="d-flex flex-wrap gap-2">
+        @if (Model.CanExport && !preview)
+        {
+            <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="xlsx" class="btn btn-success text-white w-auto">Xuất XLSX</a>
+            <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="pdf" class="btn btn-danger text-white w-auto">Xuất PDF</a>
+        }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+    </div>
+</div>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
-<p>Kỳ từ @Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy") đến hết @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy") (UTC+07).</p>
-<p>Chốt bởi @Model.GeneratedBy lúc UTC @Model.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss").
-    Trạng thái được đóng băng lúc truy xuất, không tái dựng trạng thái cuối kỳ.</p>
-@if (Model.CanExport && !preview)
-{
-    <p><a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="xlsx">Xuất XLSX</a> ·
-       <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="pdf">Xuất PDF</a></p>
-}
-@if (Model.CanPublish && !preview)
-{
-    <p><a asp-action="Preview" asp-route-id="@Model.Id">Xem trước bản công bố</a></p>
-}
-@if (Model.CanPublish && preview)
-{
-    <form asp-action="Publish" asp-route-id="@Model.Id" method="post">
-        <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
-        <label for="reason">Lý do (bắt buộc với Admin)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
-        <button class="btn btn-primary mt-2">Công bố cho khách hàng</button>
-    </form>
-}
-@foreach (var project in Model.Projects)
-{
-    var table = tables[project.ProjectId];
-    <h2 class="h5 mt-3">@project.Report.ProjectCode</h2>
-    <p>Truy xuất lúc UTC @project.Report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</p>
-    <h3 id="@table.Incidents.Pagination.Fragment" class="h5">Sự cố (@project.Report.Incidents.Count)</h3>
-    <partial name="_TableSearchBar" model="table.Incidents.Pagination" />
-    <table class="table table-sm"><thead><tr><th>Ngày xảy ra / tạo (UTC+07)</th><th>Sự cố</th><th>Trạng thái</th></tr></thead><tbody>
-    @if (table.Incidents.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-    @foreach (var row in table.Incidents.Items) { <tr><td>@row.OccurredAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Title</td><td><span class="badge @row.Status.StatusBadgeClass()">@row.Status.DisplayName()</span></td></tr> }
-    </tbody></table>
-    <partial name="_TablePagination" model="table.Incidents.Pagination" />
-    <h3 id="@table.Rfis.Pagination.Fragment" class="h5">RFI (@project.Report.Rfis.Count)</h3>
-    <partial name="_TableSearchBar" model="table.Rfis.Pagination" />
-    <table class="table table-sm"><thead><tr><th>Ngày tạo (UTC+07)</th><th>RFI</th><th>Trạng thái</th></tr></thead><tbody>
-    @if (table.Rfis.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-    @foreach (var row in table.Rfis.Items) { <tr><td>@row.CreatedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Subject</td><td><span class="badge @row.Status.StatusBadgeClass()">@row.Status.DisplayName()</span></td></tr> }
-    </tbody></table>
-    <partial name="_TablePagination" model="table.Rfis.Pagination" />
-    <h3 class="h5">Lịch sử kiểm tra trong kỳ và trạng thái mới nhất</h3>
-    @foreach (var group in project.Report.Inspections)
-    {
-        var history = table.Histories[group.TaskId];
-        <h4 id="@history.Pagination.Fragment" class="h6">@group.TaskTitle</h4>
-        @if (group.LatestVisible && group.Latest is not null)
-        { <p>Mới nhất: <span class="badge @group.Latest.Result.StatusBadgeClass()">@group.Latest.Result.DisplayName()</span> — @group.Latest.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") (UTC+07)</p> }
-        else { <p>Mới nhất: Không thể hiển thị theo quyền.</p> }
-        <partial name="_TableSearchBar" model="history.Pagination" />
-        <table class="table table-sm"><thead><tr><th>Yêu cầu (UTC+07)</th><th>Kết quả</th></tr></thead><tbody>
-        @if (history.Items.Count == 0) { <tr><td colspan="2" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-        @foreach (var row in history.Items) { <tr><td>@row.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td><span class="badge @row.Result.StatusBadgeClass()">@row.Result.DisplayName()</span></td></tr> }
-        </tbody></table>
-        <partial name="_TablePagination" model="history.Pagination" />
-    }
-}
+    <partial name="_LiveReportDetailTabs" model="tabs" />
+    <section id="snapshot-summary" role="tabpanel" aria-labelledby="snapshot-summary-tab" data-report-panel>
+        <partial name="_ReportSnapshotSummary" model="summary" />
+        @if (Model.CanPublish && !preview)
+        {
+            <div class="card mb-3"><div class="card-body">
+                <h2 class="h5">Công bố cho khách hàng</h2>
+                <a asp-action="Preview" asp-route-id="@Model.Id" asp-route-returnUrl="@returnUrl" class="btn btn-primary text-white w-auto">Xem trước bản công bố</a>
+            </div></div>
+        }
+        @if (Model.CanPublish && preview)
+        {
+            <div class="card mb-3"><div class="card-body">
+                <h2 class="h5">Công bố cho khách hàng</h2>
+                <form asp-action="Publish" asp-route-id="@Model.Id" asp-route-returnUrl="@returnUrl" method="post">
+                    <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                    <div class="mb-3"><label for="reason" class="form-label">Lý do (bắt buộc với Admin)</label><input id="reason" name="reason" class="form-control" maxlength="1000" /></div>
+                    <button class="btn btn-primary text-white w-auto">Công bố cho khách hàng</button>
+                </form>
+            </div></div>
+        }
+    </section>
+    <section id="snapshot-incidents" role="tabpanel" aria-labelledby="snapshot-incidents-tab" data-report-panel hidden>
+        <partial name="_TableSearchBar" model="incidents.Pagination" />
+        <div class="table-responsive"><table class="table table-sm align-middle report-detail-table">
+            <thead><tr><th>Dự án</th><th>Ngày phát sinh (UTC+07)</th><th>Sự cố</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+            @foreach (var row in incidents.Items)
+            {
+                <tr><td class="text-nowrap"><span class="report-project-code" title="@row.ProjectCode - @row.ProjectName">@row.ProjectCode</span></td><td class="text-nowrap">@row.Data.OccurredAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Data.Title</td><td><span class="badge @row.Data.Status.StatusBadgeClass()">@row.Data.Status.DisplayName()</span></td></tr>
+            }
+            @if (!incidents.Items.Any()) { <tr><td colspan="4" class="text-center text-muted py-4">Không có sự cố phù hợp.</td></tr> }
+            </tbody>
+        </table></div>
+        <partial name="_TablePagination" model="incidents.Pagination" />
+    </section>
+    <section id="snapshot-rfis" role="tabpanel" aria-labelledby="snapshot-rfis-tab" data-report-panel hidden>
+        <partial name="_TableSearchBar" model="rfis.Pagination" />
+        <div class="table-responsive"><table class="table table-sm align-middle report-detail-table">
+            <thead><tr><th>Dự án</th><th>Ngày gửi (UTC+07)</th><th>RFI</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+            @foreach (var row in rfis.Items)
+            {
+                <tr><td class="text-nowrap"><span class="report-project-code" title="@row.ProjectCode - @row.ProjectName">@row.ProjectCode</span></td><td class="text-nowrap">@row.Data.CreatedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@row.Data.Subject</td><td><span class="badge @row.Data.Status.StatusBadgeClass()">@row.Data.Status.DisplayName()</span></td></tr>
+            }
+            @if (!rfis.Items.Any()) { <tr><td colspan="4" class="text-center text-muted py-4">Không có RFI phù hợp.</td></tr> }
+            </tbody>
+        </table></div>
+        <partial name="_TablePagination" model="rfis.Pagination" />
+    </section>
+    <section id="snapshot-inspections" role="tabpanel" aria-labelledby="snapshot-inspections-tab" data-report-panel hidden>
+        <partial name="_TableSearchBar" model="inspections.Pagination" />
+        <div class="table-responsive"><table class="table table-sm align-middle report-detail-table">
+            <thead><tr><th>Dự án</th><th>Công việc</th><th>Kết quả mới nhất hiển thị</th><th>Ngày yêu cầu (UTC+07)</th><th>Kết quả</th></tr></thead>
+            <tbody>
+            @foreach (var row in inspections.Items)
+            {
+                <tr><td class="text-nowrap"><span class="report-project-code" title="@row.ProjectCode - @row.ProjectName">@row.ProjectCode</span></td><td>@row.Data.Group.TaskTitle</td>
+                    <td>@if (row.Data.Group.LatestVisible && row.Data.Group.Latest is not null) { <span class="badge @row.Data.Group.Latest.Result.StatusBadgeClass()">@row.Data.Group.Latest.Result.DisplayName()</span> <span class="text-nowrap">@row.Data.Group.Latest.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</span> } else { <span>Chưa có hoặc không hiển thị</span> }</td>
+                    <td class="text-nowrap">@(row.Data.History?.RequestedAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm") ?? "—")</td>
+                    <td>@if (row.Data.History is not null) { <span class="badge @row.Data.History.Result.StatusBadgeClass()">@row.Data.History.Result.DisplayName()</span> } else { <span>—</span> }</td></tr>
+            }
+            @if (!inspections.Items.Any()) { <tr><td colspan="5" class="text-center text-muted py-4">Không có nghiệm thu phù hợp.</td></tr> }
+            </tbody>
+        </table></div>
+        <partial name="_TablePagination" model="inspections.Pagination" />
+    </section>

@@ -1,12 +1,19 @@
 @model ConstructionProjectManagement.ViewModels.TemplateFormViewModel
 @using ConstructionProjectManagement.Models
-@{ ViewData["Title"] = "Phát hành checklist chuẩn"; }
+@using ConstructionProjectManagement.Helpers
+@{
+    ViewData["Title"] = "Phát hành checklist chuẩn";
+    var returnUrl = Context.Request.Query["returnUrl"].ToString();
+    var fallback = Url.Action("Index")!;
+    var cancelUrl = HandoverReturnUrl.Resolve(Url, Context.Request, null) ?? fallback;
+}
+<style>footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }</style>
 <h1 class="h3">Phát hành checklist chuẩn</h1>
 <p>Phiên bản mới chứa các mục bắt buộc cho loại bàn giao được chọn.</p>
-<form asp-action="PublishTemplate" method="post" class="card card-body">
+<form asp-action="PublishTemplate" asp-route-returnUrl="@returnUrl" method="post" class="card card-body">
     <div asp-validation-summary="All" class="text-danger"></div>
     <label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">-- Chọn --</option></select>
     <label asp-for="HandoverType">Loại bàn giao</label><select asp-for="HandoverType" asp-items="Html.GetEnumSelectList<HandoverType>()" class="form-select"></select>
     <label asp-for="Reason">Lý do phát hành</label><textarea asp-for="Reason" class="form-control"></textarea>
-    <button class="btn btn-primary mt-3">Phát hành</button>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-3"><button class="btn btn-primary text-white w-auto">Phát hành</button><a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a></div>
 </form>

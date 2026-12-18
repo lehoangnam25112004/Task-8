@@ -8,15 +8,115 @@ namespace ConstructionProjectManagement.Services;
 
 public sealed class TeamService(ApplicationDbContext db) : ITeamService
 {
+    public async Task<HrResult<TeamProjectIndexViewModel>> GetProjectsForUserAsync(
+        string actorUserId, string? keyword = null, int? projectId = null, bool? isActive = null,
+        int page = 1, CancellationToken cancellationToken = default)
+    {
+        var actor = await HrActor.LoadAsync(db, actorUserId, cancellationToken);
+        if (actor is null || !actor.ReadsTeams) return HrResult<TeamProjectIndexViewModel>.Denied();
+        if (page < 1) return HrResult<TeamProjectIndexViewModel>.Fail("Trang không hợp lệ.");
+        var visible = actor.VisibleTeams(db).AsNoTracking();
+        var options = await visible.Select(team => new
+        {
+            team.ProjectId, Code = team.Project != null ? team.Project.ProjectCode : "",
+            Name = team.Project != null ? team.Project.Name : "Đội cơ động"
+        }).Distinct().OrderBy(project => project.Code).ThenBy(project => project.Name).ToListAsync(cancellationToken);
+        var filtered = visible;
+        if (projectId.HasValue)
+            filtered = projectId == 0 ? filtered.Where(team => team.ProjectId == null) :
+                filtered.Where(team => team.ProjectId == projectId);
+        if (isActive.HasValue) filtered = filtered.Where(team => team.IsActive == isActive);
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var term = keyword.Trim();
+            var code = term.ToUpperInvariant();
+            var matchesMobile = "Đội cơ động".Contains(term, StringComparison.OrdinalIgnoreCase);
+            filtered = filtered.Where(team => team.Name.Contains(term) ||
+                team.Project != null && (team.Project.ProjectCode.Contains(term) || team.Project.Name.Contains(term)) ||
+                team.ProjectId == null && matchesMobile || team.Members.Any(member =>
+                    member.Employee.EmployeeCode.Contains(code) ||
+                    member.Employee.User.FullName != null && member.Employee.User.FullName.Contains(term) ||
+                    member.Employee.Department != null && member.Employee.Department.Name.Contains(term)));
+        }
+        var groups = filtered.Select(team => new
+        {
+            team.ProjectId, Code = team.Project != null ? team.Project.ProjectCode : "",
+            Name = team.Project != null ? team.Project.Name : "Đội cơ động",
+            Status = team.Project != null ? (ProjectStatus?)team.Project.Status : null
+        }).Distinct();
+        var total = await groups.CountAsync(cancellationToken);
+        page = Math.Min(page, Math.Max(1, (total + 19) / 20));
+        var pageGroups = await groups.OrderBy(project => project.Code).ThenBy(project => project.Name)
+            .Skip((page - 1) * 20).Take(20).ToListAsync(cancellationToken);
+        var projectIds = pageGroups.Where(group => group.ProjectId.HasValue).Select(group => group.ProjectId!.Value).ToArray();
+        var includeMobile = pageGroups.Any(group => !group.ProjectId.HasValue);
+        var pageTeams = await visible.Where(team => team.ProjectId.HasValue && projectIds.Contains(team.ProjectId.Value) ||
+                !team.ProjectId.HasValue && includeMobile)
+            .Select(team => new { team.Id, team.ProjectId, team.IsActive }).ToListAsync(cancellationToken);
+        var teamIds = pageTeams.Select(team => team.Id).ToArray();
+        var members = await db.TeamMembers.AsNoTracking().Where(member => member.IsActive && teamIds.Contains(member.TeamId))
+            .Select(member => new { member.TeamId, member.EmployeeId }).ToListAsync(cancellationToken);
+        var items = pageGroups.Select(group =>
+        {
+            var projectTeams = pageTeams.Where(team => team.ProjectId == group.ProjectId).ToArray();
+            var ids = projectTeams.Select(team => team.Id).ToHashSet();
+            return new TeamProjectItem(group.ProjectId, group.Code, group.Name, group.Status,
+                projectTeams.Count(team => team.IsActive),
+                members.Where(member => ids.Contains(member.TeamId)).Select(member => member.EmployeeId).Distinct().Count());
+        }).ToArray();
+        var canCreate = actor.ManagesHr || actor.IsManager && await db.Projects.AnyAsync(p =>
+            p.ProjectManagerId == actorUserId && !p.IsArchived &&
+            p.Status != ProjectStatus.Completed && p.Status != ProjectStatus.Cancelled, cancellationToken);
+        return HrResult<TeamProjectIndexViewModel>.Ok(new()
+        {
+            Projects = items, ProjectOptions = options.Select(project =>
+                new HrOption(project.ProjectId ?? 0, string.IsNullOrEmpty(project.Code) ? project.Name : $"{project.Code} - {project.Name}")).ToArray(),
+            Keyword = keyword, ProjectId = projectId, IsActive = isActive, Page = page, Total = total, CanCreate = canCreate
+        });
+    }
+
+    public async Task<HrResult<TeamProjectDetailViewModel>> GetProjectTeamsForUserAsync(
+        string actorUserId, int? projectId, string? keyword = null, bool? isActive = null,
+        int page = 1, CancellationToken cancellationToken = default)
+    {
+        var actor = await HrActor.LoadAsync(db, actorUserId, cancellationToken);
+        if (actor is null || !actor.ReadsTeams) return HrResult<TeamProjectDetailViewModel>.Denied();
+        var project = await actor.VisibleTeams(db).AsNoTracking().Where(team => team.ProjectId == projectId)
+            .Select(team => new
+            {
+                Code = team.Project != null ? team.Project.ProjectCode : "",
+                Name = team.Project != null ? team.Project.Name : "Đội cơ động"
+            }).FirstOrDefaultAsync(cancellationToken);
+        var canCreate = await actor.CanWriteTeamAsync(db, projectId, cancellationToken);
+        if (project is null && canCreate)
+        {
+            project = projectId.HasValue
+                ? await db.Projects.AsNoTracking().Where(p => p.Id == projectId)
+                    .Select(p => new { Code = p.ProjectCode, p.Name }).FirstOrDefaultAsync(cancellationToken)
+                : new { Code = "", Name = "Đội cơ động" };
+        }
+        if (project is null) return HrResult<TeamProjectDetailViewModel>.Fail("Không tìm thấy dự án hoặc đội cơ động được phép xem.");
+        var result = await GetTeamsCoreAsync(actor, keyword, projectId, !projectId.HasValue, isActive, page, cancellationToken);
+        if (!result.Succeeded) return HrResult<TeamProjectDetailViewModel>.Fail(result.Error!);
+        return HrResult<TeamProjectDetailViewModel>.Ok(new(projectId, project.Code, project.Name, canCreate, result.Value!));
+    }
+
     public async Task<HrResult<TeamIndexViewModel>> GetTeamsForUserAsync(
         string actorUserId, string? keyword = null, int? projectId = null, bool? isActive = null,
         int page = 1, CancellationToken cancellationToken = default)
     {
         var actor = await HrActor.LoadAsync(db, actorUserId, cancellationToken);
         if (actor is null || !actor.ReadsTeams) return HrResult<TeamIndexViewModel>.Denied();
+        return await GetTeamsCoreAsync(actor, keyword, projectId, false, isActive, page, cancellationToken);
+    }
+
+    private async Task<HrResult<TeamIndexViewModel>> GetTeamsCoreAsync(HrActor actor, string? keyword,
+        int? projectId, bool mobileOnly, bool? isActive, int page, CancellationToken cancellationToken)
+    {
         if (page < 1) return HrResult<TeamIndexViewModel>.Fail("Trang không hợp lệ.");
         var query = actor.VisibleTeams(db).AsNoTracking();
         if (projectId.HasValue) query = query.Where(team => team.ProjectId == projectId);
+        else if (mobileOnly) query = query.Where(team => team.ProjectId == null);
         if (isActive.HasValue) query = query.Where(team => team.IsActive == isActive);
         if (!string.IsNullOrWhiteSpace(keyword))
         {
@@ -52,7 +152,7 @@ public sealed class TeamService(ApplicationDbContext db) : ITeamService
                     member.JoinedAt, member.LeftAt, member.IsActive, member.Employee.IsActive)).ToList(), candidates));
         }
         var canCreate = actor.ManagesHr || actor.IsManager && await db.Projects.AnyAsync(p =>
-            p.ProjectManagerId == actorUserId && !p.IsArchived &&
+            p.ProjectManagerId == actor.UserId && !p.IsArchived &&
             p.Status != ProjectStatus.Completed && p.Status != ProjectStatus.Cancelled, cancellationToken);
         return HrResult<TeamIndexViewModel>.Ok(new()
         {

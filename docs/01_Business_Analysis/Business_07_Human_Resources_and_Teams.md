@@ -10,7 +10,7 @@ Quản lý hồ sơ nhân viên, phòng ban, đội thi công và thành viên c
 - Gắn nhân viên với phòng ban.
 - Tạo đội thi công và mô tả đội.
 - Thêm nhân viên đang hoạt động vào đội; không tạo thành viên trùng.
-- Chỉ Admin và Project Director được quản lý đội thi công.
+- Admin và Project Director quản lý đội; Project Manager quản lý đội thuộc dự án mình phụ trách.
 
 ## Quy tắc dữ liệu
 
@@ -23,7 +23,9 @@ Quản lý hồ sơ nhân viên, phòng ban, đội thi công và thành viên c
 
 - `/Employees`: danh sách và CRUD hồ sơ nhân viên.
 - `/ProjectMembers`: thêm nhân sự đang hoạt động vào dự án.
-- `/Teams`: danh sách đội, tạo đội và thêm thành viên.
+- `/Teams`: bảng các dự án có đội được phép xem, kèm số đội hoạt động và số nhân viên đang tham gia duy nhất theo dự án. Đội không gắn dự án được gom riêng thành Đội cơ động. Lọc theo dự án, trạng thái đội hoặc từ khóa chỉ áp dụng khi bấm Tìm kiếm; số liệu trong hàng tính trên toàn bộ đội được phép xem của dự án.
+- `/Teams/Details`: danh sách đội theo dự án hoặc Đội cơ động, tìm kiếm/phân trang riêng, mở từng đội để xem lịch sử và thêm/gỡ thành viên theo quyền. Khi quay lại giữ bộ lọc danh sách.
+- Phạm vi đội hiển thị từ trường mô tả hiện có; chưa có liên kết WBS/công việc riêng cho đội, không thay đổi schema.
 
 ## Kiểm thử đã thực hiện
 

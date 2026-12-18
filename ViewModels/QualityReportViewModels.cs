@@ -15,6 +15,8 @@ public sealed record QualityRfiRow(int Id, string Subject, DateTime CreatedAtUtc
 public sealed record QualityInspectionRow(int Id, DateTime RequestedAtUtc, InspectionResult Result, Guid RowVersion);
 public sealed record QualityInspectionGroup(int TaskId, string TaskTitle, bool LatestVisible,
     QualityInspectionRow? Latest, IReadOnlyList<QualityInspectionRow> History);
+public sealed record QualityInspectionTableRow(int TaskId, string TaskTitle, bool LatestVisible,
+    QualityInspectionRow? Latest, QualityInspectionRow History);
 
 public sealed class QualityReportViewModel
 {

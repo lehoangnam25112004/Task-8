@@ -1,10 +1,12 @@
 (() => {
     const tabs = document.getElementById('document-detail-tabs') || document.getElementById('task-detail-tabs') ||
-        document.getElementById('construction-log-detail-tabs');
+        document.getElementById('construction-log-detail-tabs') || document.getElementById('completion-tabs');
     if (!tabs) return;
     const buttons = [...tabs.querySelectorAll('[data-bs-target]')];
     const showFragment = () => {
-        const button = buttons.find(item => item.dataset.bsTarget === window.location.hash);
+        const hash = tabs.id === 'completion-tabs' && window.location.hash === '#completion-expenses'
+            ? '#completion-costs' : window.location.hash;
+        const button = buttons.find(item => item.dataset.bsTarget === hash);
         if (button) bootstrap.Tab.getOrCreateInstance(button).show();
     };
     buttons.forEach(button => {

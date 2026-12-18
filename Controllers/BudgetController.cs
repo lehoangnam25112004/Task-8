@@ -18,7 +18,8 @@ public sealed class BudgetController(ApplicationDbContext db, ProjectCostService
 {
     private string? UserId => users.GetUserId(User);
 
-    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1)
+    public async Task<IActionResult> Index(CancellationToken ct, string? keyword = null, int page = 1,
+        int? projectId = null, string? status = null)
     {
         if (UserId is null) return Challenge();
         var access = await costs.AccessAsync(UserId, ct);
@@ -33,12 +34,30 @@ public sealed class BudgetController(ApplicationDbContext db, ProjectCostService
             if (entry is not null) versions.Add(entry);
         }
         ViewBag.CanPropose = access.CanProposeBudget;
-        return View(PagedTableViewModel<BudgetReadViewModel>.FromVisible(versions, keyword, page, entry =>
-            [entry.ProjectId.ToString(), entry.VersionNo.ToString(), entry.Status.ToString(),
-                entry.EffectiveDate.ToString("dd/MM/yyyy")]));
+        if (!ModelState.IsValid || projectId is <= 0 || !string.IsNullOrEmpty(status) &&
+            !Enum.GetNames<BudgetVersionStatus>().Contains(status, StringComparer.Ordinal))
+            return BadRequest("Bộ lọc dự toán không hợp lệ.");
+        var projects = versions.GroupBy(entry => entry.ProjectId).OrderBy(group => group.First().DisplayProject)
+            .Select(group => new TableFilterOption(group.Key.ToString(), group.First().DisplayProject)).ToList();
+        if (projectId.HasValue && !projects.Any(option => option.Value == projectId.Value.ToString()))
+            projects.Add(new TableFilterOption(projectId.Value.ToString(), $"Dự án #{projectId}"));
+        var filters = new[]
+        {
+            new TableFilter("projectId", "Dự án", projectId?.ToString(),
+                new[] { new TableFilterOption("", "Tất cả dự án") }.Concat(projects).ToArray()),
+            new TableFilter("status", "Trạng thái", status,
+                new[] { new TableFilterOption("", "Tất cả trạng thái") }
+                    .Concat(Enum.GetValues<BudgetVersionStatus>().Select(value => new TableFilterOption(value.ToString(), value.DisplayName()))).ToArray())
+        };
+        var filtered = versions.Where(entry => (!projectId.HasValue || entry.ProjectId == projectId) &&
+            (string.IsNullOrEmpty(status) || entry.Status.ToString() == status));
+        return View(PagedTableViewModel<BudgetReadViewModel>.FromVisible(filtered, keyword, page, entry =>
+            [entry.ProjectId.ToString(), entry.ProjectCode, entry.ProjectName, entry.VersionNo.ToString(), entry.Status.ToString(),
+                entry.Status.DisplayName(), entry.EffectiveDate.ToString("dd/MM/yyyy")], filters: filters));
     }
 
-    public async Task<IActionResult> Details(int id, CancellationToken ct, string? allocationKeyword = null, int allocationPage = 1)
+    public async Task<IActionResult> Details(int id, CancellationToken ct, string? allocationKeyword = null, int allocationPage = 1,
+        string? historyKeyword = null, int historyPage = 1, string? historyAction = null)
     {
         if (UserId is null) return Challenge();
         var (entry, _) = await costs.GetBudgetAsync(id, UserId, ct);
@@ -48,6 +67,24 @@ public sealed class BudgetController(ApplicationDbContext db, ProjectCostService
             row => [row.WorkItemId.ToString(), row.CategoryType.ToString(), row.Notes,
                 entry.TotalBudgetAmount.HasValue ? row.AllocatedAmount?.ToString("N2") : null],
             "allocationKeyword", "allocationPage", "budget-allocations");
+        var audit = await db.Set<Task12AuditLog>().AsNoTracking()
+            .Where(row => row.BudgetVersionId == id && row.ProjectId == entry.ProjectId)
+            .OrderByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id)
+            .Select(row => new BudgetHistoryReadViewModel(row.Action, row.ActorNameSnapshot, row.CreatedAt, row.Reason))
+            .ToListAsync(ct);
+        var actions = audit.Select(row => row.Action).Distinct(StringComparer.Ordinal).OrderBy(value => value, StringComparer.Ordinal).ToArray();
+        if (!string.IsNullOrEmpty(historyAction) && !actions.Contains(historyAction, StringComparer.Ordinal))
+            return BadRequest("Thao tác lịch sử không hợp lệ.");
+        var filters = new[]
+        {
+            new TableFilter("historyAction", "Thao tác", historyAction,
+                new[] { new TableFilterOption("", "Tất cả thao tác") }
+                    .Concat(actions.Select(action => new TableFilterOption(action, action))).ToArray())
+        };
+        ViewBag.History = PagedTableViewModel<BudgetHistoryReadViewModel>.FromVisible(
+            audit.Where(row => string.IsNullOrEmpty(historyAction) || row.Action == historyAction),
+            historyKeyword, historyPage, row => [row.Action, row.ActorName, row.CreatedAt.ToString(), row.Reason],
+            "historyKeyword", "historyPage", "budget-history", filters);
         return View(entry);
     }
 
@@ -93,6 +130,8 @@ public sealed class BudgetController(ApplicationDbContext db, ProjectCostService
             if (result.Succeeded)
             {
                 TempData["SuccessMessage"] = "Đã lưu dự toán nháp.";
+                var target = model.Id.HasValue ? ReturnUrl(nameof(Details), model.Id.Value) : ReturnUrl(nameof(Index));
+                if (target is not null) return LocalRedirect(target);
                 return RedirectToAction(nameof(Index));
             }
             ModelState.AddModelError(string.Empty, result.Error!);
@@ -111,7 +150,21 @@ public sealed class BudgetController(ApplicationDbContext db, ProjectCostService
         var result = await costs.ApproveBudgetAsync(id, model, UserId, ct);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] = result.Succeeded
             ? "Đã phê duyệt dự toán." : result.Error!;
-        return RedirectToAction(nameof(Details), new { id });
+        var target = ReturnUrl(nameof(Details), id);
+        return target is not null ? LocalRedirect(target) : RedirectToAction(nameof(Details), new { id });
+    }
+
+    private string? ReturnUrl(string action, int? id = null)
+    {
+        var target = Request.Query["returnUrl"].ToString();
+        var baseUri = new Uri($"{Request.Scheme}://{Request.Host}");
+        var path = Url.Action(action, id.HasValue ? new { id } : null)!;
+        if (!Url.IsLocalUrl(target) || !Uri.TryCreate(baseUri, target, out var uri)) return null;
+        var requested = uri.AbsolutePath.TrimEnd('/');
+        var expected = path.TrimEnd('/');
+        return string.Equals(requested, expected, StringComparison.OrdinalIgnoreCase) ||
+            action == nameof(Index) && string.Equals(requested, expected + "/Index", StringComparison.OrdinalIgnoreCase)
+            ? target : null;
     }
 
     private async Task LoadOptionsAsync(Task12Access access, CancellationToken ct)

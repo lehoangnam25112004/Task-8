@@ -1,0 +1,61 @@
+@model ConstructionProjectManagement.ViewModels.LiveReportListViewModel
+@using ConstructionProjectManagement.ViewModels
+@using ConstructionProjectManagement.Helpers
+@{
+    var page = Model.Page.Pagination;
+    var search = new TableSearchPaginationViewModel
+    {
+        Page = page.Page, PageSize = page.PageSize, TotalCount = page.TotalCount,
+        Keyword = page.Keyword, KeywordName = page.KeywordName, PageName = page.PageName,
+        ResetFilterNames = page.ResetFilterNames, FormId = "live-report-list-filters",
+        SearchPlaceholder = "Tìm mã hoặc tên dự án"
+    };
+    var today = Task12Rules.LocalDate(DateTime.UtcNow);
+    var defaultDates = new List<string>();
+    if (Model.StartDate.Date == new DateTime(today.Year, today.Month, 1)) defaultDates.Add("StartDate");
+    if (Model.EndDate.Date == today) defaultDates.Add("EndDate");
+    var returnUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+    Func<dynamic, object> filterForm = @<form id="live-report-list-filters" method="get" class="table-search-filter-form">
+        <div class="row g-2 align-items-end">
+            <div><label for="listProjectId">Dự án</label><select id="listProjectId" name="listProjectId" class="form-select">
+                <option value="">Tất cả dự án</option>
+                @foreach (var project in Model.Projects) { <option value="@project.Value" selected="@(project.Value == Model.ProjectId?.ToString())">@project.Text</option> }
+            </select></div>
+            <div><label for="StartDate">Từ ngày (UTC+07)</label><input id="StartDate" name="StartDate" type="date" value="@Model.StartDate.ToString("yyyy-MM-dd")" required class="form-control" /></div>
+            <div><label for="EndDate">Đến hết ngày (UTC+07)</label><input id="EndDate" name="EndDate" type="date" value="@Model.EndDate.ToString("yyyy-MM-dd")" required class="form-control" /></div>
+        </div>
+    </form>;
+}
+<h1 class="h3">@ViewData["Title"]</h1>
+<partial name="_TableSearchBar" model="search" view-data='new ViewDataDictionary(ViewData) {
+    ["SearchTwoRows"] = true, ["TableSearchFilterForm"] = filterForm(Model), ["SearchNonFilteringNames"] = defaultDates }' />
+<div class="table-responsive">
+    <table class="table table-sm cost-list-table align-middle">
+        <thead><tr><th>Dự án</th><th>@ViewData["FirstCountLabel"]</th><th>@ViewData["SecondCountLabel"]</th><th>Thao tác</th></tr></thead>
+        <tbody>
+        @if (Model.Page.Items.Count == 0)
+        {
+            <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr>
+        }
+        @foreach (var row in Model.Page.Items)
+        {
+            <tr>
+                <td>@row.Project</td>
+                @if (row.Error is not null)
+                {
+                    <td colspan="2" class="text-danger">@row.Error</td>
+                    <td></td>
+                }
+                else
+                {
+                    <td>@row.FirstCount</td><td>@row.SecondCount</td>
+                    <td><a asp-action="Details" asp-route-ProjectId="@row.ProjectId"
+                           asp-route-StartDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-EndDate="@Model.EndDate.ToString("yyyy-MM-dd")"
+                           asp-route-returnUrl="@returnUrl" class="btn btn-primary text-white w-auto" data-report-detail>Chi tiết</a></td>
+                }
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<partial name="_TablePagination" model="page" />

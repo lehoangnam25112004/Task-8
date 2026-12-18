@@ -1,0 +1,17 @@
+@model ConstructionProjectManagement.ViewModels.SnapshotSummaryViewModel
+<div class="card mb-3">
+    <div class="card-body">
+        <h2 class="h5 mb-3">Thông tin chung</h2>
+        <dl class="row g-3 mb-0">
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Kỳ báo cáo</dt><dd class="mb-0">@Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy") – @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy") (UTC+07)</dd></div>
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Người chốt</dt><dd class="mb-0 text-break">@Model.GeneratedBy</dd></div>
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Thời điểm chốt (UTC)</dt><dd class="mb-0">@Model.GeneratedAt.ToString("dd/MM/yyyy HH:mm:ss")</dd></div>
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Trạng thái công bố</dt><dd class="mb-0"><span class="badge @(Model.PublishedAt.HasValue ? "text-bg-success" : "text-bg-secondary")">@(Model.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố")</span></dd></div>
+            @foreach (var project in Model.Projects)
+            {
+                <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Dự án</dt><dd class="mb-0 text-break">@project.Code @if (!string.IsNullOrEmpty(project.Name)) { <span> - @project.Name</span> }</dd></div>
+                <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Thời điểm truy xuất (UTC)</dt><dd class="mb-0">@project.RetrievedAtUtc.ToString("dd/MM/yyyy HH:mm:ss")</dd></div>
+            }
+        </dl>
+    </div>
+</div>

@@ -1,0 +1,41 @@
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    var projects = ((IEnumerable<SelectListItem>)ViewBag.Projects).ToArray();
+}
+<div class="modal fade" id="report-snapshot-create" tabindex="-1" aria-labelledby="report-snapshot-create-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="Create" method="post">
+                <div class="modal-header"><h2 class="modal-title fs-5" id="report-snapshot-create-title">Chốt báo cáo kỳ</h2></div>
+                <div class="modal-body">
+                    <label for="ProjectIds">Dự án (chọn một hoặc nhiều)</label>
+                    <div class="dropdown mb-2">
+                        <button id="ProjectIds" type="button" class="btn btn-secondary text-white w-auto dropdown-toggle" data-bs-toggle="dropdown"
+                                data-bs-auto-close="outside" aria-expanded="false" aria-describedby="report-project-error">
+                            <span data-report-project-selection>Chọn dự án</span>
+                        </button>
+                        <div class="dropdown-menu w-100 p-2 overflow-auto" style="max-height: 16rem">
+                            @foreach (var project in projects)
+                            {
+                                <div class="form-check">
+                                    <input id="report-project-@project.Value" type="checkbox" class="form-check-input"
+                                           name="ProjectIds" value="@project.Value" checked="@project.Selected" />
+                                    <label class="form-check-label text-break" for="report-project-@project.Value">@project.Text</label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    <div id="report-project-error" class="text-danger mb-2" role="alert" hidden>Vui lòng chọn ít nhất một dự án.</div>
+                    <label for="StartDate">Từ ngày (UTC+07)</label><input id="StartDate" name="StartDate" type="date" value="@ViewBag.DefaultStart" required class="form-control mb-2" />
+                    <label for="EndDate">Đến hết ngày (UTC+07)</label><input id="EndDate" name="EndDate" type="date" value="@ViewBag.DefaultEnd" required class="form-control mb-2" />
+                    <label for="Reason">Lý do @(ViewBag.IsAdmin == true ? "(bắt buộc với Admin)" : "")</label>
+                    <input id="Reason" name="Reason" maxlength="1000" class="form-control" />
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-primary text-white w-auto">Chốt báo cáo</button>
+                    <button type="button" class="btn btn-secondary text-white w-auto" data-bs-dismiss="modal">Hủy</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

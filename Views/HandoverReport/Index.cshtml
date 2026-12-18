@@ -1,40 +1,72 @@
 @model ConstructionProjectManagement.ViewModels.HandoverReportFilter
+@using ConstructionProjectManagement.Models
 @using ConstructionProjectManagement.ViewModels
-@{ ViewData["Title"] = "Báo cáo bàn giao"; var report = ViewBag.Report as HandoverReportViewModel; }
-<h1 class="h3">Báo cáo bàn giao và hồ sơ hoàn công</h1>
-<form asp-action="Index" method="get" class="card card-body">
-    <div asp-validation-summary="All" class="text-danger"></div>
-    <label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">-- Chọn --</option></select>
-    <label asp-for="StartDate">Từ ngày bàn giao (UTC+07)</label><input asp-for="StartDate" type="date" class="form-control" />
-    <label asp-for="EndDate">Đến hết ngày bàn giao (UTC+07)</label><input asp-for="EndDate" type="date" class="form-control" />
-    <button class="btn btn-info mt-3 text-dark">Xem báo cáo</button>
-</form>
-@if (report is not null)
-{
-    var handovers = (PagedTableViewModel<HandoverReadViewModel>)ViewBag.Handovers;
-    <h2 class="h5 mt-3">@report.ProjectCode</h2>
-    <p>Trạng thái hiện tại tại thời điểm truy xuất UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss"); không tái dựng trạng thái cuối kỳ.</p>
-    @if (ViewBag.CanExport == true)
+@{
+    ViewData["Title"] = "Báo cáo bàn giao";
+    var report = ViewBag.Report as HandoverReportViewModel;
+    var handovers = ViewBag.Handovers as PagedTableViewModel<HandoverReadViewModel>;
+    var pagination = new TableSearchPaginationViewModel {
+        Page = handovers?.Pagination.Page ?? 1, TotalCount = handovers?.Pagination.TotalCount ?? 0,
+        Keyword = handovers?.Pagination.Keyword ?? Context.Request.Query["keyword"].ToString(),
+        FormId = "handover-report-filters", ResetFilterNames = ["ProjectId", "StartDate", "EndDate"]
+    };
+    var tablePagination = handovers is null ? pagination : new TableSearchPaginationViewModel {
+        Page = handovers.Pagination.Page, PageSize = handovers.Pagination.PageSize,
+        TotalCount = handovers.Pagination.TotalCount, Keyword = handovers.Pagination.Keyword,
+        KeywordName = handovers.Pagination.KeywordName, PageName = handovers.Pagination.PageName
+    };
+    Func<dynamic, object> filterForm = @<form id="handover-report-filters" asp-action="Index" method="get" class="table-search-filter-form">
+        <div class="row g-2 align-items-end">
+            <div><label asp-for="ProjectId">Dự án</label><select asp-for="ProjectId" asp-items="ViewBag.Projects" class="form-select"><option value="">Tất cả dự án</option></select></div>
+            <div><label for="report-period">Kỳ báo cáo</label><select id="report-period" class="form-select" disabled>
+                <option value="">Tùy chọn ngày</option><option value="month">Tháng này</option>
+                <option value="previous-month">Tháng trước</option><option value="year">Năm nay</option>
+            </select></div>
+            <div><label asp-for="StartDate">Từ ngày bàn giao (UTC+07)</label><input asp-for="StartDate" type="date" class="form-control" /></div>
+            <div><label asp-for="EndDate">Đến hết ngày bàn giao (UTC+07)</label><input asp-for="EndDate" type="date" class="form-control" /></div>
+        </div>
+    </form>;
+}
+<style>
+    footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
+    .report-stale { opacity: .55; }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0">Báo cáo bàn giao</h1>
+    <div id="report-export-actions" class="d-flex flex-wrap align-items-center gap-2">
+        @if (report is not null && Model.ProjectId > 0 && ViewBag.CanExport == true)
+        {
+            <a asp-action="Download" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="xlsx" class="btn btn-success text-white w-auto">Xuất XLSX</a>
+            <a asp-action="Download" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="pdf" class="btn btn-danger text-white w-auto">Xuất PDF</a>
+        }
+    </div>
+</div>
+<p>Rà soát hồ sơ bàn giao theo dự án và kỳ báo cáo trong phạm vi được phép xem.</p>
+<div id="report-validation"><div asp-validation-summary="All" class="text-danger"></div></div>
+<div id="report-refresh-error" class="alert alert-danger" role="alert" hidden></div>
+<partial name="_TableSearchBar" model="pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true, ["TableSearchFilterForm"] = filterForm(Model) }' />
+<template id="report-reset-template"><a class="btn btn-secondary text-white w-auto table-search-reset" asp-action="Index">Xóa lọc</a></template>
+<div id="report-refresh-status" class="text-muted small" role="status" aria-live="polite"></div>
+<p id="report-state-note" class="text-muted small" hidden="@(report is null)">Trạng thái hiện tại tại thời điểm truy xuất; không tái dựng trạng thái cuối kỳ.
+    @if (report is not null && Model.ProjectId == 0 && ViewBag.CanExport == true) { <span>Chọn một dự án để xuất báo cáo.</span> }
+</p>
+<div id="report-list-data">
+    <table class="table cost-list-table cost-card-table"><thead><tr><th>Phiếu bàn giao</th><th>Dự án</th><th>Ngày bàn giao</th><th>Loại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
+    @if (handovers is null || handovers.Items.Count == 0) { <tr><td colspan="6" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var entry in handovers?.Items ?? Array.Empty<HandoverReadViewModel>())
     {
-        <p><a asp-action="Download" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="xlsx">Xuất XLSX</a> ·
-           <a asp-action="Download" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="pdf">Xuất PDF</a></p>
+        <tr>
+            <td data-label="Phiếu bàn giao" class="text-break"><strong>@entry.Title</strong><br /><span class="text-muted" title="@entry.HandoverCode">@entry.DisplayHandoverCode</span></td>
+            <td data-label="Dự án" class="text-break">@entry.DisplayProject</td>
+            <td data-label="Ngày bàn giao" class="text-nowrap">@entry.HandoverDate.ToString("dd/MM/yyyy")</td>
+            <td data-label="Loại">@(entry.HandoverType switch { HandoverType.InternalHandover => "Nội bộ", HandoverType.ClientHandover => "Khách hàng", _ => entry.HandoverType.ToString() })</td>
+            <td data-label="Trạng thái">@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(entry.IsConfirmed ? "Legacy (đã xác nhận)" : "Legacy (chưa xác nhận)")</span> }</td>
+            <td data-label="Thao tác" class="text-nowrap"><a asp-controller="Handover" asp-action="Details" asp-route-id="@entry.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-primary btn-sm text-white w-auto">Chi tiết</a></td>
+        </tr>
     }
-    <p>Số hồ sơ trong phạm vi được phép: @report.Handovers.Count</p>
-    <partial name="_TableSearchBar" model="handovers.Pagination" />
-    @if (handovers.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
-    @foreach (var entry in handovers.Items)
-    {
-        <section>
-            <h3 class="h5"><a asp-controller="Handover" asp-action="Details" asp-route-id="@entry.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">@entry.Title</a></h3>
-            <p>@entry.HandoverDate.ToString("dd/MM/yyyy") — @entry.HandoverType —
-                @if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(entry.IsConfirmed ? "Legacy (đã xác nhận)" : "Legacy (chưa xác nhận)")</span> }</p>
-            <h4 class="h6">Checklist trong phạm vi được phép</h4>
-            <ul>@foreach (var check in entry.Checklist) { <li>@check.Title — <span class="badge @check.Status.StatusBadgeClass()">@check.Status.DisplayName()</span></li> }</ul>
-            <h4 class="h6">Hồ sơ tài liệu được phép xem</h4>
-            <ul>@foreach (var document in entry.Documents) { <li>@document.Role — phiên bản @document.VersionId</li> }</ul>
-            <h4 class="h6">Phạm vi được phép xem</h4>
-            <ul>@foreach (var item in entry.Items) { <li>@item.ItemDescription @item.DeliveredQuantity @item.Unit</li> }</ul>
-        </section>
-    }
-    <partial name="_TablePagination" model="handovers.Pagination" />
+    </tbody></table>
+    <div class="cost-pagination"><partial name="_TablePagination" model="tablePagination" /></div>
+</div>
+@section Scripts {
+    <script src="~/js/handover-report.js" asp-append-version="true"></script>
 }

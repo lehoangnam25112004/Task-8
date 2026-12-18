@@ -26,31 +26,29 @@ Trong **Báo cáo**, chọn loại báo cáo rồi chọn **Hiện hành** hoặ
 nằm trên thanh đầu trang; quản lý phòng ban và hoàn thành/lưu trữ nằm trong các nhóm nghiệp vụ tương ứng.
 Ở trang chất lượng, các tab chuyển từng bảng; truy cập route cũ không kèm tab vẫn hiển thị tất cả bảng được phép.
 
-### Dữ liệu UI TASK-12
+### Dữ liệu demo trong sandbox
 
 DB phát triển mặc định là `Data\Databases\ConstructionProjectManagement.db`. Chạy từ thư mục gốc bằng
 `dotnet watch run --launch-profile http`; profile hiện tại dùng `http://localhost:5167`. Các test tự động
 tiếp tục dùng DB cô lập, không trỏ đến DB phát triển. Các guard migration vẫn hoạt động nếu một DB khác
 chưa được nâng cấp: chỉ bật cờ sau khi sao lưu và kiểm tra trên bản sao.
 
-Các tài khoản mẫu dùng hậu tố `.task12@example.invalid`: `admin`, `pd`, `pm`, `cr`, `pdcr`, `sm`,
-`smcr`, `se`, `ms`, `worker`, `unassigned`, `outside`. Dự án `T12-UI-ACTIVE` có các snapshot
-tiến độ/chất lượng/nguồn lực/chi phí đã và chưa công bố; kỳ mẫu là 01–02/12/2026 (UTC+07).
-Mỗi dự án trong 10 dự án mẫu có 12 công việc và dữ liệu liên kết từ hợp đồng đến bàn giao.
-`outside` chỉ thuộc dự án `T12-UI-SCOPE`; `unassigned` có phạm vi dự án nhưng không được giao việc.
-Nghiệm thu nhập bổ sung sau khi chốt dùng ngày yêu cầu thuộc kỳ mẫu để đối chiếu báo cáo live và snapshot.
-Tài liệu và ảnh minh chứng liên quan phải được giữ trong `App_Data`.
-
-Công cụ seed chỉ chạy từ thư mục gốc và kiểm tra migration, vai trò, mật khẩu tài khoản hiện có.
-Chỉ tạo mới trên DB không có dự án; chạy lại trên bộ seed hoàn chỉnh chỉ kiểm tra, không ghi đè hay
-công bố lại dữ liệu. Bộ seed chưa hoàn chỉnh hoặc thay đổi cấu trúc sẽ bị từ chối, không tự xóa dữ liệu.
-Tham số `--initialize-empty-db` chỉ dùng cho DB chưa tồn tại: áp dụng migration trực tiếp và tạo role
-trước khi seed. Không dùng tham số này để thay thế DB hiện có; luôn sao lưu và kiểm thử bản mới riêng trước.
+Công cụ seed chỉ chạy từ thư mục gốc, tạo database và `App_Data` trong một thư mục **mới**, nằm ngoài
+dự án; không đọc hoặc ghi đè DB chính. Các tệp mẫu trong `tests\Task12SeedTool\SeedFiles` phải được
+giữ cùng mã nguồn công cụ. Các tài khoản dùng hậu tố `.demo@example.invalid`, gồm tám tài khoản đại diện
+`admin`, `pd`, `pm`, `cr`, `sm`, `se`, `ms`, `worker` và các tài khoản phụ cho kiểm thử phạm vi.
+Mật khẩu do người chạy đặt, không lưu trong mã nguồn. Bản seed không tự thay thế database chính.
 
 ```powershell
-$env:TASK12_TEST_PASSWORD = Read-Host 'Mật khẩu tài khoản mẫu TASK-12'
-dotnet run --project 'tests\Task12SeedTool\Task12SeedTool.csproj'
-Remove-Item Env:\TASK12_TEST_PASSWORD
+$secret = Read-Host 'Mật khẩu tài khoản demo' -AsSecureString
+$env:DEMO_SEED_PASSWORD = [System.Net.NetworkCredential]::new('', $secret).Password
+$outputRoot = Join-Path ([IO.Path]::GetTempPath()) ('demo-seed-' + [guid]::NewGuid().ToString('N'))
+try {
+    dotnet run --project 'tests\Task12SeedTool\Task12SeedTool.csproj' -- --output-root $outputRoot
+} finally {
+    Remove-Item Env:\DEMO_SEED_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Variable secret -ErrorAction SilentlyContinue
+}
 ```
 
 `tests\Task12Consolidation\merge.py` là công cụ hợp nhất chuyên biệt cho bản sao staging đã migrate,

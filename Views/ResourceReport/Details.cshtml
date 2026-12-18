@@ -1,0 +1,76 @@
+@model ConstructionProjectManagement.ViewModels.ResourceReportFilter
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Chi tiết báo cáo nguồn lực"; ViewData["HideModuleTabs"] = true;
+    var report = ViewBag.Report as ResourceReportViewModel;
+    var totalsFilter = report is null ? new TableSearchPaginationViewModel { KeywordName = "totalsKeyword", PageName = "totalsPage" } :
+        ((PagedTableViewModel<ResourceQuantityTotal>)ViewBag.TotalsPage).Pagination;
+    var projectLabel = ((IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>)ViewBag.Projects)
+        .FirstOrDefault(item => item.Value == Model.ProjectId.ToString())?.Text;
+}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <h1 class="h3 mb-0">Chi tiết báo cáo nguồn lực hiện trường</h1>
+    <div class="d-flex flex-wrap gap-2">
+        @if (report is not null && ViewBag.CanExport == true)
+        {
+            <a class="btn btn-success text-white w-auto" asp-action="Download" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="xlsx">Xuất XLSX</a>
+            <a class="btn btn-danger text-white w-auto" asp-action="Download" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="pdf">Xuất PDF</a>
+        }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+    </div>
+</div>
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (report is null)
+{
+    <partial name="_LiveReportFilters" model="totalsFilter" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportSearchPlaceholder"] = "Tìm trong tổng nguồn lực" }' />
+}
+@if (report is not null)
+{
+    var totals = (PagedTableViewModel<ResourceQuantityTotal>)ViewBag.TotalsPage;
+    var rows = (PagedTableViewModel<ResourceQuantityRow>)ViewBag.RowsPage;
+    var equipment = (PagedTableViewModel<ResourceEquipmentAssignmentRow>)ViewBag.EquipmentPage;
+    var tabs = new (string Id, string Label)[] {
+        ("resource-totals", "Tổng nguồn lực"),
+        ("resource-rows", "Dòng dữ liệu"),
+        ("resource-equipment", "Thiết bị bàn giao")
+    };
+    <h2 class="h5 mt-3">@(projectLabel ?? report.ProjectCode)</h2>
+    <partial name="_LiveReportDetailTabs" model="tabs" />
+    <section id="resource-totals" role="tabpanel" aria-labelledby="resource-totals-tab" data-report-panel>
+    <div data-report-filter-for="resource-totals"><partial name="_LiveReportFilters" model="totals.Pagination" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportSearchPlaceholder"] = "Tìm trong tổng nguồn lực" }' /></div>
+    <div class="table-responsive"><table class="table table-sm cost-list-table"><thead><tr><th>Nguồn</th><th>Nội dung</th><th>Đơn vị</th><th class="text-end">Định lượng</th></tr></thead><tbody>
+    @if (totals.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var total in totals.Items)
+    { <tr><td>@total.Source</td><td>@total.Name</td><td>@total.Unit</td><td class="text-end">@total.Quantity</td></tr> }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="totals.Pagination" />
+    </section>
+    <section id="resource-rows" role="tabpanel" aria-labelledby="resource-rows-tab" data-report-panel hidden>
+    <div data-report-filter-for="resource-rows"><partial name="_LiveReportFilters" model="rows.Pagination" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportFilterFormId"] = "live-report-filters-rows",
+        ["ReportSearchPlaceholder"] = "Tìm dòng nguồn lực" }' /></div>
+    <div class="table-responsive"><table class="table table-sm cost-list-table"><thead><tr><th>Ngày địa phương</th><th>Nguồn</th><th>Nội dung</th><th>Đơn vị</th><th class="text-end">Định lượng</th></tr></thead><tbody>
+    @if (rows.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var row in rows.Items)
+    { <tr><td>@row.Date.ToString("dd/MM/yyyy")</td><td>@row.Source</td><td>@row.Name</td><td>@row.Unit</td><td class="text-end">@row.Quantity</td></tr> }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="rows.Pagination" />
+    </section>
+    <section id="resource-equipment" role="tabpanel" aria-labelledby="resource-equipment-tab" data-report-panel hidden>
+    <div data-report-filter-for="resource-equipment"><partial name="_LiveReportFilters" model="equipment.Pagination" view-data='new ViewDataDictionary(ViewData) {
+        ["ReportProjectId"] = Model.ProjectId, ["ReportStartDate"] = Model.StartDate.ToString("yyyy-MM-dd"),
+        ["ReportEndDate"] = Model.EndDate.ToString("yyyy-MM-dd"), ["ReportFilterFormId"] = "live-report-filters-equipment",
+        ["ReportSearchPlaceholder"] = "Tìm thiết bị bàn giao" }' /></div>
+    <div class="table-responsive"><table class="table table-sm cost-list-table"><thead><tr><th>Thiết bị</th><th>Bàn giao (UTC+07)</th><th>Thu hồi (UTC+07)</th></tr></thead><tbody>
+    @if (equipment.Items.Count == 0) { <tr><td colspan="3" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach (var assignment in equipment.Items)
+    { <tr><td>@assignment.Equipment</td><td>@assignment.HandedOverAtUtc.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td><td>@assignment.ReturnedAtUtc?.AddHours(7).ToString("dd/MM/yyyy HH:mm")</td></tr> }
+    </tbody></table></div>
+    <partial name="_TablePagination" model="equipment.Pagination" />
+    </section>
+}

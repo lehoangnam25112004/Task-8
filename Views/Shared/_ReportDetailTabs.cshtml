@@ -1,0 +1,12 @@
+@model IReadOnlyList<(string Id, string Label)>
+<div class="d-flex flex-wrap gap-2 my-3" role="tablist" aria-label="Nội dung báo cáo">
+    @for (var index = 0; index < Model.Count; index++)
+    {
+        var tab = Model[index];
+        <button type="button" id="@(tab.Id)-tab" role="tab" data-report-tab="@tab.Id"
+                aria-controls="@tab.Id" aria-selected="@(index == 0 ? "true" : "false")"
+                tabindex="@(index == 0 ? "0" : "-1")"
+                class="btn @(index == 0 ? "btn-primary" : "btn-secondary") text-white w-auto">@(tab.Label)</button>
+    }
+</div>
+<noscript><style>.report-pages [data-report-panel][hidden] { display: block !important; }</style></noscript>

@@ -278,8 +278,8 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         }
         await using var context = await fixture.Browser.NewContextAsync();
         var page = await fixture.LoginAsync(context, role);
-        Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Completion"))!.Status);
-        var text = await page.Locator("main").InnerTextAsync();
+        Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Completion?taskKeyword={marker}#completion-tasks"))!.Status);
+        var text = await page.Locator("#completion-tasks").InnerTextAsync();
         Assert.Contains($"{marker}-ACTIVE", text);
         Assert.Equal(global, text.Contains($"{marker}-OUTSIDE", StringComparison.Ordinal));
     }
@@ -350,12 +350,13 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         var response = await page.GotoAsync($"{fixture.BaseUrl}/Progress");
         Assert.Equal(200, response!.Status);
         Assert.Equal(0, await page.Locator("main form[action$='/Progress/Update']").CountAsync());
-        response = await page.GotoAsync($"{fixture.BaseUrl}/Quality");
+        response = await page.GotoAsync($"{fixture.BaseUrl}/Quality?Keyword=TASK05#quality-inspection");
         Assert.Equal(200, response!.Status);
+        Assert.Contains("TASK05-ACTIVE", await page.Locator("#quality-inspection").InnerTextAsync());
+        await page.GetByRole(AriaRole.Link, new() { Name = "RFI", Exact = true }).ClickAsync();
         var main = await page.Locator("main").InnerTextAsync();
-        Assert.Contains("TASK05-ACTIVE", main);
         Assert.DoesNotContain("TASK05-INCIDENT", main);
-        Assert.Contains("TASK05-RFI", main);
+        Assert.Contains("TASK05-RFI", await page.Locator("#quality-rfi").InnerTextAsync());
         Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo RFI", Exact = true }).CountAsync());
         Assert.Equal(0, await page.Locator("main form[action$='/RecordInspection']").CountAsync());
         var denied = await context.APIRequest.GetAsync($"{fixture.BaseUrl}/Quality/CreateInspection", new() { MaxRedirects = 0 });

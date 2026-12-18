@@ -301,6 +301,64 @@ public sealed class Task07HrAndTeamsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TeamProjectGroups_CountDistinctVisibleMembersAndPreserveMobileScope()
+    {
+        var first = await NewTeamAsync("Group first", projectA);
+        var second = await NewTeamAsync("Group second", projectA);
+        var outside = await NewTeamAsync("Group outside", projectB);
+        var mobile = await NewTeamAsync("Group mobile", null);
+        Assert.True((await teams.AddMemberAsync(new() { TeamId = first, EmployeeId = people["Worker"].Id }, Admin)).Succeeded);
+        Assert.True((await teams.AddMemberAsync(new() { TeamId = second, EmployeeId = people["Worker"].Id }, Admin)).Succeeded);
+        var groups = await teams.GetProjectsForUserAsync(Admin, "Group first");
+        var project = Assert.Single(groups.Value!.Projects);
+        Assert.Equal(projectA, project.ProjectId);
+        Assert.Equal(2, project.ActiveTeams);
+        Assert.Equal(1, project.ActiveMembers);
+        Assert.Equal("HR-A", project.ProjectCode);
+        Assert.Single((await teams.GetProjectsForUserAsync(Admin, "HR-A")).Value!.Projects);
+        var pmGroups = (await teams.GetProjectsForUserAsync(users["Project Manager"].Id, "Group")).Value!.Projects;
+        Assert.Equal(2, pmGroups.Count);
+        Assert.DoesNotContain(pmGroups, group => group.ProjectId == projectB);
+        var mobileDetail = await teams.GetProjectTeamsForUserAsync(users["Project Manager"].Id, null, "Group mobile");
+        Assert.Equal(mobile, Assert.Single(mobileDetail.Value!.TeamPage.Teams).Id);
+        Assert.False(mobileDetail.Value.CanCreate);
+        Assert.False((await teams.GetProjectTeamsForUserAsync(users["Worker"].Id, projectB)).Succeeded);
+        Assert.False((await teams.GetProjectTeamsForUserAsync(users["Worker"].Id, null)).Succeeded);
+        Assert.Equal(2, (await teams.GetProjectTeamsForUserAsync(users["Worker"].Id, projectA)).Value!.TeamPage.Total);
+        Assert.Contains((await teams.GetProjectTeamsForUserAsync(Admin, projectB)).Value!.TeamPage.Teams, team => team.Id == outside);
+    }
+
+    [Fact]
+    public async Task TeamProjectDetails_RemainAccessibleToManagerAfterLastTeamMoves()
+    {
+        var teamId = await NewTeamAsync("Move last", projectA);
+        Assert.True((await teams.SaveTeamAsync(new() { Id = teamId, Name = "Move last", ProjectId = projectB }, Admin)).Succeeded);
+        var oldProject = await teams.GetProjectTeamsForUserAsync(users["Project Manager"].Id, projectA);
+        Assert.True(oldProject.Succeeded);
+        Assert.True(oldProject.Value!.CanCreate);
+        Assert.Empty(oldProject.Value.TeamPage.Teams);
+        Assert.False((await teams.GetProjectTeamsForUserAsync(users["Worker"].Id, projectA)).Succeeded);
+    }
+
+    [Fact]
+    public async Task TeamProjectGroups_PaginateProjectsRatherThanTeams()
+    {
+        var projects = Enumerable.Range(1, 21).Select(i => NewProject($"PAGE-{i:D2}")).ToArray();
+        db.Projects.AddRange(projects);
+        await db.SaveChangesAsync();
+        foreach (var project in projects)
+            await NewTeamAsync("Page team", project.Id);
+        await NewTeamAsync("Second team", projects[0].Id);
+        var first = (await teams.GetProjectsForUserAsync(Admin, "PAGE-", page: 1)).Value!;
+        var second = (await teams.GetProjectsForUserAsync(Admin, "PAGE-", page: 2)).Value!;
+        Assert.Equal(21, first.Total);
+        Assert.Equal(20, first.Projects.Count);
+        Assert.Single(second.Projects);
+        Assert.Equal(2, first.Projects[0].ActiveTeams);
+        Assert.DoesNotContain(second.Projects[0].ProjectId, first.Projects.Select(project => project.ProjectId));
+    }
+
+    [Fact]
     public async Task Team_SearchByMemberCodeNameOrDepartment_RespectsProjectAndStatusFilters()
     {
         var own = await NewTeamAsync("Search own", projectA);

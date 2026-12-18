@@ -22,6 +22,28 @@ body {
   background-color: #f5f7fb;
 }
 
+@supports (scrollbar-gutter: stable) {
+  html.handover-pages, html.report-pages, html.personnel-pages { scrollbar-gutter: stable; }
+  html.handover-pages body.modal-open, html.report-pages body.modal-open { padding-right: 0 !important; }
+}
+
+.handover-pages main .btn:focus:not(:focus-visible),
+.handover-pages main .form-control:focus:not(:focus-visible),
+.handover-pages main .form-select:focus:not(:focus-visible),
+.report-pages main .btn:focus:not(:focus-visible),
+.report-pages main .form-control:focus:not(:focus-visible),
+.report-pages main .form-select:focus:not(:focus-visible),
+.personnel-module-tabs .btn:focus:not(:focus-visible) {
+  box-shadow: none;
+}
+
+.report-pages .report-stale {
+  opacity: .6;
+}
+
+.report-pages .table-pagination .pagination { flex-wrap: wrap; }
+.report-pages .table-pagination .page-link:focus:not(:focus-visible) { box-shadow: none; }
+
 .app-shell {
   display: flex;
   min-height: calc(100vh - 60px);
@@ -137,17 +159,58 @@ html[data-quality-initial-panel="quality-inspection"] [data-quality-panel]:not(#
   padding-bottom: 1rem;
 }
 
-@media (max-width: 767px) {
-  .quality-detail-table thead {
+.cost-list-table > thead > tr > th,
+.cost-list-table > tbody > tr > td {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
+}
+
+.cost-transition-reason {
+  flex: 1 1 10rem;
+  min-width: 0;
+  max-width: 20rem;
+}
+
+.cost-pagination .pagination {
+  flex-wrap: wrap;
+}
+
+.allocation-row > label {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 1200px) {
+  .cost-report-table thead {
     display: none;
   }
 
-  .quality-detail-table, .quality-detail-table tbody, .quality-detail-table tr, .quality-detail-table td {
+  .cost-report-table, .cost-report-table tbody, .cost-report-table tr, .cost-report-table td {
     display: block;
     width: 100%;
   }
 
-  .quality-detail-table td[data-label]::before {
+  .cost-report-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    display: block;
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 767px) {
+  .quality-detail-table thead, .cost-history-table thead, .cost-card-table thead {
+    display: none;
+  }
+
+  .quality-detail-table, .quality-detail-table tbody, .quality-detail-table tr, .quality-detail-table td,
+  .cost-history-table, .cost-history-table tbody, .cost-history-table tr, .cost-history-table td,
+  .cost-card-table, .cost-card-table tbody, .cost-card-table tr, .cost-card-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .quality-detail-table td[data-label]::before, .cost-history-table td[data-label]::before,
+  .cost-card-table td[data-label]::before {
     content: attr(data-label) ": ";
     display: block;
     font-weight: 600;
@@ -216,6 +279,41 @@ html[data-quality-initial-panel="quality-inspection"] [data-quality-panel]:not(#
 .quality-search-controls {
   min-width: 0;
 }
+
+.report-detail-filters .quality-search-filters {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end !important;
+}
+.report-detail-filters .table-search-filter-form > .row > div,
+.report-detail-filters .report-tab-filter {
+  width: auto;
+  min-width: 0;
+}
+.report-detail-filters .report-tab-filter label,
+.report-detail-filters .table-search-filter-form label {
+  display: block;
+  min-height: 2.5em;
+  margin-bottom: .25rem;
+  white-space: normal;
+}
+.report-detail-filters .table-search-filter {
+  width: 100%;
+}
+@media (max-width: 1100px) {
+  .report-detail-filters .quality-search-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .report-detail-filters .quality-search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.report-detail-table .report-wbs { white-space: nowrap; }
+.report-detail-table .report-project-code { display: inline-block; max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.report-detail-table .report-task-name { min-width: 12rem; overflow-wrap: anywhere; }
+.report-detail-table .report-timestamp { display: inline-flex; flex-direction: column; white-space: nowrap; line-height: 1.2; }
+.report-detail-table .report-timestamp small { color: #6c757d; }
+.report-detail-table > thead > tr > th,
+.report-detail-table > tbody > tr > td { padding-top: .65rem; padding-bottom: .65rem; vertical-align: middle; }
 
 .table-search-bar .quality-search-controls input[type="search"] {
   flex: 1 1 0;

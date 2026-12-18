@@ -18,7 +18,6 @@ public sealed class NavigationViewModel
     public List<IReadOnlyList<NavigationTab>> TabRows { get; } = [];
     public bool CanManageAccounts { get; private set; }
     public bool CanManageDepartments { get; private set; }
-    public bool ShowCompletion { get; private set; }
 
     public static async Task<NavigationViewModel> CreateAsync(ApplicationDbContext db, IMaterialService materials,
         ClaimsPrincipal user, string controller, string action, string? qualityKind, CancellationToken ct)
@@ -106,10 +105,10 @@ public sealed class NavigationViewModel
             navigation.TabRows.Add(states);
         }
 
-        var handover = new List<NavigationTab> { Tab("Phiếu bàn giao", "Handover", Is("Handover", "Completion")) };
+        var handover = new List<NavigationTab> { Tab("Phiếu bàn giao", "Handover", Is("Handover")) };
         if (liveReports) handover.Add(Tab("Báo cáo bàn giao", "HandoverReport", Is("HandoverReport")));
+        if (access.IsManager) handover.Add(Tab("Hoàn thành & Lưu trữ", "Completion", Is("Completion")));
         Group("Bàn giao dự án", "box-seam", handover, Is("Handover", "HandoverReport", "Completion"));
-        navigation.ShowCompletion = access.IsManager && Is("Handover", "HandoverReport", "Completion");
 
         var reportControllers = new[] { "ProgressReport", "QualityReport", "ResourceReport",
             "ProgressSnapshot", "QualitySnapshot", "ResourceSnapshot" };
@@ -135,10 +134,12 @@ public sealed class NavigationViewModel
 
         var personnel = new List<NavigationTab>();
         if (user.IsInRole(RoleNames.Admin) || user.IsInRole(RoleNames.ProjectDirector) || user.IsInRole(RoleNames.ProjectManager))
-            personnel.Add(Tab("Nhân sự", "Employees", Is("Employees", "Departments")));
+            personnel.Add(Tab("Nhân sự", "Employees", Is("Employees")));
         if (user.IsInRole(RoleNames.Admin) || user.IsInRole(RoleNames.ProjectDirector) || user.IsInRole(RoleNames.ProjectManager) ||
             user.IsInRole(RoleNames.SiteManager) || user.IsInRole(RoleNames.SupervisingEngineer) || user.IsInRole(RoleNames.Worker))
             personnel.Add(Tab("Đội thi công", "Teams", Is("Teams")));
+        if (navigation.CanManageDepartments)
+            personnel.Add(Tab("Quản lý phòng ban", "Departments", Is("Departments")));
         Group("Nhân sự & Đội thi công", "people", personnel, Is("Employees", "Teams", "Departments"));
         return navigation;
     }

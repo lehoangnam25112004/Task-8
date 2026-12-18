@@ -51,9 +51,15 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         if (readsTeams)
         {
             await page.GotoAsync($"{fixture.BaseUrl}/Teams?keyword={marker}");
-            Assert.Equal(visibleTeams, await page.Locator("section[data-team-id]").CountAsync());
-            Assert.Equal(managesHr || role == "Project Manager" ? visibleTeams - (role == "Project Manager" ? 1 : 0) : 0,
-                await page.GetByRole(AriaRole.Link, new() { Name = "Sửa đội", Exact = true }).CountAsync());
+            Assert.Equal(visibleTeams, await page.Locator("main tbody tr").CountAsync());
+            Assert.Equal(0, await page.Locator("section[data-team-id]").CountAsync());
+            await page.Locator("main tbody tr").Filter(new() { HasText = "UI-ACTIVE" })
+                .GetByRole(AriaRole.Link, new() { Name = "Chi tiết" }).ClickAsync();
+            Assert.Equal(1, await page.Locator($"section[data-team-id='{setup.OwnTeam}']").CountAsync());
+            Assert.Equal(managesHr || role == "Project Manager" ? 1 : 0,
+                await page.Locator($"section[data-team-id='{setup.OwnTeam}']").GetByRole(AriaRole.Link, new() { Name = "Sửa đội" }).CountAsync());
+            Assert.Equal(managesHr ? 200 : 404, (await context.APIRequest.GetAsync(
+                $"{fixture.BaseUrl}/Teams/Details?projectId={fixture.OutsideId}", new() { MaxRedirects = 0 })).Status);
         }
         if (!managesHr)
         {
@@ -75,6 +81,112 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             Assert.Equal(403, (await PostAsync(context, "/Teams/AddMember", token, new()
                 { ["TeamId"] = setup.OutsideTeam.ToString(), ["EmployeeId"] = setup.WorkerId.ToString() })).Status);
         }
+    }
+
+    [Fact]
+    public async Task PersonnelNavigation_MatchesQualityButtonsAndHighlightsEachPage()
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Admin");
+        await page.GotoAsync(fixture.BaseUrl + "/Quality");
+        const string style = @"element => {
+            const s = getComputedStyle(element);
+            return JSON.stringify([s.color, s.backgroundColor, s.borderColor, s.borderRadius, s.padding, s.fontSize, s.lineHeight, s.boxShadow]);
+        }";
+        var qualityActive = page.Locator(".module-tabs a[aria-current=page]");
+        var qualityInactive = page.Locator(".module-tabs a:not([aria-current])").First;
+        var activeStyle = await qualityActive.EvaluateAsync<string>(style);
+        var inactiveStyle = await qualityInactive.EvaluateAsync<string>(style);
+        await qualityInactive.HoverAsync();
+        await page.WaitForTimeoutAsync(250);
+        var hoverStyle = await qualityInactive.EvaluateAsync<string>(style);
+        await page.Mouse.MoveAsync(0, 0);
+        await page.Keyboard.PressAsync("Tab");
+        await qualityInactive.FocusAsync();
+        await page.WaitForTimeoutAsync(250);
+        var focusStyle = await qualityInactive.EvaluateAsync<string>(style);
+
+        foreach (var (path, label) in new[]
+        {
+            ("/Employees", "Nhân sự"), ("/Teams", "Đội thi công"), ("/Departments", "Quản lý phòng ban")
+        })
+        {
+            await page.GotoAsync(fixture.BaseUrl + path);
+            var nav = page.Locator("main nav.module-tabs");
+            Assert.Equal(3, await nav.Locator("a").CountAsync());
+            Assert.Equal(1, await nav.Locator("a[aria-current=page]").CountAsync());
+            var active = nav.GetByRole(AriaRole.Link, new() { Name = label, Exact = true });
+            var inactive = nav.Locator("a:not([aria-current])").First;
+            Assert.Equal("page", await active.GetAttributeAsync("aria-current"));
+            Assert.Equal(activeStyle, await active.EvaluateAsync<string>(style));
+            Assert.Equal(inactiveStyle, await inactive.EvaluateAsync<string>(style));
+            Assert.True(await nav.Locator("a").EvaluateAllAsync<bool>("links => links.every(a => a.classList.contains('w-auto'))"));
+            Assert.Equal(1, await page.Locator("main a[href='/Departments']").CountAsync());
+            await inactive.HoverAsync();
+            await page.WaitForTimeoutAsync(250);
+            Assert.Equal(hoverStyle, await inactive.EvaluateAsync<string>(style));
+            await page.Mouse.MoveAsync(0, 0);
+            await page.Keyboard.PressAsync("Tab");
+            await inactive.FocusAsync();
+            await page.WaitForTimeoutAsync(250);
+            Assert.True(await inactive.EvaluateAsync<bool>("element => element.matches(':focus-visible')"));
+            Assert.Equal(focusStyle, await inactive.EvaluateAsync<string>(style));
+        }
+    }
+
+    [Fact]
+    public async Task PersonnelBadges_UseProjectStatusPaletteAndWhiteText()
+    {
+        var marker = "HRB" + Guid.NewGuid().ToString("N")[..8];
+        var setup = await PrepareAsync(marker);
+        var statuses = new[]
+        {
+            (ProjectStatus.Draft, "Nháp", "text-bg-secondary"),
+            (ProjectStatus.Planning, "Lập kế hoạch", "text-bg-warning"),
+            (ProjectStatus.InProgress, "Đang thực hiện", "text-bg-primary"),
+            (ProjectStatus.OnHold, "Tạm dừng", "text-bg-warning"),
+            (ProjectStatus.Completed, "Hoàn thành", "text-bg-success"),
+            (ProjectStatus.Cancelled, "Đã hủy", "text-bg-danger")
+        };
+        await using (var db = fixture.OpenDb())
+        {
+            foreach (var (status, _, _) in statuses)
+            {
+                var project = new Project
+                {
+                    ProjectCode = $"{marker}-{status}", Name = marker,
+                    StartDate = DateTime.Today, ExpectedEndDate = DateTime.Today.AddDays(1), Status = status
+                };
+                db.Projects.Add(project);
+                db.ConstructionTeams.Add(new() { Name = marker + "-" + status, Project = project });
+            }
+            db.ConstructionTeams.Add(new() { Name = marker + "-inactive", ProjectId = fixture.ActiveId, IsActive = false });
+            db.Departments.Add(new() { Name = marker + "-inactive", IsActive = false });
+            await db.SaveChangesAsync();
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Admin");
+        await page.GotoAsync($"{fixture.BaseUrl}/Teams?keyword={marker}");
+        foreach (var (status, label, badgeClass) in statuses)
+        {
+            var badge = page.Locator("tbody tr").Filter(new() { HasText = $"{marker}-{status}" }).Locator(".badge");
+            Assert.Equal(label, await badge.InnerTextAsync());
+            Assert.Contains(badgeClass, (await badge.GetAttributeAsync("class"))!);
+            Assert.Contains("text-white", (await badge.GetAttributeAsync("class"))!);
+            Assert.Equal("rgb(255, 255, 255)", await badge.EvaluateAsync<string>("el => getComputedStyle(el).color"));
+        }
+        await page.GotoAsync($"{fixture.BaseUrl}/Teams/Details?projectId={fixture.ActiveId}&keyword={marker}");
+        Assert.Contains("text-bg-success", (await page.Locator($"section[data-team-id='{setup.OwnTeam}'] .badge").First.GetAttributeAsync("class"))!);
+        Assert.Contains("text-bg-secondary", (await page.Locator("section").Filter(new() { HasText = marker + "-inactive" }).Locator(".badge").First.GetAttributeAsync("class"))!);
+        await page.GotoAsync(fixture.BaseUrl + "/Employees");
+        Assert.True(await page.Locator("main tbody .badge").EvaluateAllAsync<bool>(
+            "badges => badges.length > 0 && badges.every(b => b.classList.contains('text-white'))"));
+        await page.GotoAsync($"{fixture.BaseUrl}/Departments?keyword={marker}");
+        var departmentBadge = page.Locator("#departments tbody tr").Filter(new() { HasText = marker + "-inactive" }).Locator(".badge");
+        Assert.Contains("text-bg-secondary", (await departmentBadge.GetAttributeAsync("class"))!);
+        Assert.Contains("text-white", (await departmentBadge.GetAttributeAsync("class"))!);
+        Assert.True(await page.Locator("#departments tbody .badge").EvaluateAllAsync<bool>(
+            "badges => badges.length > 1 && badges.every(b => b.classList.contains('text-white'))"));
     }
 
     [Fact]
@@ -146,11 +258,13 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         int teamId;
         await using (var db = fixture.OpenDb())
             teamId = (await db.ConstructionTeams.SingleAsync(t => t.Name == marker + "-New")).Id;
+        await page.GotoAsync($"{fixture.BaseUrl}/Teams/Details?projectId={fixture.ActiveId}&keyword={marker}-New&returnUrl=%2FTeams%3Fkeyword%3D{marker}");
         var team = page.Locator($"section[data-team-id='{teamId}']");
+        await team.GetByRole(AriaRole.Button, new() { Name = "Thành viên", Exact = true }).ClickAsync();
         await team.Locator("select[name=EmployeeId]").SelectOptionAsync(setup.WorkerId.ToString());
         await team.GetByRole(AriaRole.Button, new() { Name = "Thêm thành viên", Exact = true }).ClickAsync();
         Assert.Contains("Đã thêm thành viên", await page.Locator(".alert-success").InnerTextAsync());
-        await page.GotoAsync($"{fixture.BaseUrl}/Teams/Edit/{teamId}");
+        await team.GetByRole(AriaRole.Link, new() { Name = "Sửa đội" }).ClickAsync();
         await page.Locator("#LeaderId").SelectOptionAsync(setup.WorkerId.ToString());
         await page.GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
         await page.Locator($"section[data-team-id='{teamId}']")
@@ -160,7 +274,7 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await page.Locator($"section[data-team-id='{teamId}'] select[name=EmployeeId]").SelectOptionAsync(setup.WorkerId.ToString());
         await page.Locator($"section[data-team-id='{teamId}']")
             .GetByRole(AriaRole.Button, new() { Name = "Thêm thành viên", Exact = true }).ClickAsync();
-        await page.GotoAsync($"{fixture.BaseUrl}/Teams/Edit/{teamId}");
+        await page.Locator($"section[data-team-id='{teamId}']").GetByRole(AriaRole.Link, new() { Name = "Sửa đội" }).ClickAsync();
         await page.Locator("#IsActive").UncheckAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
         await using var verify = fixture.OpenDb();
@@ -227,8 +341,14 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         var page = await fixture.LoginAsync(context, "Admin");
         await page.GotoAsync(fixture.BaseUrl + "/Teams");
         await page.Locator(".table-search-bar input[type=search]").FillAsync(marker);
-        await page.GetByRole(AriaRole.Spinbutton, new() { Name = "Mã dự án", Exact = true })
-            .FillAsync(fixture.ActiveId.ToString());
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Dự án", Exact = true })
+            .SelectOptionAsync(fixture.ActiveId.ToString());
+        await page.GetByRole(AriaRole.Combobox, new() { Name = "Trạng thái đội", Exact = true })
+            .SelectOptionAsync(active ? "true" : "false");
+        await page.Locator(".table-search-bar button[type=submit]").ClickAsync();
+        Assert.Equal(1, await page.Locator("main tbody tr").CountAsync());
+        await page.GetByRole(AriaRole.Link, new() { Name = "Chi tiết", Exact = true }).ClickAsync();
+        await page.Locator(".table-search-bar input[type=search]").FillAsync(marker);
         await page.GetByRole(AriaRole.Combobox, new() { Name = "Trạng thái đội", Exact = true })
             .SelectOptionAsync(active ? "true" : "false");
         await page.Locator(".table-search-bar button[type=submit]").ClickAsync();
@@ -240,6 +360,9 @@ public sealed class Task07UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         Assert.Contains("isactive=" + active.ToString().ToLowerInvariant(), page.Url.ToLowerInvariant());
         Assert.DoesNotContain(marker + "-other-status", await page.Locator("main").InnerTextAsync());
         Assert.DoesNotContain(marker + "-outside", await page.Locator("main").InnerTextAsync());
+        await page.GetByRole(AriaRole.Link, new() { Name = "Quay lại", Exact = true }).ClickAsync();
+        Assert.Contains("keyword=", page.Url);
+        Assert.Contains("projectId=" + fixture.ActiveId, page.Url);
     }
 
     [Theory]

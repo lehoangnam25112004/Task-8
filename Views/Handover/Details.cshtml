@@ -1,53 +1,218 @@
 @model ConstructionProjectManagement.ViewModels.HandoverReadViewModel
 @using ConstructionProjectManagement.Models
 @using ConstructionProjectManagement.Helpers
-@{ ViewData["Title"] = "Chi tiết bàn giao"; }
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">Bàn giao @(Model.HandoverCode ?? "Legacy")</h1><partial name="_DetailsBackButton" /></div>
+@using ConstructionProjectManagement.ViewModels
+@{
+    ViewData["Title"] = "Chi tiết bàn giao";
+    string RoleLabel(string role) => role switch
+    {
+        "TransferMinute" => "Biên bản bàn giao",
+        "AsBuiltDrawing" => "Bản vẽ hoàn công",
+        "OperationManual" => "Hướng dẫn vận hành",
+        "MaintenanceManual" => "Hướng dẫn bảo trì",
+        "AcceptanceMinute" => "Biên bản nghiệm thu",
+        "ScopeCancellationMinute" => "Biên bản hủy phạm vi",
+        "MaterialHandover" => "Bàn giao vật tư",
+        "Other" => "Khác",
+        _ => role
+    };
+    string HistoryLabel(string action) => action switch
+    {
+        "Submit" => "Gửi nghiệm thu",
+        "Accept" => "Nghiệm thu",
+        "Reject" => "Từ chối",
+        "ChecklistChecked" => "Kiểm tra checklist",
+        "DocumentLinked" => "Liên kết hồ sơ",
+        "InspectionLinked" => "Liên kết nghiệm thu",
+        _ => action
+    };
+    var operations = new[] { "Submit", "Accept", "Reject" }
+        .Where(operation => operation == "Submit" && Model.CanSubmit || operation is "Accept" or "Reject" && Model.CanAccept);
+    string OperationLabel(string operation) => operation switch { "Submit" => "Gửi nghiệm thu", "Accept" => "Nghiệm thu", _ => "Từ chối" };
+    TableFilter Filter(string name, string label, IEnumerable<TableFilterOption> options) =>
+        new(name, label, null, new[] { new TableFilterOption("", "Tất cả") }.Concat(options).ToArray());
+}
+<script src="~/js/detail-tabs.js" asp-append-version="true" data-panels="general scope checklist documents history"></script>
+<style>
+    footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
+    main { overflow-wrap: anywhere; }
+    main input, main select, main label { max-width: 100%; }
+    html[data-detail-other-initial] [data-detail-default] { display: none; }
+    [data-detail-panel] [data-filter-entry][hidden], [data-detail-panel] [data-filter-empty][hidden],
+    [data-detail-panel] [data-filter-no-data][hidden], [data-table-filter] [hidden] { display: none !important; }
+</style>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <h1 class="h3 mb-0 text-break" title="@Model.HandoverCode">Bàn giao @Model.DisplayHandoverCode</h1>
+        @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }
+    </div>
+    <div class="d-flex flex-wrap justify-content-end align-items-end gap-2 ms-auto handover-detail-actions">
+        @if (Model.CanSupplement) { <a asp-action="Supplement" asp-route-id="@Model.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#general")" data-detail-return class="btn btn-success text-white w-auto">Lập biên bản bổ sung</a> }
+        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#general")" data-detail-return data-handover-edit class="btn btn-primary text-white w-auto">Sửa</a> }
+        @foreach (var operation in operations)
+        {
+            <button type="button" class="btn @(operation == "Reject" ? "btn-danger" : "btn-primary") text-white w-auto"
+                    data-bs-toggle="modal" data-bs-target="#transition-@operation">@OperationLabel(operation)</button>
+        }
+        <span class="handover-detail-back"><partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' /></span>
+    </div>
+    <div id="handover-edit-error" role="alert" hidden></div>
+</div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
-<p>@Model.Title · @Model.HandoverType · @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }</p>
-<p>Người nhận: @Model.ReceivedByName</p>
-@if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">Sửa</a> }
-@if (Model.CanSupplement) { <a asp-action="Supplement" asp-route-id="@Model.Id" class="btn btn-success">Lập biên bản bổ sung</a> }
-@foreach (var operation in new[] { "Submit", "Accept", "Reject" })
+<ul class="nav nav-tabs flex-wrap mb-3" role="tablist" aria-label="Chi tiết phiếu bàn giao">
+    <li class="nav-item" role="presentation"><button id="general-tab" class="nav-link active" type="button" role="tab" aria-controls="general" aria-selected="true" data-detail-tab="general">Thông tin chung</button></li>
+    <li class="nav-item" role="presentation"><button id="scope-tab" class="nav-link" type="button" role="tab" aria-controls="scope" aria-selected="false" tabindex="-1" data-detail-tab="scope">Phạm vi</button></li>
+    <li class="nav-item" role="presentation"><button id="checklist-tab" class="nav-link" type="button" role="tab" aria-controls="checklist" aria-selected="false" tabindex="-1" data-detail-tab="checklist">Checklist</button></li>
+    <li class="nav-item" role="presentation"><button id="documents-tab" class="nav-link" type="button" role="tab" aria-controls="documents" aria-selected="false" tabindex="-1" data-detail-tab="documents">Hồ sơ &amp; Nghiệm thu</button></li>
+    <li class="nav-item" role="presentation"><button id="history-tab" class="nav-link" type="button" role="tab" aria-controls="history" aria-selected="false" tabindex="-1" data-detail-tab="history">Lịch sử</button></li>
+</ul>
+<section id="general" class="card mb-3" role="tabpanel" aria-labelledby="general-tab" data-detail-panel data-detail-default>
+    <div class="card-body">
+        <h2 class="h5 mb-3">Thông tin chung</h2>
+        <dl class="row g-3 mb-0">
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Tiêu đề</dt><dd class="mb-0 text-break">@Model.Title</dd></div>
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Loại bàn giao</dt><dd class="mb-0">@(Model.HandoverType switch { HandoverType.InternalHandover => "Bàn giao nội bộ", HandoverType.ClientHandover => "Bàn giao khách hàng", _ => Model.HandoverType.ToString() })</dd></div>
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Người nhận</dt><dd class="mb-0 text-break">@Model.ReceivedByName</dd></div>
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Dự án</dt><dd class="mb-0 text-break">@Model.DisplayProject</dd></div>
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Ngày bàn giao</dt><dd class="mb-0">@Model.HandoverDate.ToString("dd/MM/yyyy")</dd></div>
+        </dl>
+        @if (Model.Status is null or HandoverStatus.Accepted)
+        {
+            <p class="text-secondary small mt-3 mb-0">Phiếu đã khóa chỉ đọc — dùng Lập biên bản bổ sung nếu cần điều chỉnh.@if (Model.IsLegacy) { <span> Phiếu legacy không hỗ trợ lập bổ sung.</span> }</p>
+        }
+    </div>
+</section>
+<section id="scope" class="card mb-3" role="tabpanel" aria-labelledby="scope-tab" data-detail-panel hidden>
+    <div class="card-body">
+        <h2 class="h5">Phạm vi</h2>
+        <partial name="_DetailFilters" model='new[] {
+            Filter("wbs", "Liên kết WBS", [new("yes", "Có WBS / Công việc"), new("no", "Chưa gắn WBS")]),
+            Filter("quantity", "Số lượng", [new("yes", "Có số lượng"), new("no", "Không có số lượng")])
+        }' view-data='new ViewDataDictionary(ViewData) { ["FilterPanel"] = "scope" }' />
+        <table class="table cost-card-table align-middle mb-0"><thead><tr><th>Mô tả hạng mục</th><th>WBS / Công việc</th><th>Số lượng</th></tr></thead><tbody>
+        <tr data-filter-no-data hidden="@(Model.Items.Count != 0 || Model.AssignedTasks.Count != 0)"><td colspan="3" class="text-muted">Không có phạm vi được hiển thị.</td></tr>
+        <tr data-filter-empty hidden><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr>
+        @foreach (var item in Model.Items)
+        {
+            <tr data-filter-entry data-filter-wbs="@(item.WorkItemId.HasValue || item.TaskId.HasValue ? "yes" : "no")" data-filter-quantity="@(item.DeliveredQuantity.HasValue ? "yes" : "no")"><td data-label="Mô tả hạng mục" class="text-break">@item.ItemDescription</td><td data-label="WBS / Công việc" class="text-break">
+                @if (item.WorkItemId is { } workItemId) { <span>WBS #@workItemId </span> }
+                @if (item.TaskId is { } taskId) { <span>@(Model.AssignedTasks.FirstOrDefault(task => task.Id == taskId)?.Title ?? $"Công việc #{taskId}")</span> }
+                @if (!item.WorkItemId.HasValue && !item.TaskId.HasValue) { <span>—</span> }
+            </td><td data-label="Số lượng">@(item.DeliveredQuantity?.ToString("N2") ?? "—") @item.Unit</td></tr>
+        }
+        @foreach (var task in Model.AssignedTasks) { <tr data-filter-entry data-filter-wbs="yes" data-filter-quantity="no"><td data-label="Mô tả hạng mục">Công việc được giao</td><td data-label="WBS / Công việc" class="text-break">@task.Title</td><td data-label="Số lượng">—</td></tr> }
+        </tbody></table>
+    </div>
+</section>
+<section id="checklist" class="card mb-3" role="tabpanel" aria-labelledby="checklist-tab" data-detail-panel hidden>
+    <div class="card-body">
+        <h2 class="h5">Checklist</h2>
+        <partial name="_DetailFilters" model='new[] {
+            Filter("status", "Kết quả", Enum.GetValues<ChecklistCheckStatus>().Select(x => new TableFilterOption(x.ToString(), x.DisplayName()))),
+            Filter("domain", "Miền kiểm tra", Model.Checklist.Select(x => x.Domain).Distinct().OrderBy(x => x).Select(x => new TableFilterOption(x.ToString(), x.ToString()))),
+            Filter("mandatory", "Bắt buộc", [new("yes", "Bắt buộc"), new("no", "Không bắt buộc")])
+        }' view-data='new ViewDataDictionary(ViewData) { ["FilterPanel"] = "checklist" }' />
+        <table class="table cost-card-table align-middle mb-0"><thead><tr><th>Mục kiểm tra</th><th>Kết quả</th><th>Minh chứng / Lý do</th></tr></thead>
+        <tbody><tr data-filter-no-data hidden="@(Model.Checklist.Count != 0)"><td colspan="3" class="text-muted">Không có mục checklist được hiển thị.</td></tr>
+        <tr data-filter-empty hidden><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr></tbody>
+        @foreach (var item in Model.Checklist)
+        {
+            <tbody data-filter-entry data-filter-status="@item.Status" data-filter-domain="@item.Domain" data-filter-mandatory="@(item.IsMandatory ? "yes" : "no")">
+            <tr data-filter-text><td data-label="Mục kiểm tra" class="text-break">@item.Title</td><td data-label="Kết quả"><span class="badge @item.Status.StatusBadgeClass()">@item.Status.DisplayName()</span></td><td data-label="Minh chứng / Lý do" class="text-break">@(string.IsNullOrWhiteSpace(item.EvidenceNote) ? "—" : item.EvidenceNote)</td></tr>
+            @if (item.CanCheck)
+            {
+                <tr><td colspan="3">
+                    <form asp-action="Check" asp-route-id="@Model.Id" asp-fragment="checklist" method="post" data-handover-form data-detail-form class="row g-2 align-items-end">
+                        <input name="RowVersion" value="@Model.RowVersion" type="hidden" /><input name="items[0].Id" value="@item.Id" type="hidden" />
+                        <div class="col-12 col-md-4 col-lg-3"><label for="check-status-@item.Id" class="form-label">Kết quả</label><select id="check-status-@item.Id" name="items[0].CheckStatus" asp-items="Html.GetEnumSelectList<ChecklistCheckStatus>()" class="form-select"></select></div>
+                        <div class="col-12 col-md-4 col-lg-3"><label for="check-evidence-@item.Id" class="form-label">Minh chứng / lý do N/A</label><input id="check-evidence-@item.Id" name="items[0].EvidenceNote" maxlength="1000" class="form-control" /></div>
+                        <div class="col-12 col-md-4 col-lg-3"><label for="check-reason-@item.Id" class="form-label">Lý do ngoại lệ Admin</label><input id="check-reason-@item.Id" name="Reason" maxlength="1000" class="form-control" /></div>
+                        <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto">Kiểm tra</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
+                    </form>
+                </td></tr>
+            }
+            </tbody>
+        }
+        </table>
+    </div>
+</section>
+<section id="documents" class="card mb-3" role="tabpanel" aria-labelledby="documents-tab" data-detail-panel hidden>
+    <div class="card-body">
+        <h2 class="h5">Hồ sơ &amp; Nghiệm thu</h2>
+        <partial name="_DetailFilters" model='new[] {
+            Filter("kind", "Loại mục", [new("document", "Hồ sơ tài liệu"), new("inspection", "Biên bản nghiệm thu")]),
+            Filter("role", "Vai trò tài liệu", Model.Documents.Select(x => x.Role).Distinct().OrderBy(x => RoleLabel(x)).Select(x => new TableFilterOption(x, RoleLabel(x))))
+        }' view-data='new ViewDataDictionary(ViewData) { ["FilterPanel"] = "documents" }' />
+        <p class="small text-muted">Danh sách chỉ bao gồm tài liệu được phép xem; thông tin nghiệm thu liên kết chưa có trong danh sách này.</p>
+        <table class="table cost-card-table align-middle"><thead><tr><th>Vai trò tài liệu</th><th>Tên tài liệu</th><th>Phiên bản</th></tr></thead><tbody>
+        <tr data-filter-no-data hidden="@(Model.Documents.Count != 0)"><td colspan="3" class="text-muted">Không có hồ sơ được hiển thị.</td></tr>
+        <tr data-filter-empty hidden><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr>
+        @foreach (var document in Model.Documents) { <tr data-filter-entry data-filter-kind="document" data-filter-role="@document.Role"><td data-label="Vai trò tài liệu">@RoleLabel(document.Role)</td><td data-label="Tên tài liệu" class="text-break">@(string.IsNullOrWhiteSpace(document.Title) ? $"Tài liệu #{document.DocumentId}" : document.Title)</td><td data-label="Phiên bản">@(document.VersionNumber?.ToString() ?? $"ID {document.VersionId}")</td></tr> }
+        </tbody></table>
+        @if (Model.CanAttach)
+        {
+            <h3 class="h6 mt-4">Liên kết hồ sơ đã phê duyệt</h3>
+            <form asp-action="LinkDocument" asp-route-id="@Model.Id" asp-fragment="documents" method="post" data-handover-form data-detail-form class="row g-2 align-items-end">
+                <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
+                <div class="col-12 col-md-4 col-lg-3"><label for="versionId" class="form-label">ID phiên bản tài liệu</label><input id="versionId" name="versionId" type="number" min="1" required class="form-control" /></div>
+                <div class="col-12 col-md-4 col-lg-3"><label for="documentRole" class="form-label">Vai trò</label><select id="documentRole" name="role" class="form-select">@foreach (var role in Task12Rules.DocumentRoles) { <option value="@role">@RoleLabel(role)</option> }</select></div>
+                <div class="col-12 col-md-4 col-lg-3"><label for="documentReason" class="form-label">Lý do ngoại lệ Admin</label><input id="documentReason" name="Reason" maxlength="1000" class="form-control" /></div>
+                <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto">Liên kết</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
+            </form>
+            <h3 class="h6 mt-4">Liên kết nghiệm thu</h3>
+            <form asp-action="LinkInspection" asp-route-id="@Model.Id" asp-fragment="documents" method="post" data-handover-form data-detail-form class="row g-2 align-items-end">
+                <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
+                <div class="col-12 col-md-4 col-lg-3"><label for="inspectionId" class="form-label">ID nghiệm thu</label><input id="inspectionId" name="inspectionId" type="number" min="1" required class="form-control" /></div>
+                <div class="col-12 col-md-4 col-lg-3"><label for="inspectionReason" class="form-label">Lý do ngoại lệ Admin</label><input id="inspectionReason" name="Reason" maxlength="1000" class="form-control" /></div>
+                <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto">Liên kết nghiệm thu</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
+            </form>
+        }
+    </div>
+</section>
+<section id="history" class="card mb-3" role="tabpanel" aria-labelledby="history-tab" data-detail-panel hidden>
+    <div class="card-body">
+        <h2 class="h5">Lịch sử</h2>
+        <partial name="_DetailFilters" model='new[] {
+            Filter("action", "Thao tác", Model.History.Select(x => x.Action).Distinct().OrderBy(x => HistoryLabel(x)).Select(x => new TableFilterOption(x, HistoryLabel(x)))),
+            Filter("actor", "Người thực hiện", Model.History.Select(x => x.ActorName).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x => x).Select(x => new TableFilterOption(x, x)))
+        }' view-data='new ViewDataDictionary(ViewData) { ["FilterPanel"] = "history" }' />
+        <table class="table cost-card-table align-middle mb-0"><thead><tr><th>Thao tác</th><th>Người thực hiện</th><th>Ghi chú / Lý do</th><th>Thời gian (UTC)</th></tr></thead><tbody>
+        <tr data-filter-no-data hidden="@(Model.History.Count != 0)"><td colspan="4" class="text-muted">Không có lịch sử được hiển thị.</td></tr>
+        <tr data-filter-empty hidden><td colspan="4" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr>
+        @foreach (var history in Model.History) { <tr data-filter-entry data-filter-action="@history.Action" data-filter-actor="@history.ActorName"><td data-label="Thao tác">@HistoryLabel(history.Action)</td><td data-label="Người thực hiện" class="text-break">@history.ActorName</td><td data-label="Ghi chú / Lý do" class="text-break">@(string.IsNullOrWhiteSpace(history.Reason) ? "—" : history.Reason)</td><td data-label="Thời gian (UTC)">@history.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td></tr> }
+        </tbody></table>
+    </div>
+</section>
+@foreach (var operation in operations)
 {
-    if (operation == "Submit" && Model.CanSubmit || operation is "Accept" or "Reject" && Model.CanAccept)
-    {
-        <form asp-action="Transition" asp-route-id="@Model.Id" method="post" class="d-inline-block">
-            <input name="operation" value="@operation" type="hidden" /><input name="RowVersion" value="@Model.RowVersion" type="hidden" />
-            <label>Lý do <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-secondary">@operation</button>
-        </form>
-    }
+    <div class="modal fade" id="transition-@operation" tabindex="-1" aria-labelledby="transition-title-@operation" aria-hidden="true" data-handover-modal>
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <form asp-action="Transition" asp-route-id="@Model.Id" asp-fragment="general" method="post" data-handover-form data-detail-form>
+                <div class="modal-header"><h2 class="modal-title fs-5" id="transition-title-@operation">Xác nhận @(OperationLabel(operation).ToLowerInvariant())</h2></div>
+                <div class="modal-body">
+                    <input name="operation" value="@operation" type="hidden" /><input name="RowVersion" value="@Model.RowVersion" type="hidden" />
+                    <label for="reason-@operation" class="form-label">Lý do (bắt buộc với Admin hoặc khi từ chối)</label>
+                    <textarea id="reason-@operation" name="Reason" maxlength="1000" class="form-control" required="@(User.IsInRole(RoleNames.Admin) || operation == "Reject")"></textarea>
+                </div>
+                <div class="modal-footer d-flex justify-content-end gap-2">
+                    <button type="submit" class="btn @(operation == "Reject" ? "btn-danger" : "btn-primary") text-white w-auto">Xác nhận</button>
+                    <button type="button" class="btn btn-secondary text-white w-auto" data-bs-dismiss="modal">Hủy</button>
+                </div>
+            </form>
+        </div></div>
+    </div>
 }
-<h2 class="h5 mt-3">Phạm vi</h2><ul>@foreach (var item in Model.Items) { <li>@item.ItemDescription</li> }@foreach (var task in Model.AssignedTasks) { <li>@task.Title</li> }</ul>
-<h2 class="h5">Checklist</h2>
-@foreach (var item in Model.Checklist)
+@if (Model.CanEdit)
 {
-    <div class="border rounded p-2 mb-2"><strong>@item.Title</strong> — <span class="badge @item.Status.StatusBadgeClass()">@item.Status.DisplayName()</span> · @item.EvidenceNote
-    @if (item.CanCheck)
-    {
-        <form asp-action="Check" asp-route-id="@Model.Id" method="post">
-            <input name="RowVersion" value="@Model.RowVersion" type="hidden" /><input name="items[0].Id" value="@item.Id" type="hidden" />
-            <label>Kết quả <select name="items[0].CheckStatus" asp-items="Html.GetEnumSelectList<ChecklistCheckStatus>()" class="form-select"></select></label>
-            <label>Minh chứng / lý do N/A <input name="items[0].EvidenceNote" maxlength="1000" /></label>
-            <label>Lý do ngoại lệ Admin <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-primary">Kiểm tra</button>
-        </form>
-    }</div>
+    <div class="modal fade" id="handover-edit-modal" tabindex="-1" aria-labelledby="handover-edit-title" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+            <div class="modal-header"><h2 class="modal-title fs-5" id="handover-edit-title">Sửa bàn giao</h2></div>
+            <div class="modal-body" data-handover-edit-content></div>
+        </div></div>
+    </div>
 }
-@if (Model.CanAttach)
-{
-    <h2 class="h5">Liên kết hồ sơ đã phê duyệt</h2>
-    <form asp-action="LinkDocument" asp-route-id="@Model.Id" method="post">
-        <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
-        <label>ID phiên bản tài liệu <input name="versionId" type="number" min="1" required /></label>
-        <label>Vai trò <select name="role">@foreach (var role in Task12Rules.DocumentRoles) { <option value="@role">@role</option> }</select></label>
-        <label>Lý do ngoại lệ Admin <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-primary">Liên kết</button>
-    </form>
-    <form asp-action="LinkInspection" asp-route-id="@Model.Id" method="post">
-        <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
-        <label>ID nghiệm thu <input name="inspectionId" type="number" min="1" required /></label>
-        <label>Lý do ngoại lệ Admin <input name="Reason" maxlength="1000" /></label><button class="btn btn-outline-primary">Liên kết nghiệm thu</button>
-    </form>
+@section Scripts {
+    <script src="~/js/handover-form.js" asp-append-version="true"></script>
+    <script src="~/js/handover-detail.js" asp-append-version="true"></script>
 }
-<h2 class="h5 mt-3">Hồ sơ</h2><ul>@foreach (var document in Model.Documents) { <li>@document.Role — phiên bản @document.VersionId</li> }</ul>
-<h2 class="h5">Lịch sử</h2><ul>@foreach (var history in Model.History) { <li>@history.Action — @history.ActorName — @history.Reason</li> }</ul>

@@ -15,10 +15,14 @@
                                     !string.IsNullOrWhiteSpace(x.Value)) ||
                      Model.Filters.Any(filter => !nonFilteringNames.Contains(filter.Name, StringComparer.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(filter.Value)) ||
                      Model.CheckboxFilters.Any(filter => filter.IsChecked);
+    if (ViewData["SearchHasFilters"] is bool explicitHasFilters) hasFilters = explicitHasFilters;
     var fragment = string.IsNullOrEmpty(Model.Fragment) ? "" : "#" + Model.Fragment;
     var path = Context.Request.PathBase.Add(Context.Request.Path);
+    var resetHref = ViewData["SearchResetUrl"] as string ?? (path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment);
     var formId = Model.FormId ?? "table-search-form-" + Model.PageName;
     var twoRows = Equals(ViewData["SearchTwoRows"], true);
+    var reportSearch = ViewContext.RouteData.Values["controller"]?.ToString() is
+        "ProgressReport" or "QualityReport" or "ResourceReport" or "ProgressSnapshot" or "QualitySnapshot" or "ResourceSnapshot";
     var hiddenQuery = Model.FormId is null
         ? query.Where(x => !Model.Filters.Any(filter => string.Equals(filter.Name, x.Key, StringComparison.OrdinalIgnoreCase)) &&
                            !Model.CheckboxFilters.Any(filter => string.Equals(filter.Name, x.Key, StringComparison.OrdinalIgnoreCase)))
@@ -30,7 +34,7 @@
 }
 @if (twoRows)
 {
-<div class="table-search-bar quality-search-bar w-100 d-flex flex-column gap-2 mb-3" role="search">
+<div class="table-search-bar quality-search-bar @(Equals(ViewData["ReportTabFilters"], true) ? "report-detail-filters" : "") w-100 d-flex flex-column gap-2 mb-3" role="search">
     @foreach (var entry in hiddenQuery)
     {
         <input type="hidden" form="@formId" name="@entry.Key" value="@entry.Value" />
@@ -42,13 +46,22 @@
         }
         @foreach (var filter in Model.Filters)
         {
-            <label class="visually-hidden" for="@($"{formId}-{filter.Name}")">@filter.Label</label>
-            <select id="@($"{formId}-{filter.Name}")" name="@filter.Name" form="@formId" class="form-select table-search-filter">
-                @foreach (var option in filter.Options)
-                {
-                    <option value="@option.Value" selected="@(option.Value == (filter.Value ?? ""))">@option.Label</option>
-                }
-            </select>
+            @if (Equals(ViewData["ReportTabFilters"], true))
+            {
+                <div class="report-tab-filter">
+                    <label for="@($"{formId}-{filter.Name}")">@filter.Label</label>
+                    <select id="@($"{formId}-{filter.Name}")" name="@filter.Name" form="@formId" class="form-select table-search-filter">
+                        @foreach (var option in filter.Options) { <option value="@option.Value" selected="@(option.Value == (filter.Value ?? ""))">@option.Label</option> }
+                    </select>
+                </div>
+            }
+            else
+            {
+                <label class="visually-hidden" for="@($"{formId}-{filter.Name}")">@filter.Label</label>
+                <select id="@($"{formId}-{filter.Name}")" name="@filter.Name" form="@formId" class="form-select table-search-filter">
+                    @foreach (var option in filter.Options) { <option value="@option.Value" selected="@(option.Value == (filter.Value ?? ""))">@option.Label</option> }
+                </select>
+            }
         }
         @foreach (var filter in Model.CheckboxFilters)
         {
@@ -62,10 +75,15 @@
     <div class="quality-search-controls d-flex align-items-center gap-2">
         <label class="visually-hidden" for="table-search-@Model.PageName">Từ khóa tìm kiếm</label>
         <input id="table-search-@Model.PageName" type="search" name="@Model.KeywordName" value="@Model.Keyword"
-               form="@formId" class="form-control" placeholder="@Model.SearchPlaceholder" />
+               form="@formId" class="form-control flex-grow-1" placeholder="@Model.SearchPlaceholder" />
         <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
-            <button type="submit" form="@formId" class="btn btn-primary text-white w-auto">Tìm kiếm</button>
-            @if (!string.IsNullOrWhiteSpace(Model.Keyword) || hasFilters)
+            <button type="submit" form="@formId" class="btn btn-primary text-white w-auto flex-shrink-0">Tìm kiếm</button>
+            @if (reportSearch)
+            {
+                <a class="btn btn-secondary text-white w-auto table-search-reset" href="@resetHref"
+                   data-report-has-filters="@(hasFilters ? "true" : "false")" hidden="@(string.IsNullOrWhiteSpace(Model.Keyword) && !hasFilters)">Xóa lọc</a>
+            }
+            else if (!string.IsNullOrWhiteSpace(Model.Keyword) || hasFilters)
             {
                 <a class="btn btn-secondary text-white w-auto table-search-reset" href="@(path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment)">Xóa lọc</a>
             }

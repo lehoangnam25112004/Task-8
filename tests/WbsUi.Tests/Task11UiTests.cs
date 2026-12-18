@@ -595,7 +595,7 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         var marker = $"T11-{Guid.NewGuid():N}";
         int incidentId, rfiId, pendingId, acceptedId, outsideId, documentId;
         var fileName = $"{marker}.pdf";
-        var directory = Path.Combine(fixture.Root, "App_Data", "Documents");
+        var directory = Path.Combine(fixture.StorageRoot, "App_Data", "Documents");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, fileName);
         await File.WriteAllTextAsync(path, "%PDF-1.4\nTASK11 approved minutes\n%%EOF");
@@ -856,7 +856,7 @@ public sealed class Task11UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await page.GotoAsync(url);
         int versionId;
         var fileName = $"{marker}.pdf";
-        var directory = Path.Combine(fixture.Root, "App_Data", "Documents");
+        var directory = Path.Combine(fixture.StorageRoot, "App_Data", "Documents");
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, fileName);
         await File.WriteAllTextAsync(path, "%PDF-1.4\nTASK11 minutes\n%%EOF");

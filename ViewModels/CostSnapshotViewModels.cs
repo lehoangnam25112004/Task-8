@@ -15,6 +15,7 @@ public sealed record CostSnapshotProjectRead(int ProjectId, string ProjectCode,
 public sealed record CostSnapshotRead(int Id, DateTime StartUtc, DateTime EndUtc, DateTime GeneratedAt,
     string GeneratedBy, DateTime? PublishedAt, Guid RowVersion, bool CanPublish, bool CanExport,
     IReadOnlyList<CostSnapshotProjectRead> Projects);
+public sealed record CostSnapshotListRow(CostReportProject Project, CostSnapshotRead? Snapshot, CostSnapshotProjectRead? Report);
 public sealed record CostSnapshotTables(PagedTableViewModel<CostReportCategory> Categories,
     PagedTableViewModel<CostReportWorkItem> WorkItems, PagedTableViewModel<CostReportRow> Expenses,
     PagedTableViewModel<CostReportMaintenance> Maintenance);

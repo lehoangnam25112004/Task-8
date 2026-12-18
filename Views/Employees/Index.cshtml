@@ -56,7 +56,7 @@
                     <td>@employee.FullName</td>
                     <td>@employee.DepartmentName</td>
                     <td>@employee.Position</td>
-                    <td><span class="badge @(employee.IsActive ? "bg-success" : "bg-secondary")">@(employee.IsActive ? "Đang làm việc" : "Đã nghỉ việc")</span></td>
+                    <td><span class="badge @(employee.IsActive ? "text-bg-success" : "text-bg-secondary") text-white">@(employee.IsActive ? "Đang làm việc" : "Đã nghỉ việc")</span></td>
                     <td>@string.Join(", ", employee.Projects)</td>
                     @if (Model.CanManage) {
                         <td>@employee.Phone<br />@employee.UserName</td>

@@ -14,7 +14,7 @@
     @foreach (var department in Model.Items)
     {
         <tr><td>@department.Id</td><td>@department.Name</td><td>@department.Description</td>
-            <td><span class="badge @(department.IsActive ? "text-bg-primary" : "text-bg-secondary")">@(department.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span></td>
+            <td><span class="badge @(department.IsActive ? "text-bg-success" : "text-bg-secondary") text-white">@(department.IsActive ? "Đang hoạt động" : "Ngừng hoạt động")</span></td>
             <td><a asp-action="Edit" asp-route-id="@department.Id" class="btn btn-sm btn-primary">Sửa</a>
                 <form asp-action="ToggleStatus" method="post" class="d-inline">
                     <input name="id" value="@department.Id" type="hidden" />

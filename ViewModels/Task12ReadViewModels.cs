@@ -12,6 +12,22 @@ public sealed class ExpenseReadViewModel
     public int Id { get; init; }
     public int ProjectId { get; init; }
     public string? ExpenseCode { get; init; }
+    public string? ProjectCode { get; init; }
+    public string? ProjectName { get; init; }
+    public string DisplayProject => string.IsNullOrWhiteSpace(ProjectName)
+        ? $"Dự án #{ProjectId}"
+        : string.IsNullOrWhiteSpace(ProjectCode) ? ProjectName : $"{ProjectCode} - {ProjectName}";
+    public string DisplayExpenseCode
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(ExpenseCode)) return "Legacy";
+            var prefix = $"CP-{ProjectId}-";
+            return ExpenseCode.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+                Guid.TryParseExact(ExpenseCode[prefix.Length..], "N", out _)
+                ? $"CP-CU-{Id:D6}" : ExpenseCode;
+        }
+    }
     public string Category { get; init; } = string.Empty;
     public ExpenseCategory? CategoryType { get; init; }
     public ExpenseDiscipline? Discipline { get; init; }
@@ -37,10 +53,17 @@ public sealed class ExpenseReadViewModel
 public sealed record BudgetAllocationReadViewModel(int WorkItemId, ExpenseCategory CategoryType, string? Notes,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AllocatedAmount);
 
+public sealed record BudgetHistoryReadViewModel(string Action, string ActorName, DateTime CreatedAt, string? Reason);
+
 public sealed class BudgetReadViewModel
 {
     public int Id { get; init; }
     public int ProjectId { get; init; }
+    public string? ProjectCode { get; init; }
+    public string? ProjectName { get; init; }
+    public string DisplayProject => string.IsNullOrWhiteSpace(ProjectName)
+        ? $"Dự án #{ProjectId}"
+        : string.IsNullOrWhiteSpace(ProjectCode) ? ProjectName : $"{ProjectCode} - {ProjectName}";
     public int VersionNo { get; init; }
     public string CurrencyCode { get; init; } = string.Empty;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public decimal? TotalBudgetAmount { get; init; }
@@ -56,7 +79,11 @@ public sealed class BudgetReadViewModel
     public List<BudgetAllocationReadViewModel> Allocations { get; init; } = [];
 }
 
-public sealed record Task12DocumentReference(int DocumentId, int VersionId, string Role);
+public sealed record Task12DocumentReference(int DocumentId, int VersionId, string Role)
+{
+    public string? Title { get; init; }
+    public int? VersionNumber { get; init; }
+}
 public sealed record Task12TaskReference(int Id, string Title);
 public sealed record HandoverHistoryReadViewModel(string Action, string? FromStatus, string? ToStatus,
     string ActorName, DateTime CreatedAt, string? Reason);
@@ -67,7 +94,12 @@ public sealed class HandoverReadViewModel
 {
     public int Id { get; init; }
     public int ProjectId { get; init; }
+    public string ProjectCode { get; init; } = string.Empty;
+    public string ProjectName { get; init; } = string.Empty;
+    public string DisplayProject => string.IsNullOrWhiteSpace(ProjectCode) ? ProjectName : $"{ProjectCode} - {ProjectName}";
     public string? HandoverCode { get; init; }
+    public static string FormatHandoverCode(int id) => $"BG-{id:D6}";
+    public string DisplayHandoverCode => FormatHandoverCode(Id);
     public string Title { get; init; } = string.Empty;
     public string? Notes { get; init; }
     public HandoverType HandoverType { get; init; }

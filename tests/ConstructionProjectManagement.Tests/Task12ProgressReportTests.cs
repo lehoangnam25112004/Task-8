@@ -1,8 +1,10 @@
 using ConstructionProjectManagement.Data;
+using ConstructionProjectManagement.Helpers;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TaskEntity = ConstructionProjectManagement.Models.Task;
@@ -46,6 +48,38 @@ public sealed class Task12ProgressReportTests : IAsyncLifetime
     {
         await db.DisposeAsync();
         await connection.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task LiveReportListFiltersBeforePagingAndOnlyLoadsVisibleProjects()
+    {
+        var projects = Enumerable.Range(1, 25)
+            .Select(id => new SelectListItem($"MATCH-{id:D2}", id.ToString())).ToList();
+        projects.Add(new SelectListItem("OTHER", "26"));
+        var loaded = new List<int>();
+        Task<(ProgressReportViewModel? Data, string? Error)> Load(int id)
+        {
+            loaded.Add(id);
+            return Task.FromResult<(ProgressReportViewModel?, string?)>((new ProgressReportViewModel(), null));
+        }
+
+        var list = await LiveReportListBuilder.BuildAsync(projects, null, Filter.StartDate, Filter.EndDate,
+            "match", 2, Load, report => (report.Tasks.Count, 0));
+        Assert.Equal(25, list.Page.Pagination.TotalCount);
+        Assert.Equal(new[] { 21, 22, 23, 24, 25 }, loaded);
+        Assert.Equal(5, list.Page.Items.Count);
+
+        loaded.Clear();
+        list = await LiveReportListBuilder.BuildAsync(projects, 25, Filter.StartDate, Filter.EndDate,
+            "match", 1, Load, report => (report.Tasks.Count, 0));
+        Assert.Equal(25, Assert.Single(list.Page.Items).ProjectId);
+        Assert.Equal(new[] { 25 }, loaded);
+
+        list = await LiveReportListBuilder.BuildAsync(projects, 25, Filter.StartDate, Filter.EndDate,
+            null, 1, _ => Task.FromResult<(ProgressReportViewModel?, string?)>((null, "Không có quyền xem.")),
+            report => (report.Tasks.Count, 0));
+        Assert.Equal("Không có quyền xem.", Assert.Single(list.Page.Items).Error);
+        Assert.Null(list.Page.Items[0].FirstCount);
     }
 
     [Fact]

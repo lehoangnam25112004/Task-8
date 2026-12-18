@@ -1,0 +1,25 @@
+@model IReadOnlyCollection<ConstructionProjectManagement.ViewModels.TableFilter>
+@{
+    var panel = (string)ViewData["FilterPanel"]!;
+}
+<form class="table-search-bar quality-search-bar w-100 d-flex flex-column gap-2 mb-3" role="search" data-table-filter>
+    <div class="quality-search-filters d-flex flex-wrap align-items-end gap-2">
+        @foreach (var filter in Model)
+        {
+            <div style="width: 12rem; max-width: 100%">
+                <label class="form-label" for="@panel-@filter.Name">@filter.Label</label>
+                <select id="@panel-@filter.Name" class="form-select" data-filter-key="@filter.Name">
+                    @foreach (var option in filter.Options) { <option value="@option.Value">@option.Label</option> }
+                </select>
+            </div>
+        }
+    </div>
+    <div class="quality-search-controls d-flex align-items-center gap-2">
+        <label class="visually-hidden" for="@panel-search">Tìm kiếm</label>
+        <input id="@panel-search" type="search" class="form-control flex-grow-1" placeholder="Tìm kiếm" data-filter-query />
+        <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
+            <button type="submit" class="btn btn-primary text-white w-auto flex-shrink-0">Tìm kiếm</button>
+            <button type="button" class="btn btn-secondary text-white w-auto flex-shrink-0" data-filter-reset hidden>Xóa lọc</button>
+        </div>
+    </div>
+</form>

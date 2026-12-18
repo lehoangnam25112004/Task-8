@@ -9,6 +9,62 @@ namespace WbsUi.Tests;
 public sealed class Task12QualityReportUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
+    public async Task InspectionTabFiltersAndPaginatesOneHistoryTable()
+    {
+        var marker = "INSPECTION-TAB-" + Guid.NewGuid().ToString("N");
+        int firstTaskId;
+        await using (var db = fixture.OpenDb())
+        {
+            var manager = await db.Users.SingleAsync(x => x.Email == fixture.Emails[RoleNames.ProjectManager]);
+            var first = new TaskEntity { ProjectId = fixture.ActiveId, Title = marker + "-first",
+                PlannedStartDate = new DateTime(2026, 3, 1), PlannedEndDate = new DateTime(2026, 3, 3) };
+            var second = new TaskEntity { ProjectId = fixture.ActiveId, Title = marker + "-second",
+                PlannedStartDate = new DateTime(2026, 3, 1), PlannedEndDate = new DateTime(2026, 3, 3) };
+            db.Tasks.AddRange(first, second);
+            await db.SaveChangesAsync();
+            firstTaskId = first.Id;
+            db.InspectionRequests.AddRange(
+                new InspectionRequest { ProjectId = fixture.ActiveId, TaskId = first.Id, RequestedById = manager.Id,
+                    RequestedAt = new DateTime(2026, 3, 2), Result = InspectionResult.Passed },
+                new InspectionRequest { ProjectId = fixture.ActiveId, TaskId = second.Id, RequestedById = manager.Id,
+                    RequestedAt = new DateTime(2026, 3, 2), Result = InspectionResult.Failed });
+            await db.SaveChangesAsync();
+        }
+
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.ProjectManager);
+        await page.GotoAsync($"{fixture.BaseUrl}/QualityReport/Details?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03#report-inspections");
+        Assert.True(await page.Locator("#report-inspections").IsVisibleAsync());
+        var groups = page.Locator("#report-inspections");
+        Assert.Equal(1, await groups.Locator("table").CountAsync());
+        Assert.Equal(1, await groups.Locator(".table-pagination").CountAsync());
+        Assert.Contains(marker + "-first", await groups.InnerTextAsync());
+        Assert.Contains(marker + "-second", await groups.InnerTextAsync());
+        var search = page.Locator("#table-search-inspectionGroupPage");
+        await search.FillAsync(marker + "-first");
+        await search.PressAsync("Enter");
+        await page.WaitForURLAsync(url => url.Contains("inspectionGroupKeyword=") && url.EndsWith("#report-inspections"));
+        Assert.Contains(marker + "-first", await groups.Locator("tbody").InnerTextAsync());
+        Assert.DoesNotContain(marker + "-second", await groups.Locator("tbody").InnerTextAsync());
+        await page.Locator("#live-report-filters-inspections-inspectionResult").SelectOptionAsync("Passed");
+        await groups.GetByRole(Microsoft.Playwright.AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("inspectionResult=Passed") && url.EndsWith("#report-inspections"));
+        Assert.Contains("inspectionGroupKeyword=", page.Url);
+        Assert.Contains(marker + "-first", await groups.Locator("tbody").InnerTextAsync());
+        await page.Locator("#report-incidents-tab").ClickAsync();
+        await page.Locator("#table-search-incidentPage").FillAsync("incident-independent");
+        await page.Locator("#table-search-incidentPage").PressAsync("Enter");
+        await page.WaitForURLAsync(url => url.Contains("incidentKeyword=incident-independent"));
+        await page.Locator("#report-inspections-tab").ClickAsync();
+        Assert.Equal("Passed", await page.Locator("#live-report-filters-inspections-inspectionResult").InputValueAsync());
+        await groups.Locator(".table-search-reset").ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("inspectionResult=") && !url.Contains("inspectionGroupKeyword="));
+        Assert.Contains("incidentKeyword=incident-independent", page.Url);
+        await page.GotoAsync($"{fixture.BaseUrl}/QualityReport/Details?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03#inspection-{firstTaskId}");
+        Assert.True(await page.Locator("#report-inspections").IsVisibleAsync());
+    }
+
+    [Fact]
     public async Task QualityDirectUrlPreservesSourcePermissionsAndHidesUnauthorizedLatest()
     {
         var marker = Guid.NewGuid().ToString("N");
