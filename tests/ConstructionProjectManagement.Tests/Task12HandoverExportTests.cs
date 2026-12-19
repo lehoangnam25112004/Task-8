@@ -25,7 +25,7 @@ public sealed class Task12HandoverExportTests
         Assert.False(sheet.Cell(6, 3).HasFormula);
         Assert.Equal(XLDataType.Number, sheet.Cell(6, 6).DataType);
         Assert.Equal(12.25m, sheet.Cell(6, 6).GetValue<decimal>());
-        Assert.Equal("Checklist", sheet.Cell(7, 1).GetString());
+        Assert.Equal("Danh sách kiểm tra", sheet.Cell(7, 1).GetString());
         Assert.Equal("Tài liệu", sheet.Cell(8, 1).GetString());
         var (pdf, pdfError) = export.Export(report, Start, End, "pdf");
         Assert.Null(pdfError);

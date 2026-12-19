@@ -51,7 +51,7 @@ public sealed class ConstructionLogDetailsTables
             "Confirmed" => "Xác nhận hiện trường",
             "ApprovedLocked" => "Phê duyệt và khóa",
             "Reopened" => "Mở lại",
-            _ => action
+            _ => Helpers.UiDisplay.Action(action)
         };
 
         var activityStatus = query["activityStatus"].ToString();

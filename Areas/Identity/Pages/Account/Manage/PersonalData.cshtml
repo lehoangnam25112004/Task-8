@@ -1,0 +1,9 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.PersonalDataModel
+@{ ViewData["Title"] = "Dữ liệu cá nhân"; }
+<p>Bạn có thể tải xuống hoặc xóa dữ liệu cá nhân đã cung cấp cho hệ thống.</p>
+<p class="text-danger">Xóa dữ liệu cá nhân sẽ xóa tài khoản vĩnh viễn và không thể khôi phục.</p>
+<div class="d-flex flex-wrap gap-2">
+    <form method="post" asp-page="./DownloadPersonalData"><button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Tải dữ liệu cá nhân</button></form>
+    <a asp-page="./DeletePersonalData" class="btn btn-danger text-white text-nowrap w-auto">Xóa tài khoản</a>
+</div>

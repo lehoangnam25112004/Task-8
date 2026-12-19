@@ -110,20 +110,75 @@ public class ContractsController(
             return await NotFoundOrForbidAsync(id, cancellationToken);
         }
 
-        if (!PagedTableViewModel<ContractAmendment>.TryFromQuery(contract.Amendments, Request.Query, "amendment", "amendments",
+        string Selected(string name) => Request.Query[name].ToString();
+        TableFilter Choices(string name, string label, params TableFilterOption[] options) =>
+            new(name, label, Selected(name), new[] { new TableFilterOption("", $"Tất cả {label.ToLowerInvariant()}") }.Concat(options).ToArray());
+        TableFilter AdjustmentFilter(string name) => Choices(name, "Giá trị điều chỉnh",
+            new("increase", "Tăng giá trị"), new("decrease", "Giảm giá trị"), new("unchanged", "Không đổi"));
+        TableFilter TimeFilter(string name) => Choices(name, "Khoảng thời gian",
+            new("7", "7 ngày gần đây"), new("30", "30 ngày gần đây"), new("90", "90 ngày gần đây"));
+        TableFilter ActorFilter(string name, IEnumerable<ApplicationUser> actors) => Choices(name, "Người ghi nhận",
+            actors.DistinctBy(actor => actor.Id).OrderBy(actor => actor.FullName ?? actor.Email)
+                .Select(actor => new TableFilterOption(actor.Id, actor.FullName ?? actor.Email ?? actor.Id)).ToArray());
+        var amendmentFilters = new[]
+        {
+            Choices("amendmentStatus", "Trạng thái", Enum.GetValues<AmendmentApprovalStatus>()
+                .Select(status => new TableFilterOption(status.ToString(), status.DisplayName())).ToArray()),
+            AdjustmentFilter("amendmentAdjustment"),
+            Choices("amendmentExpiration", "Ngày hết hạn mới", new("yes", "Có"), new("no", "Chưa có"))
+        };
+        var documentFilters = new[]
+        {
+            TableFilter.FromValues("documentCategory", "Loại / Danh mục", Selected("documentCategory"), contract.Documents.Select(item => item.Category), Helpers.UiDisplay.Category),
+            Choices("documentStatus", "Trạng thái duyệt", Enum.GetValues<DocumentApprovalStatus>()
+                .Select(status => new TableFilterOption(status.ToString(), status.DisplayName())).ToArray()),
+            Choices("documentEffect", "Hiệu lực", new("current", "Hiện hành"), new("archived", "Đã lưu trữ"))
+        };
+        var valueFilters = new[]
+        {
+            AdjustmentFilter("valueHistoryAdjustment"), TimeFilter("valueHistoryRange"),
+            ActorFilter("valueHistoryActor", contract.ValueHistories.Select(item => item.RecordedBy))
+        };
+        var auditFilters = new[]
+        {
+            TableFilter.FromValues("auditAction", "Thao tác", Selected("auditAction"), contract.AuditLogs.Select(item => item.Action), Helpers.UiDisplay.Action),
+            TimeFilter("auditRange"), ActorFilter("auditActor", contract.AuditLogs.Select(item => item.PerformedBy))
+        };
+        if (amendmentFilters.Concat(documentFilters).Concat(valueFilters).Concat(auditFilters)
+            .Any(filter => !filter.Options.Any(option => option.Value == filter.Value)))
+            return BadRequest("Bộ lọc không hợp lệ.");
+        bool Matches(string name, string value) => string.IsNullOrEmpty(Selected(name)) || Selected(name) == value;
+        bool MatchesAdjustment(string name, decimal value) =>
+            Matches(name, value > 0 ? "increase" : value < 0 ? "decrease" : "unchanged");
+        var now = DateTime.UtcNow;
+        bool MatchesTime(string name, DateTime timestamp) =>
+            string.IsNullOrEmpty(Selected(name)) || timestamp >= now.AddDays(-int.Parse(Selected(name)));
+
+        if (!PagedTableViewModel<ContractAmendment>.TryFromQuery(contract.Amendments.Where(item =>
+                Matches("amendmentStatus", item.ApprovalStatus.ToString()) &&
+                MatchesAdjustment("amendmentAdjustment", item.ValueAdjustment) &&
+                Matches("amendmentExpiration", item.NewExpirationDate.HasValue ? "yes" : "no")),
+                Request.Query, "amendment", "amendments",
                 item => [item.AmendmentNumber, item.Title, item.ValueAdjustment.ToString(),
-                    item.NewExpirationDate?.ToString("dd/MM/yyyy"), item.ApprovalStatus.ToString()], out var amendments) ||
-            !PagedTableViewModel<ProjectDocument>.TryFromQuery(contract.Documents, Request.Query, "document", "documents",
-                item => [item.FileName], out var documents) ||
-            !PagedTableViewModel<ContractValueHistory>.TryFromQuery(contract.ValueHistories.OrderByDescending(item => item.RecordedAt),
+                    item.NewExpirationDate?.ToString("dd/MM/yyyy"), item.ApprovalStatus.ToString()], out var amendments, amendmentFilters) ||
+            !PagedTableViewModel<ProjectDocument>.TryFromQuery(contract.Documents.Where(item =>
+                Matches("documentCategory", item.Category) && Matches("documentStatus", item.ApprovalStatus.ToString()) &&
+                Matches("documentEffect", item.IsArchived ? "archived" : "current")), Request.Query, "document", "documents",
+                item => [item.DocumentCode, item.Title, item.FileName, item.Category], out var documents, documentFilters) ||
+            !PagedTableViewModel<ContractValueHistory>.TryFromQuery(contract.ValueHistories.Where(item =>
+                    MatchesAdjustment("valueHistoryAdjustment", item.AdjustmentAmount) &&
+                    MatchesTime("valueHistoryRange", item.RecordedAt) && Matches("valueHistoryActor", item.RecordedById))
+                .OrderByDescending(item => item.RecordedAt),
                 Request.Query, "valueHistory", "history-values",
                 item => [item.RecordedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"), item.PreviousValue.ToString(),
                     item.AdjustmentAmount.ToString(), item.NewValue.ToString(), item.RecordedBy.FullName,
-                    item.RecordedBy.Email, item.Note], out var values) ||
-            !PagedTableViewModel<ContractAuditLog>.TryFromQuery(contract.AuditLogs.OrderByDescending(item => item.PerformedAt),
+                    item.RecordedBy.Email, item.Note], out var values, valueFilters) ||
+            !PagedTableViewModel<ContractAuditLog>.TryFromQuery(contract.AuditLogs.Where(item =>
+                    Matches("auditAction", item.Action) && MatchesTime("auditRange", item.PerformedAt) &&
+                    Matches("auditActor", item.PerformedById)).OrderByDescending(item => item.PerformedAt),
                 Request.Query, "audit", "history-audits",
                 item => [item.PerformedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm"), item.Action,
-                    item.PerformedBy.FullName, item.PerformedBy.Email, item.Comment], out var audit))
+                    item.PerformedBy.FullName, item.PerformedBy.Email, item.Comment, Helpers.UiDisplay.Action(item.Action)], out var audit, auditFilters))
             return BadRequest("Trang không hợp lệ.");
         ViewData["AmendmentPage"] = amendments;
         ViewData["DocumentPage"] = documents;

@@ -131,7 +131,7 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
                 return (false, "Tiền tệ phải trùng tiền tệ của dự án.");
             if (model.ExpenseDate == default || model.ExpenseDate.Date > Task12Rules.LocalDate(Now) &&
                 (!access.IsAdmin || !HasReason(model.Reason)))
-                return (false, "Ngày tương lai chỉ được ghi bằng ngoại lệ Admin có lý do.");
+                return (false, "Ngày tương lai chỉ được ghi bằng ngoại lệ của quản trị viên có lý do.");
             if (access.IsAdmin && !HasReason(model.Reason) || model.CorrectionOfExpenseId.HasValue && !HasReason(model.Reason))
                 return (false, "Ngoại lệ hoặc điều chỉnh phải có lý do.");
             var scopeError = await ValidateWorkAsync(model.ProjectId, model.WorkItemId, model.TaskId, ct);
@@ -143,7 +143,7 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
                     x.Status == ExpenseStatus.Confirmed && x.CorrectionOfExpenseId == null, ct);
                 if (!access.CanCreateCorrection || original is null || !model.CorrectionDirection.HasValue ||
                     !Enum.IsDefined(model.CorrectionDirection.Value) || original.CurrencyCode != project.CurrencyCode)
-                    return (false, "Chỉ PM hoặc Admin ngoại lệ được tạo điều chỉnh của chi phí gốc đã xác nhận.");
+                    return (false, "Chỉ quản lý dự án hoặc quản trị viên xử lý ngoại lệ được tạo điều chỉnh của chi phí gốc đã xác nhận.");
             }
             else if (model.CorrectionDirection.HasValue) return (false, "Hướng điều chỉnh chỉ dùng cho bản Correction.");
             var baseline = await BaselineAsync(model.ProjectId, Now, ct);
@@ -180,7 +180,7 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
                 if (entry.Documents.Any(x => x.DocumentVersionId == versionId))
                     return (false, "Chứng từ đã được liên kết; liên kết cũ là bất biến.");
                 var version = await VisibleVersionAsync(versionId, model.ProjectId, access, ct);
-                if (version is null) return (false, "Chứng từ phải là phiên bản Approved cùng dự án và có quyền xem.");
+                if (version is null) return (false, "Chứng từ phải là phiên bản đã phê duyệt cùng dự án và có quyền xem.");
                 entry.Documents.Add(new ExpenseDocumentLink
                 {
                     ProjectDocumentId = version.DocumentId, DocumentVersionId = version.Id,
@@ -224,9 +224,9 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
                 {
                     var version = await VisibleVersionAsync(link.DocumentVersionId, entry.ProjectId, access, ct);
                     if (version is null || version.DocumentId != link.ProjectDocumentId)
-                        return (false, "Chứng từ không còn Approved hoặc không có quyền xem tại thời điểm xử lý.");
+                        return (false, "Chứng từ không còn được phê duyệt hoặc không có quyền xem tại thời điểm xử lý.");
                 }
-            if (access.IsAdmin && !HasReason(model.Reason)) return (false, "Admin phải ghi lý do ngoại lệ.");
+            if (access.IsAdmin && !HasReason(model.Reason)) return (false, "Quản trị viên phải ghi lý do ngoại lệ.");
             var previous = entry.Status;
             if (action is "Submit" or "Delete")
             {
@@ -282,7 +282,7 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
         {
             var access = await AccessAsync(userId, ct);
             if (access is null || !access.CanProposeBudget || !access.CanWrite(model.ProjectId))
-                return (false, "Chỉ PM hoặc Admin ngoại lệ được đề xuất dự toán trong scope.");
+                return (false, "Chỉ quản lý dự án hoặc quản trị viên xử lý ngoại lệ được đề xuất dự toán trong phạm vi được phép.");
             var existing = model.Id.HasValue ? await db.ProjectBudgetVersions.Include(x => x.Allocations)
                 .SingleOrDefaultAsync(x => x.Id == model.Id, ct) : null;
             if (model.Id.HasValue && (existing is null || existing.ProjectId != model.ProjectId ||
@@ -354,7 +354,7 @@ public sealed class ProjectCostService(ApplicationDbContext db, IProjectDocument
             if (access is null || entry is null || !access.CanApproveBudget || !access.CanWrite(entry.ProjectId) ||
                 entry.CreatedById == userId || entry.Status != BudgetVersionStatus.Draft ||
                 access.IsAdmin && !HasReason(model.Reason))
-                return (false, "Chỉ PD hoặc Admin ngoại lệ được phê duyệt độc lập dự toán hợp lệ.");
+                return (false, "Chỉ giám đốc dự án hoặc quản trị viên xử lý ngoại lệ được phê duyệt độc lập dự toán hợp lệ.");
             if (!Valid(model) || entry.RowVersion != model.RowVersion) return (false, Task12Rules.Conflict);
             var project = await db.Projects.AsNoTracking().SingleAsync(x => x.Id == entry.ProjectId, ct);
             var allocations = await db.ProjectBudgetAllocations.AsNoTracking().Where(x => x.BudgetVersionId == id).ToListAsync(ct);

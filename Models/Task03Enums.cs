@@ -4,24 +4,24 @@ namespace ConstructionProjectManagement.Models;
 
 public enum ContractType
 {
-    Construction,
-    DesignConsulting,
-    SupervisionConsulting,
-    Survey,
-    ProjectManagement,
-    MaterialSupply,
-    TestingInspection,
-    Maintenance,
-    Other
+    [Display(Name = "Thi công xây dựng")] Construction,
+    [Display(Name = "Tư vấn thiết kế")] DesignConsulting,
+    [Display(Name = "Tư vấn giám sát")] SupervisionConsulting,
+    [Display(Name = "Khảo sát")] Survey,
+    [Display(Name = "Quản lý dự án")] ProjectManagement,
+    [Display(Name = "Cung cấp vật tư")] MaterialSupply,
+    [Display(Name = "Thí nghiệm / Kiểm định")] TestingInspection,
+    [Display(Name = "Bảo trì")] Maintenance,
+    [Display(Name = "Khác")] Other
 }
 
 public enum ContractPartyRole
 {
-    Client,
-    Contractor,
-    Consultant,
-    Supplier,
-    Other
+    [Display(Name = "Khách hàng")] Client,
+    [Display(Name = "Nhà thầu")] Contractor,
+    [Display(Name = "Tư vấn")] Consultant,
+    [Display(Name = "Nhà cung cấp")] Supplier,
+    [Display(Name = "Khác")] Other
 }
 
 public enum DocumentApprovalStatus

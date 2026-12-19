@@ -1,0 +1,26 @@
+@model ConstructionProjectManagement.ViewModels.ConstructionLogEditViewModel
+@{
+    var mode = Model.Id > 0 ? "edit" : "create";
+    var prefix = $"log-{mode}";
+    var tabs = new[]
+    {
+        (Key: "general", Label: "Thông tin chung"),
+        (Key: "activities", Label: "Công việc thi công"),
+        (Key: "workforces", Label: "Nhân lực & tổ đội"),
+        (Key: "equipments", Label: "Thiết bị thi công"),
+        (Key: "materials", Label: "Vật tư"),
+        (Key: "evidence", Label: "Ảnh & tài liệu minh chứng")
+    };
+}
+<ul id="@($"construction-log-{mode}-tabs")" class="nav nav-tabs flex-nowrap @(mode == "edit" ? "gap-1 overflow-x-auto overflow-y-hidden" : "overflow-auto")" role="tablist" data-construction-log-tabs>
+    @for (var i = 0; i < tabs.Length; i++)
+    {
+        var tab = tabs[i];
+        var id = $"{prefix}-{tab.Key}";
+        <li class="nav-item flex-shrink-0 @(mode == "create" ? "flex-fill" : "")" role="presentation">
+            <button id="@id-tab" class="nav-link text-nowrap w-100 @(i == 0 ? "active" : "")"
+                    type="button" role="tab" data-bs-toggle="tab" data-bs-target="#@id"
+                    aria-controls="@id" aria-selected="@(i == 0 ? "true" : "false")">@tab.Label</button>
+        </li>
+    }
+</ul>

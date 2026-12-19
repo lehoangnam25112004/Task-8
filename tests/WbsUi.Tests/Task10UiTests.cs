@@ -8,6 +8,111 @@ namespace WbsUi.Tests;
 
 public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
+    [Fact]
+    public async Task Index_OriginalLayoutPreservesFiltersPaginationAndActions()
+    {
+        var marker = "T10LIST-" + Guid.NewGuid().ToString("N")[..10];
+        var projectName = "Dự án " + string.Concat(Enumerable.Repeat("tên dài cần rút gọn trên bảng ", 5));
+        var area = "Khu vực " + string.Concat(Enumerable.Repeat("thi công có tên dài ", 5));
+        var today = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
+        int projectId;
+        await using (var db = fixture.OpenDb())
+        {
+            var author = await db.Users.SingleAsync(user => user.Email == fixture.Emails["Site Manager"]);
+            var project = new Project
+            {
+                ProjectCode = marker, Name = projectName, Status = ProjectStatus.InProgress,
+                StartDate = today.AddDays(-10), ExpectedEndDate = today.AddDays(30),
+                Members = [new ProjectMember { UserId = author.Id, IsActive = true }]
+            };
+            db.Projects.Add(project);
+            await db.SaveChangesAsync();
+            projectId = project.Id;
+            db.ConstructionLogs.AddRange(Enumerable.Range(0, 25).Select(index => new ConstructionLog
+            {
+                ProjectId = projectId, CreatedById = author.Id, LogCode = $"{marker}-{index:D2}",
+                LogDate = today.AddDays(-3), ShiftName = "Ca ngày", Weather = "Nắng",
+                SiteArea = area, Status = ConstructionLogStatus.Draft, IsLateEntry = index == 24,
+                CreatedAt = index == 24 ? DateTime.UtcNow : today.AddDays(-3).AddMinutes(index),
+                Activities = [new ConstructionLogActivity { ActivityDescription = "Công việc trên bảng" }],
+                Workforces = [new ConstructionLogWorkforce { RoleOrTrade = "Thợ xây", Headcount = 6 }]
+            }));
+            await db.SaveChangesAsync();
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Site Manager");
+        await page.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs?Filter.ProjectId={projectId}" +
+            $"&Filter.FromDate={today.AddDays(-3):yyyy-MM-dd}&Filter.ToDate={today:yyyy-MM-dd}" +
+            $"&Filter.Status=0&Filter.ShiftName={Uri.EscapeDataString("Ca ngày")}&Filter.Search={marker}");
+        var table = page.Locator("main .table-responsive > table");
+        Assert.Equal(new[] { "Mã nhật ký", "Dự án", "Ngày & ca", "Khu vực / thời tiết", "Nguồn lực", "Người lập", "Trạng thái", "Thao tác" },
+            await table.Locator("thead th").AllTextContentsAsync());
+        Assert.Equal(20, await table.Locator("tbody tr").CountAsync());
+        var first = table.Locator("tbody tr").First;
+        Assert.Contains("btn-success", await page.GetByRole(AriaRole.Link, new() { Name = "Tạo nhật ký" }).GetAttributeAsync("class"));
+        Assert.Contains("btn-primary", await first.GetByRole(AriaRole.Link, new() { Name = "Sửa", Exact = true }).GetAttributeAsync("class"));
+        Assert.Contains("returnUrl=", await first.GetByRole(AriaRole.Link, new() { Name = "Chi tiết", Exact = true }).GetAttributeAsync("href"));
+        Assert.Equal(0, await first.Locator("td").Nth(0).Locator(".badge").CountAsync());
+        Assert.Equal(2, await first.Locator("td").Nth(6).Locator(".badge").CountAsync());
+        await Assertions.Expect(first.Locator("td").Nth(6).Locator(".badge").Last).ToHaveTextAsync("Lập muộn");
+        await Assertions.Expect(first.Locator("td").Nth(0)).ToHaveTextAsync($"{marker}-24");
+        Assert.Equal($"{marker} - {projectName.TrimEnd()}", await first.Locator("td").Nth(1).InnerTextAsync());
+        Assert.Equal(fixture.Emails["Site Manager"], await first.Locator("td").Nth(5).InnerTextAsync());
+        var resources = first.Locator("td").Nth(4);
+        Assert.Contains("1 việc · 6 người", await resources.InnerTextAsync());
+        Assert.Contains("0 thiết bị · 0 vật tư · 0 tệp", await resources.InnerTextAsync());
+        Assert.Equal(1, await resources.Locator("br").CountAsync());
+        Assert.Contains(area.TrimEnd(), await first.Locator("td").Nth(3).InnerTextAsync());
+        Assert.Contains("Nắng", await first.Locator("td").Nth(3).InnerTextAsync());
+        Assert.Equal(0, await table.Locator(".text-truncate, colgroup").CountAsync());
+        Assert.Equal("rgb(255, 193, 7)", await first.Locator("td").Nth(6).Locator(".badge").Last
+            .EvaluateAsync<string>("badge => getComputedStyle(badge).backgroundColor"));
+        foreach (var width in new[] { 375, 1024, 1280, 1366, 1920 })
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            Assert.True(await table.EvaluateAsync<bool>(@"table => {
+                const rows = [...table.querySelectorAll('tbody tr')];
+                const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+                return getComputedStyle(table).tableLayout === 'auto' &&
+                    document.documentElement.scrollWidth <= window.innerWidth + 1 &&
+                    rows.every(row => row.cells.length === 8 &&
+                        [...row.cells].every(cell => cell.scrollWidth <= cell.clientWidth + 1 &&
+                            Math.abs(parseFloat(getComputedStyle(cell).fontSize) - rootSize) < .1 &&
+                            Math.abs(parseFloat(getComputedStyle(cell).paddingTop) - rootSize * .5) < .1) &&
+                        getComputedStyle(row.cells[0]).whiteSpace === 'nowrap' &&
+                        getComputedStyle(row.cells[7]).whiteSpace === 'nowrap');
+            }"), $"Original font size, cell padding or table layout changed at {width}px.");
+        }
+        Assert.True(await table.EvaluateAsync<bool>(@"table => {
+            const luminance = color => color.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number)
+                .map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+                .reduce((total, value, index) => total + value * [.2126, .7152, .0722][index], 0);
+            return [...table.querySelectorAll('.badge')].every(badge => {
+                const style = getComputedStyle(badge);
+                const text = luminance(style.color), background = luminance(style.backgroundColor);
+                return (Math.max(text, background) + .05) / (Math.min(text, background) + .05) >= 4.5;
+            });
+        }"), "Original status/late badge colors must retain readable text.");
+        var pagination = page.Locator(".table-pagination");
+        Assert.True((await pagination.BoundingBoxAsync())!.Y >= (await table.BoundingBoxAsync())!.Y + (await table.BoundingBoxAsync())!.Height);
+        await pagination.GetByRole(AriaRole.Link, new() { Name = "2", Exact = true }).ClickAsync();
+        Assert.Equal(5, await table.Locator("tbody tr").CountAsync());
+        await Assertions.Expect(pagination).ToContainTextAsync("Hiển thị 21–25 trên tổng 25 mục");
+        Assert.Equal(projectId.ToString(), await page.Locator("#Filter_ProjectId").InputValueAsync());
+        Assert.Equal(today.AddDays(-3).ToString("yyyy-MM-dd"), await page.Locator("#Filter_FromDate").InputValueAsync());
+        Assert.Equal(today.ToString("yyyy-MM-dd"), await page.Locator("#Filter_ToDate").InputValueAsync());
+        Assert.Equal("0", await page.Locator("#Filter_Status").InputValueAsync());
+        Assert.Equal("Ca ngày", await page.Locator("#Filter_ShiftName").InputValueAsync());
+        Assert.Equal(marker, await page.Locator("[name='Filter.Search']").InputValueAsync());
+        await page.Locator("[name='Filter.Search']").FillAsync(marker + "-missing");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm", Exact = true }).ClickAsync();
+        await Assertions.Expect(table.Locator("tbody")).ToContainTextAsync("Không tìm thấy dữ liệu phù hợp.");
+        Assert.Equal("8", await table.Locator("tbody td").GetAttributeAsync("colspan"));
+        await page.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc", Exact = true }).ClickAsync();
+        foreach (var selector in new[] { "#Filter_ProjectId", "#Filter_FromDate", "#Filter_ToDate", "#Filter_Status", "#Filter_ShiftName", "[name='Filter.Search']" })
+            Assert.Equal("", await page.Locator(selector).InputValueAsync());
+    }
+
     [Theory]
     [InlineData("Admin", true, false, false)]
     [InlineData("Project Director", true, false, false)]
@@ -80,7 +185,7 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             Assert.Contains("btn-primary", await print.GetAttributeAsync("class"));
             Assert.Contains("btn-secondary", await print.Locator("xpath=preceding-sibling::*[1]").GetAttributeAsync("class"));
             Assert.Equal("Quay lại", await print.Locator("xpath=preceding-sibling::*[1]").InnerTextAsync());
-            Assert.Equal(0, await print.Locator("xpath=following-sibling::*").CountAsync());
+            Assert.Contains("construction-log-header-actions", await print.Locator("xpath=..").GetAttributeAsync("class"));
         }
     }
 
@@ -93,6 +198,11 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await page.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Details/{log.Id}?activityKeyword=test#log-activities");
 
         var tabs = page.Locator("#construction-log-detail-tabs");
+        var actions = page.Locator(".construction-log-header-actions");
+        Assert.Equal(0, await actions.Locator(".badge, input:not([type=hidden])").CountAsync());
+        var status = page.Locator("#log-info .card-body > .col-md-3").Filter(new() { HasText = "Trạng thái" });
+        Assert.Equal("Nháp", (await status.Locator(".badge").InnerTextAsync()).Trim());
+        Assert.Equal(8, await page.Locator("#log-info .card-body > .col-md-3").CountAsync());
         Assert.Equal(new[] { "Thông tin nhật ký", "Công việc thi công", "Nhân lực & tổ đội",
             "Thiết bị thi công", "Vật tư", "Ảnh & tài liệu minh chứng", "Lịch sử kiểm toán" },
             await tabs.GetByRole(AriaRole.Tab).AllTextContentsAsync());
@@ -597,9 +707,38 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await sm.GetByRole(AriaRole.Button, new() { Name = "Gửi kiểm tra" }).ClickAsync();
         await CheckStatusAsync(log.Id, ConstructionLogStatus.Submitted);
         await se.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Details/{log.Id}");
-        Assert.Contains("btn-danger", await se.GetByRole(AriaRole.Button, new() { Name = "Yêu cầu chỉnh sửa" }).GetAttributeAsync("class"));
-        await se.Locator("input[placeholder='Lý do yêu cầu chỉnh sửa']").FillAsync("Bổ sung");
+        var actions = se.Locator(".construction-log-header-actions");
+        Assert.Equal(0, await actions.Locator(".badge, input:not([type=hidden])").CountAsync());
+        foreach (var width in new[] { 768, 1366 })
+        {
+            await se.SetViewportSizeAsync(width, 900);
+            Assert.True(await actions.Locator(".btn").EvaluateAllAsync<bool>(@"buttons => buttons.every(button => {
+                const style = getComputedStyle(button);
+                return button.classList.contains('text-white') && button.classList.contains('text-nowrap') &&
+                    button.classList.contains('w-auto') && style.color === 'rgb(255, 255, 255)' &&
+                    button.scrollWidth <= button.clientWidth + 1;
+            })"));
+            Assert.True(await se.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+        }
+        Assert.Contains("btn-danger", await actions.GetByRole(AriaRole.Button, new() { Name = "Yêu cầu chỉnh sửa" }).GetAttributeAsync("class"));
+        var revisionModal = se.Locator("#log-request-revision-modal");
+        await Assertions.Expect(revisionModal).Not.ToBeVisibleAsync();
         await se.GetByRole(AriaRole.Button, new() { Name = "Yêu cầu chỉnh sửa" }).ClickAsync();
+        await Assertions.Expect(revisionModal).ToBeVisibleAsync();
+        Assert.Equal("/ConstructionLogs/Workflow", await revisionModal.Locator("form").GetAttributeAsync("action"));
+        Assert.Equal(1, await revisionModal.Locator("input[name=__RequestVerificationToken]").CountAsync());
+        Assert.Equal("RequestRevision", await revisionModal.Locator("input[name=action]").InputValueAsync());
+        var sendRequest = revisionModal.GetByRole(AriaRole.Button, new() { Name = "Gửi yêu cầu", Exact = true });
+        var cancelRequest = revisionModal.GetByRole(AriaRole.Button, new() { Name = "Hủy", Exact = true });
+        Assert.Equal((await sendRequest.BoundingBoxAsync())!.Width, (await cancelRequest.BoundingBoxAsync())!.Width, 1);
+        var reason = revisionModal.Locator("input[name=reason]");
+        Assert.False(await reason.EvaluateAsync<bool>("input => input.validity.valid"));
+        await cancelRequest.ClickAsync();
+        await Assertions.Expect(revisionModal).Not.ToBeVisibleAsync();
+        await CheckStatusAsync(log.Id, ConstructionLogStatus.Submitted);
+        await actions.GetByRole(AriaRole.Button, new() { Name = "Yêu cầu chỉnh sửa" }).ClickAsync();
+        await reason.FillAsync("Bổ sung");
+        await sendRequest.ClickAsync();
         await CheckStatusAsync(log.Id, ConstructionLogStatus.RevisionRequired);
         await sm.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Details/{log.Id}");
         await sm.GetByRole(AriaRole.Button, new() { Name = "Gửi kiểm tra" }).ClickAsync();
@@ -617,9 +756,13 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         Assert.Equal(302, (await pmContext.APIRequest.PostAsync(fixture.BaseUrl + "/ConstructionLogs/Workflow",
             new() { Form = noReason, MaxRedirects = 0 })).Status);
         await CheckStatusAsync(log.Id, ConstructionLogStatus.Locked);
-        Assert.Contains("btn-danger", await pm.GetByRole(AriaRole.Button, new() { Name = "Mở lại" }).GetAttributeAsync("class"));
-        await pm.Locator("input[placeholder='Lý do mở lại hồ sơ']").FillAsync("Đính chính");
-        await pm.GetByRole(AriaRole.Button, new() { Name = "Mở lại" }).ClickAsync();
+        var reopenButton = pm.Locator(".construction-log-header-actions").GetByRole(AriaRole.Button, new() { Name = "Mở lại" });
+        Assert.Contains("btn-danger", await reopenButton.GetAttributeAsync("class"));
+        await reopenButton.ClickAsync();
+        var reopenModal = pm.Locator("#log-reopen-modal");
+        await Assertions.Expect(reopenModal).ToBeVisibleAsync();
+        await reopenModal.Locator("input[name=reason]").FillAsync("Đính chính");
+        await reopenModal.GetByRole(AriaRole.Button, new() { Name = "Mở lại", Exact = true }).ClickAsync();
         await CheckStatusAsync(log.Id, ConstructionLogStatus.RevisionRequired);
         await using var db = fixture.OpenDb();
         var history = await db.ConstructionLogHistories.Where(h => h.ConstructionLogId == log.Id).OrderBy(h => h.Id).ToListAsync();
@@ -630,11 +773,317 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
     }
 
     [Fact]
+    public async Task CreateTabs_PreserveInputsRowsFilesAndSelectedTab()
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Site Manager");
+        await page.GotoAsync(fixture.BaseUrl + "/ConstructionLogs/Create");
+        var form = page.Locator("#construction-log-create-form");
+        var tabs = form.Locator("#construction-log-create-tabs");
+        Assert.Equal(0, await form.Locator("form").CountAsync());
+        Assert.Equal(1, await form.Locator("input[name='__RequestVerificationToken']").CountAsync());
+        await Assertions.Expect(form.Locator("[data-valmsg-summary]")).Not.ToBeVisibleAsync();
+        Assert.Equal(new[] { "Thông tin chung", "Công việc thi công", "Nhân lực & tổ đội",
+            "Thiết bị thi công", "Vật tư", "Ảnh & tài liệu minh chứng" },
+            await tabs.GetByRole(AriaRole.Tab).AllTextContentsAsync());
+        foreach (var width in new[] { 375, 1024, 1366 })
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            Assert.True(await tabs.EvaluateAsync<bool>(@"nav => {
+                const bounds = [...nav.querySelectorAll('[role=tab]')].map(tab => tab.getBoundingClientRect());
+                return bounds.every(tab => Math.abs(tab.top - bounds[0].top) < 1) &&
+                    document.documentElement.scrollWidth <= window.innerWidth + 1;
+            }"), $"Create tabs overflow the page or wrap at {width}px.");
+        }
+        var save = form.GetByRole(AriaRole.Button, new() { Name = "Lưu bản nháp" });
+        Assert.Contains("text-white text-nowrap w-auto", await save.GetAttributeAsync("class"));
+        var titleBounds = await form.Locator("h1").BoundingBoxAsync();
+        var saveBounds = await save.BoundingBoxAsync();
+        Assert.True(Math.Abs(titleBounds!.Y - saveBounds!.Y) < 8);
+        await page.Locator("#Weather").FillAsync("Trời nắng");
+        await page.Locator("#WorkPerformed").FillAsync("Công việc đã nhập");
+        await tabs.GetByRole(AriaRole.Tab, new() { Name = "Công việc thi công", Exact = true }).ClickAsync();
+        var rows = form.Locator("[data-repeater='activities']");
+        await rows.Locator("[data-add-row]").ClickAsync();
+        await page.Locator("[name='Activities[1].ActivityDescription']").FillAsync("Dòng đã thêm");
+        await rows.Locator("[data-row]").First.Locator("[data-remove-row]").ClickAsync();
+        await tabs.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
+        await page.Locator("[data-evidence-files]").SetInputFilesAsync(new[]
+        {
+            new FilePayload { Name = "keep.png", MimeType = "image/png", Buffer = new byte[] { 1, 2, 3 } }
+        });
+        await page.Locator("[name='EvidenceCaptions[0]']").FillAsync("Mô tả đã nhập");
+        await tabs.GetByRole(AriaRole.Tab, new() { Name = "Thông tin chung" }).ClickAsync();
+        Assert.Equal("Trời nắng", await page.Locator("#Weather").InputValueAsync());
+        Assert.Equal("Công việc đã nhập", await page.Locator("#WorkPerformed").InputValueAsync());
+        await tabs.GetByRole(AriaRole.Tab, new() { Name = "Công việc thi công", Exact = true }).ClickAsync();
+        Assert.Equal("Dòng đã thêm", await page.Locator("[name='Activities[0].ActivityDescription']").InputValueAsync());
+        Assert.Equal(1, await rows.Locator("[data-row]").CountAsync());
+        await tabs.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
+        Assert.Equal("Mô tả đã nhập", await page.Locator("[name='EvidenceCaptions[0]']").InputValueAsync());
+        Assert.Equal("keep.png", await page.Locator("[data-evidence-status]").InnerTextAsync());
+        Assert.Equal(1, await page.Locator("[data-evidence-files]").EvaluateAsync<int>("input => input.files.length"));
+        Assert.EndsWith("#log-create-evidence", page.Url);
+        await page.ReloadAsync();
+        await Assertions.Expect(page.Locator("#log-create-evidence")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("[data-valmsg-summary]")).Not.ToBeVisibleAsync();
+        Assert.Equal(0, await form.Locator("[class*='btn-outline-']").CountAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FormTabs_ValidateAndFocusFieldsInOtherPanesWithoutPosting(bool editing)
+    {
+        var log = editing ? await SeedLogAsync(fixture.ActiveId, "Site Manager", ConstructionLogStatus.Draft) : null;
+        var path = editing ? $"/ConstructionLogs/Edit/{log!.Id}" : "/ConstructionLogs/Create";
+        var prefix = editing ? "log-edit" : "log-create";
+        var saveLabel = editing ? "Lưu thay đổi" : "Lưu bản nháp";
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Site Manager");
+        var posts = 0;
+        page.Request += (_, request) =>
+        {
+            if (request.Method == "POST" && request.Url.Contains(path))
+                posts++;
+        };
+        await page.GotoAsync(fixture.BaseUrl + path);
+        await page.Locator("#Weather").FillAsync("");
+        await page.Locator("#WorkPerformed").FillAsync("");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = saveLabel }).ClickAsync();
+        await Assertions.Expect(page.Locator("#Weather")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator($"#{prefix}-general")).ToBeVisibleAsync();
+        await Assertions.Expect(page.Locator("[data-valmsg-summary]")).ToContainTextAsync("Vui lòng");
+        await page.Locator("#Weather").FillAsync("Nắng");
+        await page.Locator("#WorkPerformed").FillAsync("Công việc");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Nhân lực & tổ đội" }).ClickAsync();
+        await page.Locator("[name='Workforces[0].Headcount']").FillAsync("0");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Vật tư", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = saveLabel }).ClickAsync();
+        await Assertions.Expect(page.Locator("[name='Workforces[0].Headcount']")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator($"#{prefix}-workforces")).ToBeVisibleAsync();
+        Assert.EndsWith($"#{prefix}-workforces", page.Url);
+        Assert.Equal(0, posts);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FormTabs_ServerErrorsOpenTheFieldPaneAndWorkerInputsRemainRestricted(bool editing)
+    {
+        var log = editing ? await SeedLogAsync(fixture.ActiveId, "Site Manager", ConstructionLogStatus.Draft) : null;
+        var path = editing ? $"/ConstructionLogs/Edit/{log!.Id}" : "/ConstructionLogs/Create";
+        var mode = editing ? "edit" : "create";
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Site Manager");
+        await page.GotoAsync(fixture.BaseUrl + path);
+        if (!editing) await page.Locator("#ProjectId").SelectOptionAsync(fixture.ActiveId.ToString());
+        await page.Locator("#Weather").FillAsync("Nắng");
+        await page.Locator("#WorkPerformed").FillAsync("Nội dung");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
+        var response = await page.RunAndWaitForResponseAsync(async () =>
+            await page.Locator($"#construction-log-{mode}-form").EvaluateAsync(@"form => {
+                const input = form.querySelector('[name=""Workforces[0].Headcount""]');
+                input.type = 'text';
+                input.value = 'không phải số';
+                form.submit();
+            }"), result => result.Request.Method == "POST" && result.Url.Contains(path));
+        Assert.Equal(200, response.Status);
+        await Assertions.Expect(page.Locator($"#construction-log-{mode}-form"))
+            .ToHaveAttributeAsync("data-error-fields", "[\"Workforces[0].Headcount\"]");
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        await Assertions.Expect(page.Locator("[name='Workforces[0].Headcount']")).ToBeFocusedAsync();
+        await Assertions.Expect(page.Locator("[data-valmsg-summary]")).ToBeVisibleAsync();
+        Assert.Equal("Nội dung", await page.Locator("#WorkPerformed").InputValueAsync());
+        Assert.EndsWith($"#log-{mode}-workforces", page.Url);
+
+        var workerLog = editing ? await SeedLogAsync(fixture.ActiveId, "Worker", ConstructionLogStatus.Draft) : null;
+        var workerPath = editing ? $"/ConstructionLogs/Edit/{workerLog!.Id}" : "/ConstructionLogs/Create";
+        await using var workerContext = await fixture.Browser.NewContextAsync();
+        var workerPage = await fixture.LoginAsync(workerContext, "Worker");
+        Assert.Equal(200, (await workerPage.GotoAsync(fixture.BaseUrl + workerPath))!.Status);
+        Assert.Equal(6, await workerPage.Locator($"#construction-log-{mode}-tabs [role=tab]").CountAsync());
+        await workerPage.GetByRole(AriaRole.Tab, new() { Name = "Thiết bị thi công", Exact = true }).ClickAsync();
+        await Assertions.Expect(workerPage.Locator($"#log-{mode}-equipments")).ToContainTextAsync("không được nhập");
+        Assert.Equal(0, await workerPage.Locator($"#log-{mode}-equipments input, #log-{mode}-equipments select").CountAsync());
+        await workerPage.GetByRole(AriaRole.Tab, new() { Name = "Vật tư", Exact = true }).ClickAsync();
+        await Assertions.Expect(workerPage.Locator($"#log-{mode}-materials")).ToContainTextAsync("không được nhập");
+        Assert.Equal(0, await workerPage.Locator($"#log-{mode}-materials input, #log-{mode}-materials select").CountAsync());
+    }
+
+    [Fact]
+    public async Task EditTabs_PreserveExistingRowsFilesAndBindingAcrossTabs()
+    {
+        var log = await SeedLogAsync(fixture.ActiveId, "Site Manager", ConstructionLogStatus.Draft);
+        var directory = Path.Combine(fixture.StorageRoot, "App_Data", "ConstructionLogs");
+        Directory.CreateDirectory(directory);
+        var storage = $"t10-edit-{Guid.NewGuid():N}.pdf";
+        var path = Path.Combine(directory, storage);
+        await File.WriteAllBytesAsync(path, "%PDF-test-edit"u8.ToArray());
+        try
+        {
+            int attachmentId;
+            await using (var db = fixture.OpenDb())
+            {
+                var entity = await db.ConstructionLogs.SingleAsync(item => item.Id == log.Id);
+                entity.AttachmentFileName = "demo-site.pdf";
+                entity.AttachmentStorageName = storage;
+                db.Set<ConstructionLogActivity>().AddRange(
+                    new ConstructionLogActivity { ConstructionLogId = log.Id, ActivityDescription = "Dòng một" },
+                    new ConstructionLogActivity { ConstructionLogId = log.Id, ActivityDescription = "Dòng hai" });
+                db.Set<ConstructionLogWorkforce>().Add(new ConstructionLogWorkforce
+                {
+                    ConstructionLogId = log.Id, RoleOrTrade = "Thợ xây", Headcount = 3
+                });
+                var attachment = new ConstructionLogAttachment
+                {
+                    ConstructionLogId = log.Id, FileName = "existing.pdf", StorageName = storage,
+                    ContentType = "application/pdf", FileSize = new FileInfo(path).Length, UploadedById = entity.CreatedById
+                };
+                db.ConstructionLogAttachments.Add(attachment);
+                await db.SaveChangesAsync();
+                attachmentId = attachment.Id;
+            }
+            await using var context = await fixture.Browser.NewContextAsync();
+            var page = await fixture.LoginAsync(context, "Site Manager");
+            await page.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Edit/{log.Id}#log-edit-workforces");
+            await Assertions.Expect(page.Locator("#log-edit-workforces")).ToBeVisibleAsync();
+            Assert.Equal("3", await page.Locator("[name='Workforces[0].Headcount']").InputValueAsync());
+            await page.ReloadAsync();
+            await Assertions.Expect(page.Locator("#log-edit-workforces")).ToBeVisibleAsync();
+            var form = page.Locator("#construction-log-edit-form");
+            var tabs = form.Locator("[data-construction-log-tabs]");
+            Assert.Equal(6, await tabs.GetByRole(AriaRole.Tab).CountAsync());
+            Assert.Equal(0, await form.Locator("form").CountAsync());
+            Assert.Equal(1, await form.Locator("input[name='__RequestVerificationToken']").CountAsync());
+            await Assertions.Expect(form.Locator("[data-valmsg-summary]")).Not.ToBeVisibleAsync();
+            foreach (var width in new[] { 375, 1024, 1366 })
+            {
+                await page.SetViewportSizeAsync(width, 900);
+                Assert.True(await tabs.EvaluateAsync<bool>(@"nav => {
+                    const bounds = [...nav.querySelectorAll('[role=tab]')].map(tab => tab.getBoundingClientRect());
+                    return bounds.every(tab => Math.abs(tab.top - bounds[0].top) < 1) &&
+                        getComputedStyle(nav).overflowY === 'hidden' &&
+                        [...nav.children].every(item => getComputedStyle(item).flexGrow === '0') &&
+                        document.documentElement.scrollWidth <= window.innerWidth + 1;
+                }"), $"Edit tabs overflow the page or wrap at {width}px.");
+            }
+            await tabs.GetByRole(AriaRole.Tab, new() { Name = "Thông tin chung" }).ClickAsync();
+            Assert.Equal(fixture.ActiveId.ToString(), await page.Locator("#ProjectId").InputValueAsync());
+            Assert.Equal("hidden", await page.Locator("#ProjectId").GetAttributeAsync("type"));
+            await Assertions.Expect(page.Locator("#log-edit-general input[readonly]").First).ToBeVisibleAsync();
+            var rowVersion = await page.Locator("#RowVersion").InputValueAsync();
+            await page.Locator("#WorkPerformed").FillAsync("Đã sửa từ các tab");
+            var save = form.GetByRole(AriaRole.Button, new() { Name = "Lưu thay đổi" });
+            Assert.Contains("text-white text-nowrap w-auto", await save.GetAttributeAsync("class"));
+            var titleBounds = await form.Locator("h1").BoundingBoxAsync();
+            var saveBounds = await save.BoundingBoxAsync();
+            Assert.True(Math.Abs(titleBounds!.Y - saveBounds!.Y) < 8);
+            await tabs.GetByRole(AriaRole.Tab, new() { Name = "Công việc thi công", Exact = true }).ClickAsync();
+            var activities = form.Locator("[data-repeater='activities']");
+            Assert.Equal(2, await activities.Locator("[data-row]").CountAsync());
+            await activities.Locator("[data-add-row]").ClickAsync();
+            await page.Locator("[name='Activities[2].ActivityDescription']").FillAsync("Đã thêm");
+            await activities.Locator("[data-row]").First.Locator("[data-remove-row]").ClickAsync();
+            await page.Locator("[name='Activities[0].ActivityDescription']").FillAsync("Đã sửa");
+            await tabs.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
+            await Assertions.Expect(page.Locator("label[for='RemoveLegacyAttachment']")).ToContainTextAsync("demo-site.pdf");
+            var attachmentRow = page.Locator("#log-edit-evidence li")
+                .Filter(new() { Has = page.Locator($"input[name='RemovedAttachmentIds'][value='{attachmentId}']") });
+            var fileName = attachmentRow.Locator("span.text-body");
+            await Assertions.Expect(fileName).ToHaveTextAsync("existing.pdf");
+            Assert.Equal(0, await attachmentRow.GetByRole(AriaRole.Link, new() { Name = "existing.pdf" }).CountAsync());
+            Assert.Equal("none", await fileName.EvaluateAsync<string>("element => getComputedStyle(element).textDecorationLine"));
+            var currentUrl = page.Url;
+            await fileName.ClickAsync();
+            Assert.Equal(currentUrl, page.Url);
+            var preview = attachmentRow.GetByRole(AriaRole.Link, new() { Name = "Xem trước", Exact = true });
+            Assert.Contains("btn-primary btn-sm text-white text-nowrap w-auto", await preview.GetAttributeAsync("class"));
+            Assert.Equal("_blank", await preview.GetAttributeAsync("target"));
+            Assert.Equal("noopener", await preview.GetAttributeAsync("rel"));
+            var previewUrl = await preview.GetAttributeAsync("href");
+            Assert.Contains($"/ConstructionLogs/Attachment/{log.Id}", previewUrl);
+            Assert.Contains($"attachmentId={attachmentId}", previewUrl);
+            Assert.DoesNotContain("download=", previewUrl);
+            Assert.Equal(200, (await context.APIRequest.GetAsync(fixture.BaseUrl + previewUrl)).Status);
+            Assert.Equal(200, (await context.APIRequest.GetAsync(fixture.BaseUrl + previewUrl + "&download=true")).Status);
+            Assert.True(await attachmentRow.EvaluateAsync<bool>(@"row => {
+                const name = row.querySelector('span').getBoundingClientRect();
+                const preview = row.querySelector('a').getBoundingClientRect();
+                const checkbox = row.querySelector('label').getBoundingClientRect();
+                return Math.abs(name.top + name.height / 2 - preview.top - preview.height / 2) < 2 &&
+                    Math.abs(preview.top + preview.height / 2 - checkbox.top - checkbox.height / 2) < 2;
+            }"));
+            await page.Locator($"input[name='RemovedAttachmentIds'][value='{attachmentId}']").CheckAsync();
+            await page.Locator("[data-evidence-files]").SetInputFilesAsync(new FilePayload
+            {
+                Name = "added.png", MimeType = "image/png",
+                Buffer = new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }
+            });
+            await page.Locator("[name='EvidenceCaptions[0]']").FillAsync("Ảnh bổ sung");
+            await tabs.GetByRole(AriaRole.Tab, new() { Name = "Thông tin chung" }).ClickAsync();
+            Assert.Equal("Đã sửa từ các tab", await page.Locator("#WorkPerformed").InputValueAsync());
+            Assert.Equal(rowVersion, await page.Locator("#RowVersion").InputValueAsync());
+            await tabs.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
+            await Assertions.Expect(page.Locator($"input[name='RemovedAttachmentIds'][value='{attachmentId}']")).ToBeCheckedAsync();
+            Assert.Equal("Ảnh bổ sung", await page.Locator("[name='EvidenceCaptions[0]']").InputValueAsync());
+            Assert.Equal("added.png", await page.Locator("[data-evidence-status]").InnerTextAsync());
+            Assert.Equal(0, await form.Locator("[class*='btn-outline-']").CountAsync());
+            await save.ClickAsync();
+            Assert.Contains($"/ConstructionLogs/Details/{log.Id}", page.Url);
+            await using var verify = fixture.OpenDb();
+            var saved = await verify.ConstructionLogs.Include(item => item.Activities)
+                .Include(item => item.Workforces).Include(item => item.Attachments).SingleAsync(item => item.Id == log.Id);
+            Assert.Equal("Đã sửa từ các tab", saved.WorkPerformed);
+            Assert.Equal(new[] { "Đã sửa", "Đã thêm" }, saved.Activities.OrderBy(item => item.Id).Select(item => item.ActivityDescription));
+            Assert.Equal(3, Assert.Single(saved.Workforces).Headcount);
+            Assert.Equal(storage, saved.AttachmentStorageName);
+            var added = Assert.Single(saved.Attachments);
+            Assert.Equal("added.png", added.FileName);
+            Assert.Equal("Ảnh bổ sung", added.Caption);
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("Worker")]
+    [InlineData("Materials Staff")]
+    public async Task EditTabs_RestrictedRolesCanSaveWithoutValidatingHiddenFields(string role)
+    {
+        var log = await SeedLogAsync(fixture.ActiveId, role == "Worker" ? "Worker" : "Site Manager", ConstructionLogStatus.Draft);
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, role);
+        Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Edit/{log.Id}"))!.Status);
+        Assert.Equal("hidden", await page.Locator("#Weather").GetAttributeAsync("type"));
+        if (role == "Worker")
+            await page.Locator("#WorkPerformed").FillAsync("Công nhân đã cập nhật");
+        else
+        {
+            Assert.Equal("hidden", await page.Locator("#WorkPerformed").GetAttributeAsync("type"));
+            await page.Locator("#MaterialsUsed").FillAsync("Vật tư đã cập nhật");
+        }
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Vật tư", Exact = true }).ClickAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu thay đổi" }).ClickAsync();
+        Assert.Contains($"/ConstructionLogs/Details/{log.Id}", page.Url);
+        await using var db = fixture.OpenDb();
+        var saved = await db.ConstructionLogs.SingleAsync(item => item.Id == log.Id);
+        Assert.Equal("Nắng", saved.Weather);
+        Assert.Equal(role == "Worker" ? "Công nhân đã cập nhật" : "Kiểm thử giao diện", saved.WorkPerformed);
+        if (role == "Materials Staff") Assert.Equal("Vật tư đã cập nhật", saved.MaterialsUsed);
+    }
+
+    [Fact]
     public async Task DynamicRows_RemovingFirstKeepsConsecutiveModelIndices()
     {
         await using var context = await fixture.Browser.NewContextAsync();
         var page = await fixture.LoginAsync(context, "Site Manager");
         await page.GotoAsync(fixture.BaseUrl + "/ConstructionLogs/Create");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Công việc thi công", Exact = true }).ClickAsync();
         var section = page.Locator("[data-repeater='activities']");
         await section.Locator("[data-add-row]").ClickAsync();
         await section.Locator("[data-add-row]").ClickAsync();
@@ -727,6 +1176,7 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await using var context = await fixture.Browser.NewContextAsync();
             var page = await fixture.LoginAsync(context, "Site Manager");
             await page.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Edit/{log.Id}");
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
             await page.Locator("#ProjectDocumentIds").SelectOptionAsync(documentId.ToString());
             await page.GetByRole(AriaRole.Button, new() { Name = "Lưu thay đổi" }).ClickAsync();
             Assert.True(page.Url.Contains("/ConstructionLogs/Details/", StringComparison.OrdinalIgnoreCase),
@@ -745,6 +1195,7 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             Assert.Equal(200, download.Status);
             Assert.Equal(content, await download.BodyAsync());
             await page.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Edit/{log.Id}");
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
             await page.Locator($"input[name='RemovedAttachmentIds'][value='{attachmentId}']").CheckAsync();
             await page.GetByRole(AriaRole.Button, new() { Name = "Lưu thay đổi" }).ClickAsync();
             await using var verify = fixture.OpenDb();
@@ -914,6 +1365,7 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await page.Locator("#SiteArea").FillAsync(marker);
             await page.Locator("#Weather").FillAsync("Nắng");
             await page.Locator("#WorkPerformed").FillAsync(marker);
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Công việc thi công", Exact = true }).ClickAsync();
             var activities = page.Locator("[data-repeater='activities']");
             await activities.Locator("[data-add-row]").ClickAsync();
             await activities.Locator("[data-add-row]").ClickAsync();
@@ -921,12 +1373,14 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await page.Locator("[name='Activities[1].ActivityDescription']").FillAsync("Việc một");
             await page.Locator("[name='Activities[2].ActivityDescription']").FillAsync("Việc hai");
             await activities.Locator("[data-row]").First.Locator("[data-remove-row]").ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Nhân lực & tổ đội" }).ClickAsync();
             var workforces = page.Locator("[data-repeater='workforces']");
             await workforces.Locator("[data-add-row]").ClickAsync();
             await workforces.Locator("[data-add-row]").ClickAsync();
             await page.Locator("[name='Workforces[1].RoleOrTrade']").FillAsync("Thợ một");
             await page.Locator("[name='Workforces[2].RoleOrTrade']").FillAsync("Thợ hai");
             await workforces.Locator("[data-row]").First.Locator("[data-remove-row]").ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Thiết bị thi công", Exact = true }).ClickAsync();
             var equipments = page.Locator("[data-repeater='equipments']");
             await equipments.Locator("[data-add-row]").ClickAsync();
             await page.Locator("[name='Equipments[1].EquipmentAssignmentId']").SelectOptionAsync(assignmentId.ToString());
@@ -934,11 +1388,13 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await page.Locator("[name='Equipments[1].ConditionStatus']").SelectOptionAsync(new SelectOptionValue { Label = "Hỏng dừng ca" });
             await page.Locator("[name='Equipments[1].StopReason']").FillAsync("Mất nguồn");
             await equipments.Locator("[data-row]").First.Locator("[data-remove-row]").ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Vật tư", Exact = true }).ClickAsync();
             var materials = page.Locator("[data-repeater='materials']");
             await materials.Locator("[data-add-row]").ClickAsync();
             await page.Locator("[name='Materials[1].MaterialId']").SelectOptionAsync(materialId.ToString());
             await page.Locator("[name='Materials[1].QuantityUsed']").FillAsync("50");
             await materials.Locator("[data-row]").First.Locator("[data-remove-row]").ClickAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Ảnh & tài liệu minh chứng" }).ClickAsync();
             var png = new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a };
             await page.Locator("[data-evidence-files]").SetInputFilesAsync(new[]
             {
@@ -949,6 +1405,7 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await page.Locator("[name='EvidenceCaptions[1]']").FillAsync("Ảnh một");
             await page.Locator("[name='EvidenceCaptions[2]']").FillAsync("Ảnh hai");
             await page.Locator("[data-evidence-captions] button").First.ClickAsync();
+            Assert.Equal("Đã chọn 2 tệp", await page.Locator("[data-evidence-status]").InnerTextAsync());
             await page.GetByRole(AriaRole.Button, new() { Name = "Lưu bản nháp" }).ClickAsync();
             await using var verify = fixture.OpenDb();
             var log = await verify.ConstructionLogs.Include(l => l.Activities).Include(l => l.Workforces)

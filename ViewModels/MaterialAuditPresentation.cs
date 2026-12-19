@@ -18,7 +18,7 @@ public static class MaterialAuditPresentation
     {
         "Material" => "Vật tư",
         "MaterialRequest" => "Phiếu yêu cầu vật tư",
-        _ => value
+        _ => Helpers.UiDisplay.Field(value)
     };
 
     public static string ActionLabel(string value) => value switch
@@ -33,7 +33,7 @@ public static class MaterialAuditPresentation
         "ApproveRequest" => "Duyệt phiếu",
         "RejectRequest" => "Từ chối phiếu",
         "IssueRequest" => "Xuất vật tư",
-        _ => value
+        _ => Helpers.UiDisplay.Action(value)
     };
 
     public static string Summarize(string action, string detail)

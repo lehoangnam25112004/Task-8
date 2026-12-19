@@ -33,7 +33,7 @@ public sealed class MaintenanceReportExportService
     private static string[] Values(CostReportViewModel report, CostReportMaintenance item) =>
     [
         item.PerformedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-        item.EquipmentCode, item.EquipmentName, item.MaintenanceType,
+        item.EquipmentCode, item.EquipmentName, ConstructionProjectManagement.Helpers.UiDisplay.Category(item.MaintenanceType),
         item.Cost.ToString(CultureInfo.InvariantCulture), report.CurrencyCode
     ];
 

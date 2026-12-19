@@ -79,11 +79,11 @@ public sealed class BudgetController(ApplicationDbContext db, ProjectCostService
         {
             new TableFilter("historyAction", "Thao tác", historyAction,
                 new[] { new TableFilterOption("", "Tất cả thao tác") }
-                    .Concat(actions.Select(action => new TableFilterOption(action, action))).ToArray())
+                    .Concat(actions.Select(action => new TableFilterOption(action, Helpers.UiDisplay.Action(action)))).ToArray())
         };
         ViewBag.History = PagedTableViewModel<BudgetHistoryReadViewModel>.FromVisible(
             audit.Where(row => string.IsNullOrEmpty(historyAction) || row.Action == historyAction),
-            historyKeyword, historyPage, row => [row.Action, row.ActorName, row.CreatedAt.ToString(), row.Reason],
+            historyKeyword, historyPage, row => [row.Action, Helpers.UiDisplay.Action(row.Action), row.ActorName, row.CreatedAt.ToString(), row.Reason],
             "historyKeyword", "historyPage", "budget-history", filters);
         return View(entry);
     }

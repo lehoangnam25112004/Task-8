@@ -30,8 +30,9 @@
                 form.dispatchEvent(new Event('handover:editor-ready', { bubbles: true }));
                 bootstrap.Modal.getOrCreateInstance(editModal).show(edit);
             } catch (reason) {
+                console.error('Lỗi mở biểu mẫu chỉnh sửa bàn giao:', reason);
                 error.className = 'alert alert-danger';
-                error.textContent = `Không thể mở biểu mẫu chỉnh sửa (${reason.message}). Vui lòng thử lại.`;
+                error.textContent = `Không thể mở biểu mẫu chỉnh sửa (${window.uiErrorMessage(reason)}). Vui lòng thử lại.`;
                 error.hidden = false;
             } finally {
                 delete edit.dataset.loading;
@@ -82,7 +83,7 @@
                 const text = entry.querySelector('[data-filter-text]') || entry;
                 const match = selects.every(select => !select.value ||
                     entry.getAttribute(`data-filter-${select.dataset.filterKey}`) === select.value) &&
-                    normalize(text.textContent).includes(term);
+                    normalize(text.textContent + ' ' + (entry.dataset.filterAction || '')).includes(term);
                 entry.hidden = !match;
                 if (match) visible++;
             });

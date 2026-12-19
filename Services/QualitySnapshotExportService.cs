@@ -1,6 +1,7 @@
 using System.Globalization;
 using ClosedXML.Excel;
 using ConstructionProjectManagement.ViewModels;
+using ConstructionProjectManagement.Models;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -35,17 +36,17 @@ public sealed class QualitySnapshotExportService
         {
             var code = project.Report.ProjectCode;
             foreach (var incident in project.Report.Incidents)
-                yield return [code, "Sự cố", "", incident.Title, Date(incident.OccurredAtUtc), incident.Status.ToString()];
+                yield return [code, "Sự cố", "", incident.Title, Date(incident.OccurredAtUtc), incident.Status.DisplayName()];
             foreach (var rfi in project.Report.Rfis)
-                yield return [code, "RFI", "", rfi.Subject, Date(rfi.CreatedAtUtc), rfi.Status.ToString()];
+                yield return [code, "RFI", "", rfi.Subject, Date(rfi.CreatedAtUtc), rfi.Status.DisplayName()];
             foreach (var group in project.Report.Inspections)
             {
                 if (group.Latest is not null)
-                    yield return [code, "Kiểm tra mới nhất", group.TaskTitle, "", Date(group.Latest.RequestedAtUtc), group.Latest.Result.ToString()];
+                    yield return [code, "Kiểm tra mới nhất", group.TaskTitle, "", Date(group.Latest.RequestedAtUtc), group.Latest.Result.DisplayName()];
                 else
                     yield return [code, "Kiểm tra mới nhất", group.TaskTitle, "", "", "Không thể hiển thị theo quyền"];
                 foreach (var inspection in group.History)
-                    yield return [code, "Lịch sử kiểm tra", group.TaskTitle, "", Date(inspection.RequestedAtUtc), inspection.Result.ToString()];
+                    yield return [code, "Lịch sử kiểm tra", group.TaskTitle, "", Date(inspection.RequestedAtUtc), inspection.Result.DisplayName()];
             }
         }
     }

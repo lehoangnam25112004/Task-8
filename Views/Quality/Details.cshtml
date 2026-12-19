@@ -105,7 +105,7 @@
     @if (responses.Items.Count == 0) { <p>Không tìm thấy dữ liệu phù hợp.</p> }
     @foreach(var response in responses.Items)
     {
-        <section class="card card-body mb-2"><h3 class="h6">Phiên bản @response.RevisionNo · @response.ActorDisplayName · @QualityTime.Display(response.RespondedAt) @(response.IsAccepted ? "· Đã chấp nhận" : "") @(response.IsLegacy ? "· Dữ liệu legacy" : "")</h3><p class="text-break" style="white-space: pre-wrap">@response.ResponseText</p></section>
+        <section class="card card-body mb-2"><h3 class="h6">Phiên bản @response.RevisionNo · @response.ActorDisplayName · @QualityTime.Display(response.RespondedAt) @(response.IsAccepted ? "· Đã chấp nhận" : "") @(response.IsLegacy ? "· Dữ liệu cũ" : "")</h3><p class="text-break" style="white-space: pre-wrap">@response.ResponseText</p></section>
     }
     </div>
     <partial name="_TablePagination" model="responses.Pagination" />
@@ -153,10 +153,10 @@
     }
     @if(Model.Access.CanPrint(inspection) && inspection.Result == InspectionResult.Passed && Model.IsLatest)
     {
-        @if(inspection.AcceptedAt.HasValue){<a asp-action="Print" asp-route-id="@inspection.Id" class="btn btn-outline-primary" target="_blank" rel="noopener">In / Xuất PDF biên bản A4</a>}
+        @if(inspection.AcceptedAt.HasValue){<a asp-action="Print" asp-route-id="@inspection.Id" class="btn btn-primary text-white text-nowrap w-auto" target="_blank" rel="noopener">In / Xuất PDF biên bản A4</a>}
         else if(Model.Access.CanAccept(inspection))
         {
-            <form asp-action="AcceptInspection" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><label class="form-label">Biên bản đã phê duyệt và liên kết</label><select name="DocumentVersionId" class="form-select mb-2" required><option value="">-- Chọn biên bản --</option>@foreach(var link in Model.Documents.Where(item => item.DocumentVersion.ApprovalStatus == DocumentApprovalStatus.Approved)){<option value="@link.DocumentVersionId">@link.ProjectDocument.DocumentCode / v@link.DocumentVersion.VersionNumber</option>}</select><textarea name="Note" maxlength="4000" class="form-control mb-2" placeholder="Nội dung nghiệm thu / lý do ngoại lệ với Admin"></textarea><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Xác nhận nghiệm thu chính thức", ["QualityActionColor"] = "success" }' /></form>
+            <form asp-action="AcceptInspection" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><label class="form-label">Biên bản đã phê duyệt và liên kết</label><select name="DocumentVersionId" class="form-select mb-2" required><option value="">-- Chọn biên bản --</option>@foreach(var link in Model.Documents.Where(item => item.DocumentVersion.ApprovalStatus == DocumentApprovalStatus.Approved)){<option value="@link.DocumentVersionId">@link.ProjectDocument.DocumentCode / v@link.DocumentVersion.VersionNumber</option>}</select><textarea name="Note" maxlength="4000" class="form-control mb-2" placeholder="Nội dung nghiệm thu / lý do ngoại lệ với quản trị viên"></textarea><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Xác nhận nghiệm thu chính thức", ["QualityActionColor"] = "success" }' /></form>
         }
     }
     </section>

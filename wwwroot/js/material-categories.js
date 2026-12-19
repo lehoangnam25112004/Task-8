@@ -22,7 +22,8 @@
             placeholder.innerHTML = await response.text();
             bootstrap.Modal.getOrCreateInstance(placeholder.firstElementChild).show();
         } catch (error) {
-            showError(error.message);
+            console.error('Lỗi tải biểu mẫu nhóm vật tư:', error);
+            showError(window.uiErrorMessage(error));
         }
     });
     document.addEventListener('submit', async event => {
@@ -49,13 +50,15 @@
             if (modal) bootstrap.Modal.getInstance(modal).hide();
             refresh();
         } catch (error) {
+            console.error('Lỗi cập nhật nhóm vật tư:', error);
+            const message = window.uiErrorMessage(error);
             const validation = form.closest('.modal')?.querySelector('[data-valmsg-summary]');
             if (validation) {
                 validation.classList.remove('validation-summary-valid');
                 validation.classList.add('validation-summary-errors');
-                validation.textContent = error.message;
+                validation.textContent = message;
             }
-            else showError(error.message);
+            else showError(message);
         } finally {
             submit.disabled = false;
         }

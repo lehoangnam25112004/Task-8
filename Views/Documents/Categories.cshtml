@@ -34,7 +34,7 @@
                 <tr>
                     <td>@category.Code</td>
                     <td>
-                        <div class="fw-semibold">@category.Name</div>
+                        <div class="fw-semibold">@UiDisplay.Category(category.Name)</div>
                         @if (!string.IsNullOrWhiteSpace(category.Description))
                         {
                             <div class="small text-muted">@category.Description</div>
@@ -49,7 +49,7 @@
                             @Html.AntiForgeryToken()
                             <input type="hidden" name="id" value="@category.Id" />
                             <input type="hidden" name="isActive" value="@(!category.IsActive)" />
-                            <button class="btn btn-sm btn-outline-secondary" type="submit">
+                            <button class="btn btn-sm btn-secondary text-white text-nowrap w-auto" type="submit">
                                 @(category.IsActive ? "Ngừng" : "Kích hoạt")
                             </button>
                         </form>

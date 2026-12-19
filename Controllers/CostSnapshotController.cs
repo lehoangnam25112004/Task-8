@@ -138,16 +138,16 @@ public sealed class CostSnapshotController(ApplicationDbContext db, CostSnapshot
                 (!string.IsNullOrEmpty(expenseStatus) && expenseStatus != "Legacy" &&
                  !Enum.GetNames<ExpenseStatus>().Contains(expenseStatus, StringComparer.Ordinal)))
                 return BadRequest("Bộ lọc báo cáo chi phí không hợp lệ.");
-            var categoryFilter = TableFilter.FromValues(prefix + "CategoriesFilter", "Danh mục", category, report.Categories.Select(row => row.Category));
-            var maintenanceFilter = TableFilter.FromValues(prefix + "MaintenanceType", "Loại bảo trì", maintenanceType, report.Maintenance.Select(row => row.MaintenanceType));
-            var expenseCategoryFilter = TableFilter.FromValues(prefix + "ExpensesCategory", "Danh mục", expenseCategory, report.Expenses.Select(row => row.Category));
+            var categoryFilter = TableFilter.FromValues(prefix + "CategoriesFilter", "Danh mục", category, report.Categories.Select(row => row.Category), Helpers.UiDisplay.Category);
+            var maintenanceFilter = TableFilter.FromValues(prefix + "MaintenanceType", "Loại bảo trì", maintenanceType, report.Maintenance.Select(row => row.MaintenanceType), Helpers.UiDisplay.Category);
+            var expenseCategoryFilter = TableFilter.FromValues(prefix + "ExpensesCategory", "Danh mục", expenseCategory, report.Expenses.Select(row => row.Category), Helpers.UiDisplay.Category);
             var workItemOptions = report.WorkItems.Select(row => new TableFilterOption(row.Id.ToString(), $"{row.Code} - {row.Name}")).ToList();
             if (!string.IsNullOrEmpty(workItem) && !workItemOptions.Any(option => option.Value == workItem))
                 workItemOptions.Add(new TableFilterOption(workItem, $"Hạng mục #{workItem}"));
             var workItemFilter = new TableFilter(prefix + "WorkItemsFilter", "Hạng mục WBS", workItem,
                 new[] { new TableFilterOption("", "Tất cả hạng mục") }.Concat(workItemOptions).ToArray());
             var statusFilter = new TableFilter(prefix + "ExpensesStatus", "Trạng thái", expenseStatus,
-                new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Legacy") }
+                new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Dữ liệu cũ") }
                     .Concat(Enum.GetValues<ExpenseStatus>().Select(value => new TableFilterOption(value.ToString(), value.DisplayName()))).ToArray());
             if (!PagedTableViewModel<CostReportCategory>.TryFromQuery(
                     report.Categories.Where(row => string.IsNullOrEmpty(category) || row.Category == category), Request.Query,
@@ -166,7 +166,8 @@ public sealed class CostSnapshotController(ApplicationDbContext db, CostSnapshot
                 !PagedTableViewModel<CostReportMaintenance>.TryFromQuery(
                     report.Maintenance.Where(row => string.IsNullOrEmpty(maintenanceType) || row.MaintenanceType == maintenanceType), Request.Query,
                     prefix + "Maintenance", prefix + "-maintenance", row => [row.EquipmentCode, row.EquipmentName,
-                        row.PerformedAt.ToString("dd/MM/yyyy"), row.MaintenanceType, row.Cost.ToString("N2")], out var maintenance, [maintenanceFilter]))
+                        row.PerformedAt.ToString("dd/MM/yyyy"), row.MaintenanceType, Helpers.UiDisplay.Category(row.MaintenanceType),
+                        row.Cost.ToString("N2")], out var maintenance, [maintenanceFilter]))
                 return BadRequest("Trang báo cáo chi phí không hợp lệ.");
             tables.Add(project.ProjectId, new CostSnapshotTables(categories, workItems, expenses, maintenance));
         }

@@ -306,7 +306,7 @@ public sealed class QualityService(ApplicationDbContext dbContext,
         if (model.RowVersion != rfi.RowVersion) return (false, Conflict);
         if (rfi.Status == RfiStatus.Closed) return (false, "RFI đã đóng, không được thay đổi.");
         if (access.IsAdmin && model.Action is RfiActionType.Close or RfiActionType.Clarify &&
-            string.IsNullOrWhiteSpace(model.Note)) return (false, "Admin phải ghi lý do xử lý ngoại lệ.");
+            string.IsNullOrWhiteSpace(model.Note)) return (false, "Quản trị viên phải ghi lý do xử lý ngoại lệ.");
         var before = rfi.Status;
         switch (model.Action)
         {
@@ -387,7 +387,7 @@ public sealed class QualityService(ApplicationDbContext dbContext,
         if (model.RowVersion != inspection.RowVersion) return (false, Conflict);
         if (inspection.AcceptedAt.HasValue) return (false, "Biên bản đã được nghiệm thu; không được xác nhận lại.");
         if (!await IsLatestAsync(inspection, cancellationToken)) return (false, "Chỉ được nghiệm thu yêu cầu kiểm tra mới nhất đã đạt.");
-        if (access.IsAdmin && string.IsNullOrWhiteSpace(model.Note)) return (false, "Admin phải ghi lý do nghiệm thu ngoại lệ.");
+        if (access.IsAdmin && string.IsNullOrWhiteSpace(model.Note)) return (false, "Quản trị viên phải ghi lý do nghiệm thu ngoại lệ.");
         if (await dbContext.PunchListItems.AnyAsync(item =>
             item.InspectionRequestId == id && item.Status != PunchListStatus.Verified, cancellationToken))
             return (false, "Còn đầu việc khắc phục chưa được xác minh.");

@@ -32,8 +32,8 @@ public sealed class AccountEditViewModel
     [Display(Name = "Tên đăng nhập")]
     public string UserName { get; set; } = string.Empty;
 
-    [EmailAddress(ErrorMessage = "Email không hợp lệ.")]
-    [Display(Name = "Email")]
+    [EmailAddress(ErrorMessage = "Địa chỉ thư điện tử không hợp lệ.")]
+    [Display(Name = "Thư điện tử")]
     public string? Email { get; set; }
 
     [Display(Name = "Vai trò")]
@@ -54,7 +54,7 @@ public sealed class ProfileViewModel
     [Display(Name = "Họ và tên")]
     public string FullName { get; set; } = string.Empty;
 
-    [EmailAddress(ErrorMessage = "Email không hợp lệ.")]
-    [Display(Name = "Email")]
+    [EmailAddress(ErrorMessage = "Địa chỉ thư điện tử không hợp lệ.")]
+    [Display(Name = "Thư điện tử")]
     public string? Email { get; set; }
 }

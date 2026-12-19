@@ -18,11 +18,11 @@
         }
         @if (User.IsInRole("Admin"))
         {
-            <a class="btn btn-outline-secondary" asp-action="Categories">Danh mục</a>
+            <a class="btn btn-secondary text-white text-nowrap w-auto" asp-action="Categories">Danh mục</a>
         }
         @if (Model.CanExport)
         {
-            <a class="btn btn-info text-dark" asp-action="Statistics">Thống kê</a>
+            <a class="btn btn-primary text-white text-nowrap w-auto" asp-action="Statistics">Thống kê</a>
         }
         @if (Model.CanExport)
         {
@@ -111,11 +111,11 @@
                 {
                     if (Model.CategoryId == category.Id)
                     {
-                        <option value="@category.Id" selected>@category.Name@(category.IsActive ? "" : " (đã ngừng)")</option>
+                        <option value="@category.Id" selected>@UiDisplay.Category(category.Name)@(category.IsActive ? "" : " (đã ngừng)")</option>
                     }
                     else
                     {
-                        <option value="@category.Id">@category.Name@(category.IsActive ? "" : " (đã ngừng)")</option>
+                        <option value="@category.Id">@UiDisplay.Category(category.Name)@(category.IsActive ? "" : " (đã ngừng)")</option>
                     }
                 }
             </select>
@@ -217,18 +217,18 @@
                         }
                     </td>
                     <td>@(document.Project?.Name ?? (document.IsSystemWide ? "Toàn hệ thống" : "—"))</td>
-                    <td>@(document.CategoryEntity?.Name ?? document.Category)</td>
+                    <td>@UiDisplay.Category(document.CategoryEntity?.Name ?? document.Category)</td>
                     <td>v@(document.CurrentVersionNumber)</td>
                     <td><span class="badge @document.ApprovalStatus.StatusBadgeClass()">@document.ApprovalStatus.DisplayName()</span></td>
                     <td>
                         <div class="d-flex flex-column align-items-stretch gap-2">
-                        <a class="btn btn-sm btn-info text-dark" asp-action="Details" asp-route-id="@document.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
+                        <a class="btn btn-sm btn-primary text-white text-nowrap w-auto" asp-action="Details" asp-route-id="@document.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
                         @if (document.IsArchived && (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
                         {
                             <form asp-action="Restore" method="post" onsubmit="return confirm('Khôi phục tài liệu này?')">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@document.Id" />
-                                <button type="submit" class="btn btn-sm btn-outline-success w-100">Khôi phục</button>
+                                <button type="submit" class="btn btn-sm btn-success text-white text-nowrap w-auto">Khôi phục</button>
                             </form>
                         }
                         @if (!document.IsArchived && (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager")))

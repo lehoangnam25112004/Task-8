@@ -33,8 +33,8 @@
     var detail = MaterialAuditPresentation.FormatDetail(item.Detail, out var isJson);
     var actor = Model.History.AuditActorNames.TryGetValue(item.PerformedByUserId, out var name) ? name : item.PerformedByUserId;
     <tr data-search-row data-audit-id="@item.Id">
-        <td data-search-cell>@entityLabel #@item.EntityId @if (entityLabel != item.EntityType) { <span class="d-block text-muted small">@item.EntityType</span> }</td>
-        <td data-search-cell>@actionLabel @if (actionLabel != item.Action) { <span class="d-block text-muted small">@item.Action</span> }</td>
+        <td data-search-cell data-search-extra="@item.EntityType">@entityLabel #@item.EntityId</td>
+        <td data-search-cell data-search-extra="@item.Action">@actionLabel</td>
         <td data-search-cell data-search-extra="@item.PerformedByUserId">@actor</td>
         <td data-search-cell>@item.PerformedAt</td>
         <td data-search-cell data-search-extra="@(detail + " " + item.Detail)" data-audit-raw="@item.Detail" class="material-audit-detail">

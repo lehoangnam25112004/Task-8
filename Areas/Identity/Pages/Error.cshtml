@@ -1,0 +1,6 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Internal.ErrorModel
+@{ ViewData["Title"] = "Không thể xử lý yêu cầu"; }
+<h1 class="h3 mb-3">Không thể xử lý yêu cầu</h1>
+<p class="text-danger">Đã xảy ra lỗi. Vui lòng thử lại hoặc liên hệ quản trị viên.</p>
+@if (Model.ShowRequestId) { <p>Mã yêu cầu: <code>@Model.RequestId</code></p> }

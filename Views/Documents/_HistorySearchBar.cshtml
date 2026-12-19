@@ -1,0 +1,11 @@
+@model ConstructionProjectManagement.ViewModels.TableSearchPaginationViewModel
+@{
+    var searchViewData = new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData)
+    {
+        ["SearchTwoRows"] = true,
+        ["ReportTabFilters"] = true
+    };
+}
+<div class="document-history-search p-3">
+    <partial name="_TableSearchBar" model="Model" view-data="searchViewData" />
+</div>

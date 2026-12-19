@@ -15,7 +15,7 @@
 @foreach (var entry in Model.Items)
 {
     <tr><td data-label="Mã" class="text-break">@entry.DisplayExpenseCode</td><td data-label="Dự án" class="text-break">@entry.DisplayProject</td><td data-label="Ngày">@entry.ExpenseDate.ToString("dd/MM/yyyy")</td>
-        <td data-label="Mô tả" class="text-break">@entry.Description</td><td data-label="Trạng thái">@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }</td>
+        <td data-label="Mô tả" class="text-break">@entry.Description</td><td data-label="Trạng thái">@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Dữ liệu cũ - chỉ đọc</span> }</td>
         <td data-label="Thao tác"><a asp-action="Details" asp-route-id="@entry.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-primary btn-sm text-white w-auto">Chi tiết</a></td></tr>
 }
 </tbody></table>

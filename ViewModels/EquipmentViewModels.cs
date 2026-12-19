@@ -222,15 +222,15 @@ public sealed record EquipmentHistoryPageViewModel(EquipmentHistoryViewModel His
             .OrderBy(item => item.ProjectCode)
             .Select(item => new TableFilterOption(item.Id.ToString(), $"{item.ProjectCode} - {item.Name}")).ToList();
         var types = history.MaintenanceLogs.Select(item => item.MaintenanceType).Distinct().OrderBy(item => item)
-            .Select(item => new TableFilterOption(item, item)).ToList();
+            .Select(item => new TableFilterOption(item, Helpers.UiDisplay.Category(item))).ToList();
         var actions = history.AuditLogs.Select(item => item.Action).Distinct().OrderBy(item => item)
-            .Select(item => new TableFilterOption(item, item)).ToList();
+            .Select(item => new TableFilterOption(item, Helpers.UiDisplay.Action(item))).ToList();
         if (project.Length > 0 && !projects.Any(item => item.Value == project))
             projects.Add(new(project, "Dự án không có trong danh sách"));
         if (maintenanceType.Length > 0 && !types.Any(item => item.Value == maintenanceType))
-            types.Add(new(maintenanceType, maintenanceType));
+            types.Add(new(maintenanceType, Helpers.UiDisplay.Category(maintenanceType)));
         if (action.Length > 0 && !actions.Any(item => item.Value == action))
-            actions.Add(new(action, action));
+            actions.Add(new(action, Helpers.UiDisplay.Action(action)));
         var assignmentFilters = new[] {
             new TableFilter("assignmentReturnState", "Trạng thái thu hồi", returnState,
                 [new("", "Tất cả trạng thái"), new("returned", "Đã thu hồi"), new("outstanding", "Chưa thu hồi")]),
@@ -250,13 +250,15 @@ public sealed record EquipmentHistoryPageViewModel(EquipmentHistoryViewModel His
             !PagedTableViewModel<EquipmentMaintenanceLog>.TryFromQuery(history.MaintenanceLogs.Where(item =>
                 (maintenanceType == "" || item.MaintenanceType == maintenanceType) &&
                 (completion == "" || item.CompletedAt.HasValue == (completion == "completed"))), query,
-                "maintenance", "equipment-history-maintenance", row => [row.MaintenanceType,
+                "maintenance", "equipment-history-maintenance", row => [row.MaintenanceType, Helpers.UiDisplay.Category(row.MaintenanceType),
                     row.PerformedAt.ToString("dd/MM/yyyy"), row.CompletedAt?.ToString("dd/MM/yyyy"),
                     row.Cost?.ToString(), row.Notes], out var maintenance, maintenanceFilters) ||
             !PagedTableViewModel<EquipmentAuditLog>.TryFromQuery(history.AuditLogs.Where(item =>
                 action == "" || item.Action == action), query,
                 "audit", "equipment-history-audit", row => [row.OccurredAt.ToLocalTime().ToString(), row.Action,
-                    row.OldValue, row.NewValue, row.ReasonOrNotes], out var audit, auditFilters))
+                    row.OldValue, row.NewValue, row.ReasonOrNotes, Helpers.UiDisplay.Action(row.Action),
+                    row.Action == "CategoryChanged" ? null : Helpers.UiDisplay.Status(row.OldValue),
+                    row.Action == "CategoryChanged" ? null : Helpers.UiDisplay.Status(row.NewValue)], out var audit, auditFilters))
         {
             result = null;
             return false;

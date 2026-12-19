@@ -29,7 +29,7 @@
 <div class="equipment-tab-results" role="region" aria-label="Danh sách bảo trì" tabindex="0"><div class="table-responsive">
 <table class="table"><thead><tr><th>Loại</th><th>Ngày thực hiện</th><th>Hoàn tất</th><th>Chi phí</th><th>Ghi chú</th></tr></thead><tbody>
 @if (Model.Maintenance.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-@foreach (var log in Model.Maintenance.Items) { <tr><td>@log.MaintenanceType</td><td>@log.PerformedAt.ToString("dd/MM/yyyy")</td><td>@log.CompletedAt?.ToString("dd/MM/yyyy")</td><td>@log.Cost</td><td>@log.Notes</td></tr> }
+@foreach (var log in Model.Maintenance.Items) { <tr><td>@UiDisplay.Category(log.MaintenanceType)</td><td>@log.PerformedAt.ToString("dd/MM/yyyy")</td><td>@log.CompletedAt?.ToString("dd/MM/yyyy")</td><td>@log.Cost</td><td>@log.Notes</td></tr> }
 </tbody></table>
 </div></div>
 <partial name="_TablePagination" model="Model.Maintenance.Pagination" />
@@ -39,7 +39,7 @@
 <div class="equipment-tab-results" role="region" aria-label="Danh sách nhật ký thay đổi" tabindex="0"><div class="table-responsive">
 <table class="table"><thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Thay đổi</th><th>Ghi chú</th></tr></thead><tbody>
 @if (Model.Audit.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-@foreach (var log in Model.Audit.Items) { <tr><td>@log.OccurredAt.ToLocalTime()</td><td>@log.Action</td><td>@log.OldValue → @log.NewValue</td><td>@log.ReasonOrNotes</td></tr> }
+@foreach (var log in Model.Audit.Items) { <tr><td>@log.OccurredAt.ToLocalTime()</td><td>@UiDisplay.Action(log.Action)</td><td>@if (log.Action == "CategoryChanged") { @UiDisplay.ChangeDetail("CategoryId", log.OldValue, log.NewValue) } else { <text>@UiDisplay.Status(log.OldValue) → @UiDisplay.Status(log.NewValue)</text> }</td><td>@log.ReasonOrNotes</td></tr> }
 </tbody></table>
 </div></div>
 <partial name="_TablePagination" model="Model.Audit.Pagination" />

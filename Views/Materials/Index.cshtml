@@ -73,7 +73,7 @@
                 <td data-search-cell class="text-nowrap align-middle"><span class="badge @request.Status.StatusBadgeClass()">@request.Status.DisplayName()</span></td>
                 <td class="text-nowrap align-middle"><span class="d-inline-flex gap-1">
                     @if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id" asp-route-returnUrl="@requestsReturn" data-material-return class="btn btn-sm btn-primary">Sửa phiếu</a> }
-                    @if (row.CanReview || row.CanIssue) { <a asp-action="Details" asp-route-id="@request.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#material-requests-tab")" class="btn btn-sm btn-outline-primary">Xử lý phiếu</a> }
+                    @if (row.CanReview || row.CanIssue) { <a asp-action="Details" asp-route-id="@request.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#material-requests-tab")" class="btn btn-sm btn-primary text-white text-nowrap w-auto">Xử lý phiếu</a> }
                 </span>
                 </td>
             </tr>

@@ -1,0 +1,10 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.ShowRecoveryCodesModel
+@{ ViewData["Title"] = "Mã khôi phục"; }
+<partial name="/Areas/Identity/Pages/_StatusMessage.cshtml" model="Model.StatusMessage" />
+<p class="text-danger">Lưu các mã này ở nơi an toàn. Mỗi mã chỉ sử dụng được một lần.</p>
+@if (Model.RecoveryCodes is not null)
+{
+    <div class="row g-2 mb-3">@foreach (var code in Model.RecoveryCodes) { <div class="col-12 col-sm-6"><code>@code</code></div> }</div>
+}
+<a asp-page="./TwoFactorAuthentication" class="btn btn-secondary text-white text-nowrap w-auto">Quay lại</a>

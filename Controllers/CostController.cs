@@ -51,7 +51,7 @@ public sealed class CostController(ApplicationDbContext db, ProjectCostService c
             new TableFilter("projectId", "Dự án", projectId?.ToString(),
                 new[] { new TableFilterOption("", "Tất cả dự án") }.Concat(projects).ToArray()),
             new TableFilter("status", "Trạng thái", status,
-                new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Legacy - chỉ đọc") }
+                new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Dữ liệu cũ - chỉ đọc") }
                     .Concat(Enum.GetValues<ExpenseStatus>().Select(value => new TableFilterOption(value.ToString(), value.DisplayName()))).ToArray()),
             new TableFilter("category", "Danh mục", category,
                 new[] { new TableFilterOption("", "Tất cả danh mục") }
@@ -81,13 +81,13 @@ public sealed class CostController(ApplicationDbContext db, ProjectCostService c
         {
             new TableFilter("historyAction", "Thao tác", historyAction,
                 new[] { new TableFilterOption("", "Tất cả thao tác") }
-                    .Concat(actions.Select(action => new TableFilterOption(action, action))).ToArray())
+                    .Concat(actions.Select(action => new TableFilterOption(action, Helpers.UiDisplay.Action(action)))).ToArray())
         };
         var history = string.IsNullOrEmpty(historyAction)
             ? entry.History
             : entry.History.Where(row => row.Action == historyAction);
         ViewBag.History = PagedTableViewModel<ExpenseHistoryReadViewModel>.FromVisible(
-            history, historyKeyword, historyPage, row => [row.Action, row.ActorName, row.CreatedAt.ToString(),
+            history, historyKeyword, historyPage, row => [row.Action, Helpers.UiDisplay.Action(row.Action), row.ActorName, row.CreatedAt.ToString(),
                 row.Reason, entry.Amount.HasValue ? row.Amount?.ToString("N2") : null],
             "historyKeyword", "historyPage", "expense-history", filters);
         return View(entry);

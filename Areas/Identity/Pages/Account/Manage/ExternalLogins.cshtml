@@ -1,0 +1,22 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.ExternalLoginsModel
+@{ ViewData["Title"] = "Dịch vụ đăng nhập liên kết"; }
+<partial name="/Areas/Identity/Pages/_StatusMessage.cshtml" model="Model.StatusMessage" />
+@if (Model.CurrentLogins is { Count: > 0 } currentLogins)
+{
+    <div class="table-responsive mb-3">
+        <table class="table align-middle"><thead><tr><th>Dịch vụ</th><th class="text-end">Thao tác</th></tr></thead><tbody>
+        @foreach (var login in currentLogins)
+        {
+            <tr><td>@login.ProviderDisplayName</td><td class="text-end">@if (Model.ShowRemoveButton) { <form method="post" asp-page-handler="RemoveLogin"><input type="hidden" name="LoginProvider" value="@login.LoginProvider" /><input type="hidden" name="ProviderKey" value="@login.ProviderKey" /><button type="submit" class="btn btn-danger text-white text-nowrap w-auto">Gỡ liên kết</button></form> }</td></tr>
+        }
+        </tbody></table>
+    </div>
+}
+else { <p class="text-muted">Chưa liên kết dịch vụ đăng nhập nào.</p> }
+@if (Model.OtherLogins is { Count: > 0 } otherLogins)
+{
+    <form method="post" asp-page-handler="LinkLogin" class="d-flex flex-wrap gap-2">
+        @foreach (var provider in otherLogins) { <button type="submit" name="provider" value="@provider.Name" class="btn btn-primary text-white text-nowrap w-auto">Liên kết @provider.DisplayName</button> }
+    </form>
+}

@@ -54,7 +54,7 @@
                     @foreach (var member in team.Members)
                     {
                         <tr>
-                            <td>@member.EmployeeCode - @member.FullName</td><td>@member.RoleInTeam</td>
+                            <td>@member.EmployeeCode - @member.FullName</td><td>@UiDisplay.Role(member.RoleInTeam)</td>
                             <td><span class="badge @(member.IsActive ? "text-bg-success" : "text-bg-secondary") text-white">@(member.IsActive ? "Đang tham gia" : "Đã rời đội")</span>
                                 @if (!member.EmployeeIsActive) { <span class="badge text-bg-warning text-white">Đã nghỉ việc</span> }</td>
                             <td class="text-nowrap">@member.JoinedAt.ToString("dd/MM/yyyy HH:mm")</td><td class="text-nowrap">@(member.LeftAt?.ToString("dd/MM/yyyy HH:mm") ?? "—")</td>

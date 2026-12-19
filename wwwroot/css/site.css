@@ -271,6 +271,21 @@ html[data-quality-initial-panel="quality-inspection"] [data-quality-panel]:not(#
   overflow: visible;
 }
 
+.table-search-bar.contract-detail-search {
+  align-items: stretch !important;
+  overflow: visible;
+}
+
+.contract-detail-search input[type="search"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.contract-detail-search .contract-filter-grid > div,
+.contract-detail-search .form-select {
+  min-width: 0;
+}
+
 .quality-search-filters .table-search-filter {
   flex: 0 1 12rem;
   min-width: 0;
@@ -305,6 +320,89 @@ html[data-quality-initial-panel="quality-inspection"] [data-quality-panel]:not(#
 }
 @media (max-width: 700px) {
   .report-detail-filters .quality-search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.document-history-search .report-detail-filters .quality-search-filters {
+  grid-template-columns: minmax(0, 1fr);
+}
+.document-history-search .report-tab-filter,
+.document-history-search .form-select {
+  min-width: 0;
+}
+.document-history-search .report-tab-filter label {
+  min-height: 0;
+  margin-bottom: .5rem;
+}
+.document-history-search input[type="search"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.document-history-search .table-search-bar {
+  align-items: stretch !important;
+  overflow: visible;
+}
+.document-tables .document-table-results,
+.task-detail-tabs .task-detail-results {
+  min-height: 22rem;
+  height: 26rem;
+  overflow: auto;
+}
+.document-tables .tab-pane:focus,
+.task-details-page .tab-pane:focus {
+  outline: none;
+}
+.document-tables .tab-pane:focus-visible,
+.task-details-page .tab-pane:focus-visible {
+  outline: 1px solid rgba(108, 117, 125, .35);
+  outline-offset: 2px;
+}
+.document-tables .form-control:focus,
+.document-tables .form-select:focus,
+.document-tables .btn:focus-visible,
+.document-tables .page-link:focus-visible,
+.task-details-page .form-control:focus,
+.task-details-page .form-select:focus,
+.task-details-page .form-check-input:focus,
+.task-details-page .btn:focus-visible,
+.task-details-page .page-link:focus-visible {
+  border-color: #adb5bd;
+  box-shadow: 0 0 0 .1rem rgba(108, 117, 125, .15);
+}
+.document-tables .btn:focus:not(:focus-visible),
+.document-tables .page-link:focus:not(:focus-visible),
+.task-details-page .btn:focus:not(:focus-visible),
+.task-details-page .page-link:focus:not(:focus-visible) {
+  box-shadow: none;
+}
+.document-tables .table-pagination,
+.task-detail-tabs .table-pagination {
+  min-height: 4rem;
+}
+.task-detail-tabs .table {
+  min-width: 640px;
+}
+.task-detail-tabs .table th,
+.task-detail-tabs .table td {
+  overflow-wrap: anywhere;
+}
+.document-statistics .table {
+  table-layout: fixed;
+  width: 100%;
+}
+.document-statistics .table th:first-child,
+.document-statistics .table td:first-child {
+  overflow-wrap: anywhere;
+}
+.document-statistics .table .badge {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 992px) {
+  .document-history-search .report-detail-filters .quality-search-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  .document-history-search .report-detail-filters .quality-search-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .report-detail-table .report-wbs { white-space: nowrap; }

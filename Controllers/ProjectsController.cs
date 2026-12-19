@@ -42,16 +42,16 @@ public class ProjectsController(
         var statusOptions = new List<TableFilterOption> { new("", "Tất cả trạng thái") };
         statusOptions.AddRange(Enum.GetValues<ProjectStatus>().Select(value =>
             new TableFilterOption(value.ToString(), value.DisplayName())));
-        var managerOptions = new List<TableFilterOption> { new("", "Tất cả Project Manager") };
+        var managerOptions = new List<TableFilterOption> { new("", "Tất cả quản lý dự án") };
         managerOptions.AddRange(managers.Select(option => option.Id is null
             ? new TableFilterOption("unassigned", "Chưa bổ nhiệm")
             : new TableFilterOption("id:" + option.Id, option.Name ?? option.Id)));
 
         return View(new ProjectListViewModel { Projects = projects,
             Pagination = new() { Page = currentPage, PageSize = pageSize, TotalCount = total, Keyword = keyword,
-                SearchPlaceholder = "Tìm theo mã dự án, tên dự án, Project Manager...",
+                SearchPlaceholder = "Tìm theo mã dự án, tên dự án, quản lý dự án...",
                 Filters = [new("status", "Trạng thái", status?.ToString(), statusOptions),
-                    new("manager", "Project Manager", manager, managerOptions)] } });
+                    new("manager", "Quản lý dự án", manager, managerOptions)] } });
     }
 
     public async Task<IActionResult> Details(int id, CancellationToken cancellationToken)

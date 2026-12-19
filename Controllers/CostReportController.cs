@@ -70,11 +70,11 @@ public sealed class CostReportController(ApplicationDbContext db, CostReportServ
             if (report is not null)
             {
                 ViewBag.Report = report;
-                var categories = TableFilter.FromValues("categoryFilter", "Danh mục", categoryFilter, report.Categories.Select(row => row.Category));
-                var maintenance = TableFilter.FromValues("maintenanceType", "Loại bảo trì", maintenanceType, report.Maintenance.Select(row => row.MaintenanceType));
-                var expenseCategories = TableFilter.FromValues("expenseCategory", "Danh mục", expenseCategory, report.Expenses.Select(row => row.Category));
+                var categories = TableFilter.FromValues("categoryFilter", "Danh mục", categoryFilter, report.Categories.Select(row => row.Category), Helpers.UiDisplay.Category);
+                var maintenance = TableFilter.FromValues("maintenanceType", "Loại bảo trì", maintenanceType, report.Maintenance.Select(row => row.MaintenanceType), Helpers.UiDisplay.Category);
+                var expenseCategories = TableFilter.FromValues("expenseCategory", "Danh mục", expenseCategory, report.Expenses.Select(row => row.Category), Helpers.UiDisplay.Category);
                 var expenseStatuses = new TableFilter("expenseStatus", "Trạng thái", expenseStatus,
-                    new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Legacy") }
+                    new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Dữ liệu cũ") }
                         .Concat(Enum.GetValues<ExpenseStatus>().Select(value => new TableFilterOption(value.ToString(), value.DisplayName()))).ToArray());
                 ViewBag.CategoriesPage = PagedTableViewModel<CostReportCategory>.FromVisible(
                     report.Categories.Where(row => string.IsNullOrEmpty(categoryFilter) || row.Category == categoryFilter), categoryKeyword, categoryPage,
@@ -89,7 +89,7 @@ public sealed class CostReportController(ApplicationDbContext db, CostReportServ
                 ViewBag.MaintenancePage = PagedTableViewModel<CostReportMaintenance>.FromVisible(
                     report.Maintenance.Where(row => string.IsNullOrEmpty(maintenanceType) || row.MaintenanceType == maintenanceType), maintenanceKeyword, maintenancePage,
                     row => [row.PerformedAt.ToString("dd/MM/yyyy"), row.EquipmentCode, row.EquipmentName,
-                        row.MaintenanceType, row.Cost.ToString("N2")],
+                        row.MaintenanceType, Helpers.UiDisplay.Category(row.MaintenanceType), row.Cost.ToString("N2")],
                     "maintenanceKeyword", "maintenancePage", "cost-maintenance", [maintenance]);
                 ViewBag.ExpensesPage = PagedTableViewModel<CostReportRow>.FromVisible(
                     report.Expenses.Where(row => (string.IsNullOrEmpty(expenseCategory) || row.Category == expenseCategory) &&

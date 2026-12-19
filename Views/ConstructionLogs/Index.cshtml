@@ -107,7 +107,7 @@
                     <td>@(log.CreatedBy.FullName ?? log.CreatedBy.Email ?? log.CreatedBy.UserName)</td>
                     <td><span class="badge @log.Status.StatusBadgeClass()">@log.Status.DisplayName()</span>@if (log.IsLateEntry) { <span class="badge text-bg-warning ms-1">Lập muộn</span> }</td>
                     <td class="text-end text-nowrap">
-                        <a asp-action="Details" asp-route-id="@log.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-sm btn-info text-dark">Chi tiết</a>
+                        <a asp-action="Details" asp-route-id="@log.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-sm btn-primary text-white text-nowrap w-auto">Chi tiết</a>
                         @if (Model.EditableLogIds.Contains(log.Id))
                         {
                             <a asp-action="Edit" asp-route-id="@log.Id" class="btn btn-sm btn-primary">Sửa</a>

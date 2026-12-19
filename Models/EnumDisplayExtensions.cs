@@ -7,7 +7,7 @@ public static class EnumDisplayExtensions
 {
     public static string DisplayName(this Enum value) =>
         value.GetType().GetField(value.ToString())?.GetCustomAttribute<DisplayAttribute>()?.GetName()
-        ?? value.ToString();
+        ?? Helpers.UiDisplay.Status(value.ToString());
 
     public static string StatusBadgeClass(this Enum value) => value.ToString() switch
     {
@@ -26,7 +26,7 @@ public static class EnumDisplayExtensions
         "InProgress" => "Đang thực hiện",
         "Completed" => "Hoàn thành",
         "Paused" => "Tạm dừng",
-        _ => status
+        _ => Helpers.UiDisplay.Status(status)
     };
 
     public static string ExecutionStatusBadgeClass(this string status) => status switch

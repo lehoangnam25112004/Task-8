@@ -32,7 +32,7 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Details/{taskId}");
         Assert.Equal(1, await page.Locator("h1 .badge").CountAsync());
         await page.GetByRole(AriaRole.Tab, new() { Name = "Trao đổi" }).ClickAsync();
-        var first = page.Locator("div.mb-3").Filter(new() { HasText = "Vướng mắc thứ nhất" });
+        var first = page.Locator("#task-comments tbody tr").Filter(new() { HasText = "Vướng mắc thứ nhất" });
         await first.GetByRole(AriaRole.Button, new() { Name = "Đã giải quyết" }).ClickAsync();
         Assert.Contains("Đã giải quyết vướng mắc", await page.Locator(".alert-success").InnerTextAsync());
         Assert.Contains("Đã chỉnh sửa", await first.InnerTextAsync());
@@ -46,7 +46,7 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         }
         await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Details/{taskId}");
         await page.GetByRole(AriaRole.Tab, new() { Name = "Trao đổi" }).ClickAsync();
-        await page.Locator("div.mb-3").Filter(new() { HasText = "Vướng mắc thứ hai" })
+        await page.Locator("#task-comments tbody tr").Filter(new() { HasText = "Vướng mắc thứ hai" })
             .GetByRole(AriaRole.Button, new() { Name = "Đã giải quyết" }).ClickAsync();
         Assert.Equal(0, await page.Locator("h1 .badge").CountAsync());
         Assert.Equal(0, await page.GetByRole(AriaRole.Button, new() { Name = "Đã giải quyết" }).CountAsync());
@@ -446,7 +446,7 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
                 TaskId = assignedId, UpdatedById = user.Id, PreviousStatus = ConstructionProjectManagement.Models.TaskStatus.Pending,
                 NewStatus = ConstructionProjectManagement.Models.TaskStatus.InProgress, NewPercentComplete = 20, Note = "T06-HISTORY"
             });
-            db.TaskAuditLogs.Add(new TaskAuditLog { TaskId = assignedId, PerformedById = user.Id, Action = "T06-AUDIT" });
+            db.TaskAuditLogs.Add(new TaskAuditLog { TaskId = assignedId, PerformedById = user.Id, Action = "ProgressUpdated", Reason = "T06-AUDIT" });
             db.TaskComments.Add(new TaskComment
             {
                 TaskId = assignedId, AuthorId = user.Id, Content = "T06-COMMENT", IsBlocker = true, ProgressSnapshot = 20
@@ -497,16 +497,50 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             Assert.Contains("T06-AUDIT", await page.Locator("#task-audit").InnerTextAsync());
         }
         Assert.Equal(comment ? 1 : 0, await page.Locator("#commentContent").CountAsync());
+        Assert.Equal(comment ? 1 : 0, await page.Locator("#task-add-comment").CountAsync());
+        Assert.Equal(comment ? 1 : 0, await page.Locator("#task-comment-modal").CountAsync());
         Assert.Equal(dependencies ? 1 : 0, await page.Locator("#predecessorId").CountAsync());
+        Assert.Equal(dependencies ? 1 : 0, await page.Locator("#task-add-dependency").CountAsync());
+        Assert.Equal(dependencies ? 1 : 0, await page.Locator("#task-dependency-modal").CountAsync());
+        await Assertions.Expect(page.Locator("#task-add-dependency")).Not.ToBeVisibleAsync();
         var token = await page.Locator("form[action*='/Account/Logout'] input[name='__RequestVerificationToken']").First.GetAttributeAsync("value");
         Assert.NotNull(token);
         if (comment)
         {
             await page.Locator("#task-comments-tab").ClickAsync();
+            var addComment = page.Locator("#task-add-comment");
+            await Assertions.Expect(addComment).ToBeVisibleAsync();
+            await addComment.ClickAsync();
+            var commentModal = page.Locator("#task-comment-modal");
+            await Assertions.Expect(commentModal).ToBeVisibleAsync();
+            Assert.Equal("/Progress/AddComment", await commentModal.Locator("form").GetAttributeAsync("action"));
+            Assert.Equal(1, await commentModal.Locator("input[name=__RequestVerificationToken]").CountAsync());
+            var send = commentModal.GetByRole(AriaRole.Button, new() { Name = "Gửi bình luận", Exact = true });
+            var cancelComment = commentModal.GetByRole(AriaRole.Button, new() { Name = "Hủy", Exact = true });
+            foreach (var width in new[] { 375, 1280 })
+            {
+                await page.SetViewportSizeAsync(width, 900);
+                var sendBox = await send.BoundingBoxAsync();
+                var cancelBox = await cancelComment.BoundingBoxAsync();
+                Assert.Equal(sendBox!.Width, cancelBox!.Width, 1);
+                Assert.Equal(sendBox.Height, cancelBox.Height, 1);
+                Assert.True(await send.EvaluateAsync<bool>("button => button.scrollWidth <= button.clientWidth"));
+            }
+            await cancelComment.ClickAsync();
+            await Assertions.Expect(commentModal).Not.ToBeVisibleAsync();
+            await page.Locator("#task-info-tab").ClickAsync();
+            await Assertions.Expect(addComment).Not.ToBeVisibleAsync();
+            await page.Locator("#task-comments-tab").ClickAsync();
+            await addComment.ClickAsync();
             await page.Locator("#commentContent").FillAsync($"{marker}-POSTED");
-            await page.GetByRole(AriaRole.Button, new() { Name = "Gửi bình luận" }).ClickAsync();
+            await page.Locator("#commentBlocker").CheckAsync();
+            await send.ClickAsync();
             await page.Locator("#task-comments p").Filter(new() { HasText = $"{marker}-POSTED" }).WaitForAsync();
-            Assert.Contains($"{marker}-POSTED", await page.Locator("main").InnerTextAsync());
+            await Assertions.Expect(page.Locator("main")).ToContainTextAsync($"{marker}-POSTED");
+            var posted = page.Locator("#task-comments tbody tr").Filter(new() { HasText = $"{marker}-POSTED" });
+            Assert.Equal(4, await posted.Locator("td").CountAsync());
+            Assert.Contains("Vướng mắc", await posted.InnerTextAsync());
+            Assert.Equal(0, await page.Locator("#task-comments form[action*='AddComment']").CountAsync());
         }
         else
         {
@@ -519,10 +553,43 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         if (dependencies)
         {
             await page.Locator("#task-dependencies-tab").ClickAsync();
+            var add = page.Locator("#task-add-dependency");
+            await Assertions.Expect(add).ToBeVisibleAsync();
+            await add.ClickAsync();
+            var modal = page.Locator("#task-dependency-modal");
+            await Assertions.Expect(modal).ToBeVisibleAsync();
+            Assert.Equal("/Progress/AddDependency", await modal.Locator("form").GetAttributeAsync("action"));
+            Assert.Equal(1, await modal.Locator("input[name=__RequestVerificationToken]").CountAsync());
+            var submit = modal.GetByRole(AriaRole.Button, new() { Name = "Thêm phụ thuộc", Exact = true });
+            var cancelButton = modal.GetByRole(AriaRole.Button, new() { Name = "Hủy", Exact = true });
+            foreach (var width in new[] { 375, 1280 })
+            {
+                await page.SetViewportSizeAsync(width, 900);
+                var submitBox = await submit.BoundingBoxAsync();
+                var cancelBox = await cancelButton.BoundingBoxAsync();
+                Assert.Equal(submitBox!.Width, cancelBox!.Width, 1);
+                Assert.Equal(submitBox.Height, cancelBox.Height, 1);
+                Assert.True(await submit.EvaluateAsync<bool>("button => button.scrollWidth <= button.clientWidth && getComputedStyle(button).whiteSpace === 'nowrap'"));
+            }
+            await cancelButton.ClickAsync();
+            await Assertions.Expect(modal).Not.ToBeVisibleAsync();
+            await page.Locator("#task-comments-tab").ClickAsync();
+            await Assertions.Expect(add).Not.ToBeVisibleAsync();
+            await page.Locator("#task-dependencies-tab").ClickAsync();
+            await add.ClickAsync();
             await page.Locator("#predecessorId").SelectOptionAsync(predecessorId.ToString());
-            await page.GetByRole(AriaRole.Button, new() { Name = "Thêm phụ thuộc" }).ClickAsync();
+            await submit.ClickAsync();
             await page.Locator("#task-dependencies").GetByText($"{marker}-PREDECESSOR", new() { Exact = false }).First.WaitForAsync();
             Assert.Contains($"{marker}-PREDECESSOR", await page.Locator("main").InnerTextAsync());
+            Assert.True(await page.Locator("#task-dependencies").EvaluateAsync<bool>(@"panel => {
+                const list = panel.querySelector('.table-responsive table');
+                const pagination = panel.querySelector('.table-pagination');
+                return !!list && !!pagination && !!(list.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+                    pagination === panel.querySelector('.card-body').lastElementChild &&
+                    !panel.querySelector('form[action*=""AddDependency""]');
+            }"));
+            Assert.Contains("text-white", await page.Locator("#task-dependencies")
+                .GetByRole(AriaRole.Button, new() { Name = "Xóa phụ thuộc", Exact = true }).GetAttributeAsync("class"));
         }
         else
         {
@@ -538,6 +605,8 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Progress/Details/{readOnlyId}"))!.Status);
             Assert.Equal(0, await page.Locator("#commentContent").CountAsync());
             Assert.Equal(0, await page.Locator("#predecessorId").CountAsync());
+            Assert.Equal(0, await page.Locator("#task-add-dependency").CountAsync());
+            Assert.Equal(0, await page.Locator("#task-add-comment").CountAsync());
             var form = context.APIRequest.CreateFormData();
             form.Append("__RequestVerificationToken", token!);
             form.Append("taskId", readOnlyId.ToString());
@@ -857,6 +926,8 @@ public sealed class Task06UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         await page.Locator("#task-dependencies-tab").ClickAsync();
         Assert.Contains($"{marker}-predecessor", await page.Locator("#task-dependencies").InnerTextAsync());
         await page.Locator("#task-comments-tab").ClickAsync();
+        await page.Locator("#task-add-comment").ClickAsync();
+        await Assertions.Expect(page.Locator("#task-comment-modal")).ToBeVisibleAsync();
         await page.Locator("#commentContent").FillAsync("Vướng mắc cần xử lý");
         await page.Locator("input[name=isBlocker]").CheckAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Gửi bình luận" }).ClickAsync();

@@ -68,7 +68,7 @@
             <div class="card mb-3 document-file-row">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <span class="fw-semibold">Tài liệu @(index + 1)</span>
-                    <button type="button" class="btn btn-sm btn-outline-danger remove-file-row">Bỏ tệp</button>
+                    <button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto remove-file-row">Bỏ tệp</button>
                 </div>
                 <div class="card-body">
                     <div class="row g-3">
@@ -88,7 +88,7 @@
                                 <option value="">-- Chọn danh mục --</option>
                                 @foreach (var category in Model.Categories)
                                 {
-                                    <option value="@category.Id">@category.Name · @category.ApprovalLevels cấp duyệt</option>
+                                    <option value="@category.Id">@UiDisplay.Category(category.Name) · @category.ApprovalLevels cấp duyệt</option>
                                 }
                             </select>
                             <span asp-validation-for="Files[index].CategoryId" class="text-danger"></span>
@@ -107,7 +107,7 @@
         <div class="card mb-3 document-file-row">
             <div class="card-header d-flex justify-content-between align-items-center">
                 <span class="fw-semibold">Tệp mới</span>
-                <button type="button" class="btn btn-sm btn-outline-danger remove-file-row">Bỏ tệp</button>
+                <button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto remove-file-row">Bỏ tệp</button>
             </div>
             <div class="card-body">
                 <div class="row g-3">
@@ -125,7 +125,7 @@
                             <option value="">-- Chọn danh mục --</option>
                             @foreach (var category in Model.Categories)
                             {
-                                <option value="@category.Id">@category.Name · @category.ApprovalLevels cấp duyệt</option>
+                                <option value="@category.Id">@UiDisplay.Category(category.Name) · @category.ApprovalLevels cấp duyệt</option>
                             }
                         </select>
                     </div>
@@ -140,7 +140,7 @@
 
     <div class="d-flex gap-2">
         <button type="submit" class="btn btn-success">Tạo tài liệu</button>
-        <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a>
+        <a asp-action="Index" class="btn btn-secondary text-white text-nowrap w-auto">Hủy</a>
     </div>
 </form>
 

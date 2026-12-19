@@ -53,7 +53,7 @@
 {
     <form asp-action="Publish" asp-route-id="@Model.Id" method="post">
         <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
-        <label for="reason">Lý do (bắt buộc với Admin)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
+        <label for="reason">Lý do (bắt buộc với quản trị viên)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
         <button class="btn btn-primary mt-2">Công bố cho khách hàng</button>
     </form>
 }
@@ -141,7 +141,7 @@
             <partial name="_TableSearchBar" model="table.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
             <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Thiết bị</th><th>Ngày</th><th>Loại</th><th>Chi phí tham chiếu</th></tr></thead><tbody>
             @if (table.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-            @foreach (var row in table.Items) { <tr><td data-label="Thiết bị" class="text-break">@row.EquipmentCode @row.EquipmentName</td><td data-label="Ngày">@row.PerformedAt.ToString("dd/MM/yyyy")</td><td data-label="Loại" class="text-break">@row.MaintenanceType</td><td data-label="Chi phí tham chiếu"><span class="text-nowrap">@row.Cost.ToString("N2")</span></td></tr> }
+            @foreach (var row in table.Items) { <tr><td data-label="Thiết bị" class="text-break">@row.EquipmentCode @row.EquipmentName</td><td data-label="Ngày">@row.PerformedAt.ToString("dd/MM/yyyy")</td><td data-label="Loại" class="text-break">@UiDisplay.Category(row.MaintenanceType)</td><td data-label="Chi phí tham chiếu"><span class="text-nowrap">@row.Cost.ToString("N2")</span></td></tr> }
             </tbody></table>
             <div class="cost-pagination"><partial name="_TablePagination" model="table.Pagination" /></div>
         }
@@ -155,7 +155,7 @@
             <partial name="_TableSearchBar" model="table.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
             <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Ngày</th><th>Danh mục</th><th>Mô tả</th><th>Trạng thái</th><th>Số tiền</th></tr></thead><tbody>
             @if (table.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-            @foreach (var row in table.Items) { <tr><td data-label="Ngày">@row.ExpenseDate.ToString("dd/MM/yyyy")</td><td data-label="Danh mục" class="text-break">@row.Category</td><td data-label="Mô tả" class="text-break">@row.Description</td><td data-label="Trạng thái">@if (row.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy</span> }</td><td data-label="Số tiền"><span class="text-nowrap">@row.Amount.ToString("N2")</span></td></tr> }
+            @foreach (var row in table.Items) { <tr><td data-label="Ngày">@row.ExpenseDate.ToString("dd/MM/yyyy")</td><td data-label="Danh mục" class="text-break">@row.Category</td><td data-label="Mô tả" class="text-break">@row.Description</td><td data-label="Trạng thái">@if (row.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Bản ghi cũ</span> }</td><td data-label="Số tiền"><span class="text-nowrap">@row.Amount.ToString("N2")</span></td></tr> }
             </tbody></table>
             <div class="cost-pagination"><partial name="_TablePagination" model="table.Pagination" /></div>
         }

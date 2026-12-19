@@ -1,0 +1,12 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Internal.LogoutModel
+@{ ViewData["Title"] = "Đăng xuất"; }
+<h1 class="h3 mb-3">Đăng xuất</h1>
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <form method="post">
+        <p>Xác nhận đăng xuất khỏi hệ thống.</p>
+        <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Đăng xuất</button>
+    </form>
+}
+else { <p>Bạn đã đăng xuất khỏi hệ thống.</p> }

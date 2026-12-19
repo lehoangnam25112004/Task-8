@@ -7,14 +7,15 @@ public sealed record TableFilterOption(string Value, string Label);
 public sealed record TableFilter(string Name, string Label, string? Value,
     IReadOnlyCollection<TableFilterOption> Options)
 {
-    public static TableFilter FromValues(string name, string label, string? selected, IEnumerable<string> values)
+    public static TableFilter FromValues(string name, string label, string? selected, IEnumerable<string> values,
+        Func<string, string>? displayName = null)
     {
         var options = values.Where(value => !string.IsNullOrWhiteSpace(value))
             .Distinct(StringComparer.Ordinal).OrderBy(value => value, StringComparer.Ordinal).ToList();
         if (!string.IsNullOrEmpty(selected) && !options.Contains(selected, StringComparer.Ordinal)) options.Add(selected);
         return new TableFilter(name, label, selected,
             new[] { new TableFilterOption("", $"Tất cả {label.ToLowerInvariant()}") }
-                .Concat(options.Select(value => new TableFilterOption(value, value))).ToArray());
+                .Concat(options.Select(value => new TableFilterOption(value, displayName?.Invoke(value) ?? value))).ToArray());
     }
 }
 

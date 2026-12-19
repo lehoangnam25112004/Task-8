@@ -12,11 +12,14 @@
     var documents = (IReadOnlyCollection<ConstructionLogSelectOption>)ViewBag.DocumentOptions;
     var materialsOnly = (bool)ViewBag.MaterialsOnly;
     var workerOnly = (bool)ViewBag.WorkerOnly;
+    var tabbed = ViewData["ConstructionLogTabbedForm"] is true;
+    var prefix = Model.Id > 0 ? "log-edit" : "log-create";
 }
 
 <input asp-for="Id" type="hidden" />
 <input asp-for="RowVersion" type="hidden" />
-<section class="card mb-3">
+<section id="@(tabbed ? $"{prefix}-general" : null)" class="card mb-3 @(tabbed ? "tab-pane fade show active" : "")"
+         role="@(tabbed ? "tabpanel" : null)" aria-labelledby="@(tabbed ? $"{prefix}-general-tab" : null)">
     <div class="card-header fw-semibold">Thông tin chung &amp; thời tiết</div>
     <div class="card-body row g-3">
         <div class="col-md-6">
@@ -153,19 +156,20 @@
 
 @if (!materialsOnly)
 {
-    <section class="card mb-3" data-repeater="activities">
+    <section id="@(tabbed ? $"{prefix}-activities" : null)" class="card mb-3 @(tabbed ? "tab-pane fade" : "")"
+             role="@(tabbed ? "tabpanel" : null)" aria-labelledby="@(tabbed ? $"{prefix}-activities-tab" : null)" data-repeater="activities">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Chi tiết công việc thi công</strong>
-            <button type="button" class="btn btn-sm btn-success" data-add-row>+ Thêm công việc</button>
+            <button type="button" class="btn btn-sm btn-success text-white text-nowrap w-auto" data-add-row>+ Thêm công việc</button>
         </div>
         <div class="card-body vstack gap-3" data-rows>
         @for (var i = 0; i < Math.Max(1, Model.Activities.Count); i++)
         {
             var row = i < Model.Activities.Count ? Model.Activities[i] : new ConstructionLogActivityInputViewModel();
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
-                    <div class="col-md-6"><label class="form-label">Task</label><select name="Activities[@i].TaskId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in tasks) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.TaskId == option.Id)">@option.Label</option> }</select></div>
+                    <div class="col-md-6"><label class="form-label">Công việc</label><select name="Activities[@i].TaskId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in tasks) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.TaskId == option.Id)">@option.Label</option> }</select></div>
                     <div class="col-md-6"><label class="form-label">WBS</label><select name="Activities[@i].WorkItemId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in workItems) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.WorkItemId == option.Id)">@option.Label</option> }</select></div>
                     <div class="col-md-8"><label class="form-label">Nội dung công việc</label><input name="Activities[@i].ActivityDescription" value="@row.ActivityDescription" class="form-control" maxlength="1000" /></div>
                     <div class="col-md-4"><label class="form-label">Vị trí</label><input name="Activities[@i].LocationDetail" value="@row.LocationDetail" class="form-control" maxlength="200" /></div>
@@ -182,9 +186,9 @@
         </div>
         <template data-row-template>
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Công việc</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
-                    <div class="col-md-6"><label class="form-label">Task</label><select name="Activities[__index__].TaskId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in tasks) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
+                    <div class="col-md-6"><label class="form-label">Công việc</label><select name="Activities[__index__].TaskId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in tasks) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
                     <div class="col-md-6"><label class="form-label">WBS</label><select name="Activities[__index__].WorkItemId" class="form-select" data-project-filter><option value="">-- Không liên kết --</option>@foreach (var option in workItems) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
                     <div class="col-md-8"><label class="form-label">Nội dung công việc</label><input name="Activities[__index__].ActivityDescription" class="form-control" maxlength="1000" /></div>
                     <div class="col-md-4"><label class="form-label">Vị trí</label><input name="Activities[__index__].LocationDetail" class="form-control" maxlength="200" /></div>
@@ -200,21 +204,22 @@
         </template>
     </section>
 
-    <section class="card mb-3" data-repeater="workforces">
+    <section id="@(tabbed ? $"{prefix}-workforces" : null)" class="card mb-3 @(tabbed ? "tab-pane fade" : "")"
+             role="@(tabbed ? "tabpanel" : null)" aria-labelledby="@(tabbed ? $"{prefix}-workforces-tab" : null)" data-repeater="workforces">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Nhân lực &amp; tổ đội</strong>
-            <button type="button" class="btn btn-sm btn-success" data-add-row>+ Thêm tổ / nhóm</button>
+            <button type="button" class="btn btn-sm btn-success text-white text-nowrap w-auto" data-add-row>+ Thêm tổ / nhóm</button>
         </div>
         <div class="card-body vstack gap-3" data-rows>
         @for (var i = 0; i < Math.Max(1, Model.Workforces.Count); i++)
         {
             var row = i < Model.Workforces.Count ? Model.Workforces[i] : new ConstructionLogWorkforceInputViewModel();
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-4"><label class="form-label">Tổ đội</label><select name="Workforces[@i].ConstructionTeamId" class="form-select" data-project-filter><option value="">-- Chọn tổ --</option>@foreach (var option in teams) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.ConstructionTeamId == option.Id)">@option.Label</option> }</select></div>
                     <div class="col-md-4"><label class="form-label">Nhân sự</label><select name="Workforces[@i].EmployeeId" class="form-select" data-project-filter><option value="">-- Chọn nhân sự --</option>@foreach (var option in employees) { <option value="@option.Id" data-project="@option.ProjectId" selected="@(row.EmployeeId == option.Id)">@option.Label</option> }</select></div>
-                    <div class="col-md-4"><label class="form-label">Tên snapshot (nếu ngoài danh mục)</label><input name="Workforces[@i].EmployeeNameSnapshot" value="@row.EmployeeNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-4"><label class="form-label">Tên ghi nhận tại thời điểm lập (nếu ngoài danh mục)</label><input name="Workforces[@i].EmployeeNameSnapshot" value="@row.EmployeeNameSnapshot" class="form-control" maxlength="200" /></div>
                     <div class="col-md-4"><label class="form-label">Chức danh / tay nghề</label><input name="Workforces[@i].RoleOrTrade" value="@row.RoleOrTrade" class="form-control" maxlength="100" /></div>
                     <div class="col-md-2"><label class="form-label">Có mặt</label><input name="Workforces[@i].Headcount" value="@row.Headcount" type="number" min="1" class="form-control" /></div>
                     <div class="col-md-2"><label class="form-label">Vắng mặt</label><input name="Workforces[@i].AbsentCount" value="@row.AbsentCount" type="number" min="0" class="form-control" /></div>
@@ -225,11 +230,11 @@
         </div>
         <template data-row-template>
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Tổ / nhân sự</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-4"><label class="form-label">Tổ đội</label><select name="Workforces[__index__].ConstructionTeamId" class="form-select" data-project-filter><option value="">-- Chọn tổ --</option>@foreach (var option in teams) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
                     <div class="col-md-4"><label class="form-label">Nhân sự</label><select name="Workforces[__index__].EmployeeId" class="form-select" data-project-filter><option value="">-- Chọn nhân sự --</option>@foreach (var option in employees) { <option value="@option.Id" data-project="@option.ProjectId">@option.Label</option> }</select></div>
-                    <div class="col-md-4"><label class="form-label">Tên snapshot</label><input name="Workforces[__index__].EmployeeNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-4"><label class="form-label">Tên ghi nhận tại thời điểm lập</label><input name="Workforces[__index__].EmployeeNameSnapshot" class="form-control" maxlength="200" /></div>
                     <div class="col-md-4"><label class="form-label">Chức danh / tay nghề</label><input name="Workforces[__index__].RoleOrTrade" class="form-control" maxlength="100" /></div>
                     <div class="col-md-2"><label class="form-label">Có mặt</label><input name="Workforces[__index__].Headcount" value="1" type="number" min="1" class="form-control" /></div>
                     <div class="col-md-2"><label class="form-label">Vắng mặt</label><input name="Workforces[__index__].AbsentCount" value="0" type="number" min="0" class="form-control" /></div>
@@ -242,23 +247,24 @@
 
 @if (!workerOnly)
 {
-    <section class="card mb-3" data-repeater="equipments">
+    <section id="@(tabbed ? $"{prefix}-equipments" : null)" class="card mb-3 @(tabbed ? "tab-pane fade" : "")"
+             role="@(tabbed ? "tabpanel" : null)" aria-labelledby="@(tabbed ? $"{prefix}-equipments-tab" : null)" data-repeater="equipments">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Thiết bị thi công</strong>
-            <button type="button" class="btn btn-sm btn-success" data-add-row>+ Thêm thiết bị</button>
+            <button type="button" class="btn btn-sm btn-success text-white text-nowrap w-auto" data-add-row>+ Thêm thiết bị</button>
         </div>
         <div class="card-body vstack gap-3" data-rows>
         @for (var i = 0; i < Math.Max(1, Model.Equipments.Count); i++)
         {
             var row = i < Model.Equipments.Count ? Model.Equipments[i] : new ConstructionLogEquipmentInputViewModel();
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-6"><label class="form-label">Phiếu bàn giao / thiết bị</label><select name="Equipments[@i].EquipmentAssignmentId" class="form-select" data-equipment-assignment data-project-filter><option value="">-- Chọn thiết bị --</option>@foreach (var item in equipmentOptions) { <option value="@item.AssignmentId" data-equipment="@item.EquipmentId" data-project="@item.ProjectId" selected="@(row.EquipmentAssignmentId == item.AssignmentId)">@item.Code - @item.Name</option> }</select><input name="Equipments[@i].EquipmentId" type="hidden" value="@row.EquipmentId" data-equipment-id /></div>
                     <div class="col-md-2"><label class="form-label">Giờ chạy</label><input name="Equipments[@i].OperatingHours" value="@row.OperatingHours" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
                     <div class="col-md-2"><label class="form-label">Giờ dừng</label><input name="Equipments[@i].DowntimeHours" value="@row.DowntimeHours" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
                     <div class="col-md-2"><label class="form-label">Tình trạng</label><select name="Equipments[@i].ConditionStatus" class="form-select">@if (!string.IsNullOrWhiteSpace(row.ConditionStatus) && !new[] { "Hoạt động tốt", "Giảm công suất", "Hỏng dừng ca" }.Contains(row.ConditionStatus)) { <option selected>@row.ConditionStatus</option> }<option selected="@(row.ConditionStatus == "Hoạt động tốt")">Hoạt động tốt</option><option selected="@(row.ConditionStatus == "Giảm công suất")">Giảm công suất</option><option selected="@(row.ConditionStatus == "Hỏng dừng ca")">Hỏng dừng ca</option></select></div>
-                    <div class="col-md-8"><label class="form-label">Tên snapshot</label><input name="Equipments[@i].EquipmentNameSnapshot" value="@row.EquipmentNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-8"><label class="form-label">Tên ghi nhận tại thời điểm lập</label><input name="Equipments[@i].EquipmentNameSnapshot" value="@row.EquipmentNameSnapshot" class="form-control" maxlength="200" /></div>
                     <div class="col-md-4"><label class="form-label">Lý do dừng</label><input name="Equipments[@i].StopReason" value="@row.StopReason" class="form-control" maxlength="500" /></div>
                 </div>
             </div>
@@ -266,13 +272,13 @@
         </div>
         <template data-row-template>
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Thiết bị</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-6"><label class="form-label">Phiếu bàn giao / thiết bị</label><select name="Equipments[__index__].EquipmentAssignmentId" class="form-select" data-equipment-assignment data-project-filter><option value="">-- Chọn thiết bị --</option>@foreach (var item in equipmentOptions) { <option value="@item.AssignmentId" data-equipment="@item.EquipmentId" data-project="@item.ProjectId">@item.Code - @item.Name</option> }</select><input name="Equipments[__index__].EquipmentId" type="hidden" value="0" data-equipment-id /></div>
                     <div class="col-md-2"><label class="form-label">Giờ chạy</label><input name="Equipments[__index__].OperatingHours" value="0" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
                     <div class="col-md-2"><label class="form-label">Giờ dừng</label><input name="Equipments[__index__].DowntimeHours" value="0" type="number" min="0" max="24" step="0.01" class="form-control" /></div>
                     <div class="col-md-2"><label class="form-label">Tình trạng</label><select name="Equipments[__index__].ConditionStatus" class="form-select"><option>Hoạt động tốt</option><option>Giảm công suất</option><option>Hỏng dừng ca</option></select></div>
-                    <div class="col-md-8"><label class="form-label">Tên snapshot</label><input name="Equipments[__index__].EquipmentNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-8"><label class="form-label">Tên ghi nhận tại thời điểm lập</label><input name="Equipments[__index__].EquipmentNameSnapshot" class="form-control" maxlength="200" /></div>
                     <div class="col-md-4"><label class="form-label">Lý do dừng</label><input name="Equipments[__index__].StopReason" class="form-control" maxlength="500" /></div>
                 </div>
             </div>
@@ -282,20 +288,21 @@
 
 @if (!workerOnly)
 {
-    <section class="card mb-3" data-repeater="materials">
+    <section id="@(tabbed ? $"{prefix}-materials" : null)" class="card mb-3 @(tabbed ? "tab-pane fade" : "")"
+             role="@(tabbed ? "tabpanel" : null)" aria-labelledby="@(tabbed ? $"{prefix}-materials-tab" : null)" data-repeater="materials">
         <div class="card-header d-flex justify-content-between align-items-center">
             <strong>Vật tư sử dụng (ghi nhận, không trừ kho)</strong>
-            <button type="button" class="btn btn-sm btn-success" data-add-row>+ Thêm vật tư</button>
+            <button type="button" class="btn btn-sm btn-success text-white text-nowrap w-auto" data-add-row>+ Thêm vật tư</button>
         </div>
         <div class="card-body vstack gap-3" data-rows>
         @for (var i = 0; i < Math.Max(1, Model.Materials.Count); i++)
         {
             var row = i < Model.Materials.Count ? Model.Materials[i] : new ConstructionLogMaterialInputViewModel();
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-5"><label class="form-label">Vật tư</label><select name="Materials[@i].MaterialId" class="form-select" data-material data-project-filter><option value="">-- Ghi vật tư tự do --</option>@foreach (var item in materials) { <option value="@item.Id" data-project="@item.ProjectId" data-unit="@item.Unit" selected="@(row.MaterialId == item.Id)">@item.Label</option> }</select></div>
-                    <div class="col-md-3"><label class="form-label">Tên snapshot</label><input name="Materials[@i].MaterialNameSnapshot" value="@row.MaterialNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-3"><label class="form-label">Tên ghi nhận tại thời điểm lập</label><input name="Materials[@i].MaterialNameSnapshot" value="@row.MaterialNameSnapshot" class="form-control" maxlength="200" /></div>
                     <div class="col-md-2"><label class="form-label">Số lượng</label><input name="Materials[@i].QuantityUsed" value="@row.QuantityUsed" type="number" min="0" step="0.01" class="form-control" /></div>
                     <div class="col-md-2"><label class="form-label">Đơn vị</label><input name="Materials[@i].Unit" value="@row.Unit" class="form-control" maxlength="50" /></div>
                     <div class="col-md-4"><label class="form-label">Loại ghi nhận</label><select name="Materials[@i].UsageType" class="form-select">@if (!string.IsNullOrWhiteSpace(row.UsageType) && !new[] { "Tiêu thụ thi công", "Tiếp nhận tại bãi", "Hao hụt / Không đạt" }.Contains(row.UsageType)) { <option selected>@row.UsageType</option> }<option selected="@(row.UsageType == "Tiêu thụ thi công")">Tiêu thụ thi công</option><option selected="@(row.UsageType == "Tiếp nhận tại bãi")">Tiếp nhận tại bãi</option><option selected="@(row.UsageType == "Hao hụt / Không đạt")">Hao hụt / Không đạt</option></select></div>
@@ -306,10 +313,10 @@
         </div>
         <template data-row-template>
             <div class="border rounded p-3" data-row>
-                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-danger" data-remove-row>Xóa</button></div>
+                <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-5"><label class="form-label">Vật tư</label><select name="Materials[__index__].MaterialId" class="form-select" data-material data-project-filter><option value="">-- Ghi vật tư tự do --</option>@foreach (var item in materials) { <option value="@item.Id" data-project="@item.ProjectId" data-unit="@item.Unit">@item.Label</option> }</select></div>
-                    <div class="col-md-3"><label class="form-label">Tên snapshot</label><input name="Materials[__index__].MaterialNameSnapshot" class="form-control" maxlength="200" /></div>
+                    <div class="col-md-3"><label class="form-label">Tên ghi nhận tại thời điểm lập</label><input name="Materials[__index__].MaterialNameSnapshot" class="form-control" maxlength="200" /></div>
                     <div class="col-md-2"><label class="form-label">Số lượng</label><input name="Materials[__index__].QuantityUsed" value="0" type="number" min="0" step="0.01" class="form-control" /></div>
                     <div class="col-md-2"><label class="form-label">Đơn vị</label><input name="Materials[__index__].Unit" class="form-control" maxlength="50" /></div>
                     <div class="col-md-4"><label class="form-label">Loại ghi nhận</label><select name="Materials[__index__].UsageType" class="form-select"><option>Tiêu thụ thi công</option><option>Tiếp nhận tại bãi</option><option>Hao hụt / Không đạt</option></select></div>
@@ -322,11 +329,21 @@
 
 @if (!materialsOnly)
 {
-    <section class="card mb-3">
+    <section id="@(tabbed ? $"{prefix}-evidence" : null)" class="card mb-3 @(tabbed ? "tab-pane fade" : "")"
+             role="@(tabbed ? "tabpanel" : null)" aria-labelledby="@(tabbed ? $"{prefix}-evidence-tab" : null)">
         <div class="card-header fw-semibold">Ảnh &amp; tài liệu minh chứng</div>
         <div class="card-body">
             <label asp-for="EvidenceFiles" class="form-label">Tệp JPG, PNG, WEBP hoặc PDF (tối đa 10 MB mỗi tệp)</label>
-            <input asp-for="EvidenceFiles" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf" class="form-control" data-evidence-files />
+            @if (tabbed)
+            {
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                    <button type="button" class="btn btn-primary text-white text-nowrap w-auto" data-evidence-picker aria-controls="EvidenceFiles">Chọn tệp</button>
+                    <span class="text-muted text-break" data-evidence-status role="status">Chưa chọn tệp</span>
+                </div>
+            }
+            <input asp-for="EvidenceFiles" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf"
+                   class="@(tabbed ? "visually-hidden" : "form-control")" data-evidence-files data-val="false" />
+            <span asp-validation-for="EvidenceFiles" class="text-danger"></span>
             <div class="mt-2 vstack gap-2" data-evidence-captions></div>
             <div class="form-text">Tệp được lưu riêng ngoài webroot và chỉ tải/xem sau khi kiểm tra quyền nhật ký.</div>
             <label for="ProjectDocumentIds" class="form-label mt-3">Liên kết tài liệu dự án hiện hành</label>
@@ -347,12 +364,18 @@
             @if (Model.Id > 0 && ViewBag.ExistingAttachments is IReadOnlyCollection<ConstructionLogAttachment> existingAttachments &&
                 existingAttachments.Count > 0)
             {
-                <ul class="mt-3 mb-0">
+                <ul class="list-unstyled vstack gap-2 mt-3 mb-0">
                     @foreach (var attachment in existingAttachments)
                     {
-                        <li><a asp-controller="ConstructionLogs" asp-action="Attachment" asp-route-id="@Model.Id"
-                               asp-route-attachmentId="@attachment.Id">@attachment.FileName</a>
-                            <label class="ms-2"><input type="checkbox" name="RemovedAttachmentIds" value="@attachment.Id" checked="@Model.RemovedAttachmentIds.Contains(attachment.Id)" /> Gỡ liên kết (giữ tệp gốc)</label></li>
+                        <li class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <span class="text-body fw-medium text-break">@attachment.FileName</span>
+                                <a asp-controller="ConstructionLogs" asp-action="Attachment" asp-route-id="@Model.Id"
+                                   asp-route-attachmentId="@attachment.Id" target="_blank" rel="noopener"
+                                   class="btn btn-primary btn-sm text-white text-nowrap w-auto">Xem trước</a>
+                            </div>
+                            <label class="d-flex align-items-center gap-2 mb-0"><input type="checkbox" name="RemovedAttachmentIds" value="@attachment.Id" checked="@Model.RemovedAttachmentIds.Contains(attachment.Id)" /> Gỡ liên kết (giữ tệp gốc)</label>
+                        </li>
                     }
                 </ul>
             }
@@ -360,110 +383,15 @@
     </section>
 }
 
-<script>
-    (() => {
-        const project = document.getElementById('ProjectId');
-        const refreshProjectOptions = () => {
-            const projectId = project ? project.value : '@Model.ProjectId';
-            document.querySelectorAll('[data-project-filter]').forEach(select => {
-                for (const option of select.options) {
-                    if (!option.value || !option.dataset.project) continue;
-                    const unavailable = option.dataset.project !== projectId;
-                    option.hidden = unavailable;
-                    option.disabled = unavailable;
-                }
-                for (const option of Array.from(select.selectedOptions)) {
-                    if (option.disabled) option.selected = false;
-                }
-            });
-        };
-        document.querySelectorAll('[data-repeater]').forEach(repeater => {
-            const rows = repeater.querySelector('[data-rows]');
-            const template = repeater.querySelector('template[data-row-template]');
-            const reindex = () => {
-                rows.querySelectorAll('[data-row]').forEach((row, index) => {
-                    row.querySelectorAll('[name]').forEach(input => {
-                        input.name = input.name.replace(/\[\d+\]/, `[${index}]`);
-                    });
-                });
-            };
-            repeater.querySelector('[data-add-row]').addEventListener('click', () => {
-                const index = rows.querySelectorAll('[data-row]').length;
-                const html = template.innerHTML.replace(/__index__/g, String(index));
-                rows.insertAdjacentHTML('beforeend', html);
-                refreshProjectOptions();
-            });
-            repeater.addEventListener('click', event => {
-                const remove = event.target.closest('[data-remove-row]');
-                if (!remove) return;
-                const row = remove.closest('[data-row]');
-                if (rows.querySelectorAll('[data-row]').length > 1)
-                    row.remove();
-                else
-                    row.outerHTML = template.innerHTML.replace(/__index__/g, '0');
-                reindex();
-                refreshProjectOptions();
-            });
-        });
-        document.addEventListener('change', event => {
-            if (event.target.matches('[data-project-filter]') && event.target.hasAttribute('data-equipment-assignment')) {
-                const selected = event.target.selectedOptions[0];
-                const id = event.target.closest('[data-row]').querySelector('[data-equipment-id]');
-                id.value = selected && selected.dataset.equipment ? selected.dataset.equipment : '0';
-            }
-            if (event.target.matches('[data-material]')) {
-                const row = event.target.closest('[data-row]');
-                const option = event.target.selectedOptions[0];
-                if (option && option.value) {
-                    row.querySelector('[name$=".MaterialNameSnapshot"]').value = option.textContent.trim();
-                    row.querySelector('[name$=".Unit"]').value = option.dataset.unit || '';
-                }
-            }
-            if (event.target.matches('[data-evidence-files]')) {
-                const container = document.querySelector('[data-evidence-captions]');
-                container.replaceChildren();
-                Array.from(event.target.files).forEach((file, index) => {
-                    const row = document.createElement('div');
-                    row.className = 'd-flex gap-2 align-items-end';
-                    const label = document.createElement('label');
-                    label.className = 'form-label small flex-grow-1';
-                    label.textContent = `Mô tả: ${file.name}`;
-                    const input = document.createElement('input');
-                    input.name = `EvidenceCaptions[${index}]`;
-                    input.maxLength = 300;
-                    input.className = 'form-control';
-                    label.append(input);
-                    const remove = document.createElement('button');
-                    remove.type = 'button';
-                    remove.className = 'btn btn-sm btn-danger text-white';
-                    remove.textContent = 'Xóa';
-                    remove.addEventListener('click', () => {
-                        const position = Array.from(container.children).indexOf(row);
-                        const files = new DataTransfer();
-                        Array.from(event.target.files).forEach((item, i) => {
-                            if (i !== position) files.items.add(item);
-                        });
-                        event.target.files = files.files;
-                        row.remove();
-                        Array.from(container.children).forEach((item, i) => {
-                            item.querySelector('input').name = `EvidenceCaptions[${i}]`;
-                        });
-                    });
-                    row.append(label, remove);
-                    container.append(row);
-                });
-            }
-        });
-        const lateReason = document.querySelector('[data-late-reason]');
-        const logDate = document.getElementById('LogDate');
-        const updateLateReasonVisibility = () => {
-            if (!lateReason || !logDate || !logDate.value) return;
-            const threshold = Date.parse(`${logDate.value}T00:00:00+07:00`) + 48 * 60 * 60 * 1000 - 1;
-            lateReason.hidden = Date.now() <= threshold && !lateReason.querySelector('input').value;
-        };
-        if (logDate) logDate.addEventListener('change', updateLateReasonVisibility);
-        updateLateReasonVisibility();
-        if (project) project.addEventListener('change', refreshProjectOptions);
-        refreshProjectOptions();
-    })();
-</script>
+@if (tabbed)
+{
+    var unavailableTabs = materialsOnly
+        ? new[] { $"{prefix}-activities", $"{prefix}-workforces", $"{prefix}-evidence" }
+        : workerOnly ? new[] { $"{prefix}-equipments", $"{prefix}-materials" } : Array.Empty<string>();
+    @foreach (var id in unavailableTabs)
+    {
+        <section id="@id" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="@id-tab">
+            <div class="card-body text-muted">Vai trò hiện tại không được nhập nội dung này.</div>
+        </section>
+    }
+}

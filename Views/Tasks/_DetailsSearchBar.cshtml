@@ -1,0 +1,11 @@
+@model ConstructionProjectManagement.ViewModels.TableSearchPaginationViewModel
+@{
+    var searchViewData = new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData)
+    {
+        ["SearchSolidButtons"] = true
+    };
+}
+
+<div class="task-detail-search">
+    <partial name="_TableSearchBar" model="Model" view-data="searchViewData" />
+</div>

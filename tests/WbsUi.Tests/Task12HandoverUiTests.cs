@@ -75,6 +75,14 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
         await page.GetByRole(AriaRole.Link, new() { Name = "Quay lại" }).ClickAsync();
         Assert.Contains("page=2", page.Url);
+        foreach (var term in new[] { "Bàn giao nội bộ", "InternalHandover", "Nháp", "Draft" })
+        {
+            await page.Locator(".quality-search-controls input").FillAsync(term);
+            await page.Locator(".quality-search-controls button").ClickAsync();
+            await page.WaitForURLAsync(url => Uri.UnescapeDataString(new Uri(url).Query.Replace("+", " "))
+                .Contains("keyword=" + term, StringComparison.Ordinal));
+            Assert.Contains("Bàn giao nội bộ", await page.Locator("table tbody").InnerTextAsync());
+        }
         await page.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
         Assert.DoesNotContain("handoverStatus=", page.Url);
         Assert.DoesNotContain("keyword=", page.Url);
@@ -188,7 +196,7 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         Assert.Contains(projectDisplay, await site.Locator("#general").InnerTextAsync());
         Assert.DoesNotContain($"Dự án #{fixture.ActiveId}", await site.Locator("#general").InnerTextAsync());
         Assert.Equal(0, await site.Locator(".handover-detail-actions input, .handover-detail-actions textarea").CountAsync());
-        foreach (var (name, fragment) in new[] { ("Phạm vi", "scope"), ("Checklist", "checklist"), ("Hồ sơ & Nghiệm thu", "documents"), ("Lịch sử", "history"), ("Thông tin chung", "general") })
+        foreach (var (name, fragment) in new[] { ("Phạm vi", "scope"), ("Danh sách kiểm tra", "checklist"), ("Hồ sơ & Nghiệm thu", "documents"), ("Lịch sử", "history"), ("Thông tin chung", "general") })
         {
             await site.GetByRole(AriaRole.Tab, new() { Name = name, Exact = true }).ClickAsync();
             Assert.EndsWith("#" + fragment, site.Url);
@@ -201,7 +209,7 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         foreach (var width in new[] { 320, 768, 1366 })
         {
             await site.SetViewportSizeAsync(width, 900);
-            foreach (var name in new[] { "Thông tin chung", "Phạm vi", "Checklist", "Hồ sơ & Nghiệm thu", "Lịch sử" })
+            foreach (var name in new[] { "Thông tin chung", "Phạm vi", "Danh sách kiểm tra", "Hồ sơ & Nghiệm thu", "Lịch sử" })
             {
                 await site.GetByRole(AriaRole.Tab, new() { Name = name, Exact = true }).ClickAsync();
                 Assert.True(await site.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
@@ -223,7 +231,7 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
             const button = form.querySelector('button').getBoundingClientRect();
             return fields.length === 3 && fields.every(r => Math.abs(r.bottom - button.bottom) < 2);
         }"));
-        await site.GetByRole(AriaRole.Tab, new() { Name = "Checklist", Exact = true }).ClickAsync();
+        await site.GetByRole(AriaRole.Tab, new() { Name = "Danh sách kiểm tra", Exact = true }).ClickAsync();
         var checkForm = site.Locator("#checklist form[data-handover-form]").First;
         await checkForm.Locator("input[name='items[0].EvidenceNote']").FillAsync("Chưa lưu");
         await checkForm.GetByRole(AriaRole.Button, new() { Name = "Hủy" }).ClickAsync();
@@ -391,10 +399,11 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         Assert.Contains("Móng bê tông", await scope.Locator("[data-filter-entry]:visible").InnerTextAsync());
         await Task12CostUiTests.AssertMobileSearch(page, "#scope .quality-search-controls");
 
-        await page.GetByRole(AriaRole.Tab, new() { Name = "Checklist" }).ClickAsync();
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Danh sách kiểm tra" }).ClickAsync();
         var checklist = page.Locator("#checklist");
         await checklist.Locator("[data-filter-key=status]").SelectOptionAsync("Passed");
         await checklist.Locator("[data-filter-key=domain]").SelectOptionAsync("Site");
+        Assert.Equal("Công trường", await checklist.Locator("[data-filter-key=domain] option:checked").InnerTextAsync());
         await checklist.Locator("[data-filter-key=mandatory]").SelectOptionAsync("yes");
         await checklist.Locator("[data-filter-query]").FillAsync("MINH CHỨNG MÓNG");
         await checklist.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
@@ -430,6 +439,13 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         await history.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
         Assert.Equal(1, await history.Locator("[data-filter-entry]:visible").CountAsync());
         Assert.Contains("Trần Bình", await history.Locator("[data-filter-entry]:visible").InnerTextAsync());
+        Assert.Contains("Từ chối", await history.Locator("[data-filter-entry]:visible").InnerTextAsync());
+        foreach (var term in new[] { "TỪ CHỐI", "Reject" })
+        {
+            await history.Locator("[data-filter-query]").FillAsync(term);
+            await history.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+            Assert.Equal(1, await history.Locator("[data-filter-entry]:visible").CountAsync());
+        }
         await Task12CostUiTests.AssertMobileSearch(page, "#history .quality-search-controls");
         await page.GetByRole(AriaRole.Tab, new() { Name = "Phạm vi" }).ClickAsync();
         Assert.Equal(1, await scope.Locator("[data-filter-entry]:visible").CountAsync());

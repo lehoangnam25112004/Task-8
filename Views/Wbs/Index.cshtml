@@ -84,7 +84,7 @@
                     <form asp-action="@(phase.IsArchived ? "RestorePhase" : "ArchivePhase")" asp-route-returnUrl="@returnUrl" method="post">
                         <input type="hidden" name="id" value="@phase.Id" />
                         <input type="hidden" name="projectId" value="@Model.Tree.Project.Id" />
-                        <button class="btn btn-sm @(phase.IsArchived ? "btn-success" : "btn-outline-danger")" type="submit">
+                        <button class="btn btn-sm text-white text-nowrap w-auto @(phase.IsArchived ? "btn-success" : "btn-danger")" type="submit">
                             @(phase.IsArchived ? "Khôi phục giai đoạn" : "Lưu trữ giai đoạn")
                         </button>
                     </form>

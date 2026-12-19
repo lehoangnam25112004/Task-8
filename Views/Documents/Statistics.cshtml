@@ -1,124 +1,92 @@
 @model IReadOnlyCollection<ConstructionProjectManagement.Models.ProjectDocument>
 @{
     ViewData["Title"] = "Thống kê tài liệu";
-    var byStatus = ViewBag.ByStatus as IReadOnlyDictionary<string, int> ?? new Dictionary<string, int>();
-    var byCategory = ViewBag.ByCategory as IReadOnlyDictionary<string, int> ?? new Dictionary<string, int>();
-    var byProject = ViewBag.ByProject as IReadOnlyDictionary<string, int> ?? new Dictionary<string, int>();
-    var byMonth = ViewBag.ByMonth as IReadOnlyDictionary<string, int> ?? new Dictionary<string, int>();
     var statusPage = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<KeyValuePair<string, int>>)ViewData["statusPage"]!;
     var categoryPage = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<KeyValuePair<string, int>>)ViewData["categoryPage"]!;
     var projectPage = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<KeyValuePair<string, int>>)ViewData["projectPage"]!;
     var monthPage = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<KeyValuePair<string, int>>)ViewData["monthPage"]!;
+    var tables = new[]
+    {
+        (Id: "statistics-status", Title: "Theo trạng thái", Column: "Trạng thái", Page: statusPage),
+        (Id: "statistics-category", Title: "Theo danh mục", Column: "Danh mục", Page: categoryPage),
+        (Id: "statistics-month", Title: "Theo tháng tải lên", Column: "Tháng", Page: monthPage),
+        (Id: "statistics-project", Title: "Theo dự án", Column: "Dự án", Page: projectPage)
+    };
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div>
-        <a asp-action="Index" class="text-decoration-none">&larr; Quản lý tài liệu</a>
-        <h1 class="h3 mb-0 mt-1">Thống kê tài liệu</h1>
-    </div>
-    <div class="d-flex flex-wrap gap-2">
-        <a asp-action="ExportStatisticsExcel" class="btn btn-primary">Xuất Excel</a>
-        <a asp-action="ExportStatisticsPdf" class="btn btn-danger">Xuất PDF</a>
+    <h1 class="h3 mb-0">Thống kê tài liệu</h1>
+    <div class="d-flex align-items-center gap-2">
+        <a asp-action="Index" class="btn btn-secondary text-white text-nowrap w-auto">Quay lại</a>
+        <a asp-action="ExportStatisticsExcel" class="btn btn-primary text-white text-nowrap w-auto">Xuất Excel</a>
+        <a asp-action="ExportStatisticsPdf" class="btn btn-danger text-white text-nowrap w-auto">Xuất PDF</a>
     </div>
 </div>
-<div class="row g-3 mb-3">
-    <div class="col-md-4">
-        <div class="card card-body h-100">
-            <div class="text-muted">Tổng tài liệu</div>
-            <div class="display-6">@ViewBag.TotalFiles</div>
+<ul id="document-statistics-tabs" class="nav nav-tabs" role="tablist" aria-label="Thống kê tài liệu">
+    @foreach (var table in tables)
+    {
+        var selected = table.Id == "statistics-status";
+        <li class="nav-item" role="presentation">
+            <button id="@(table.Id)-tab" type="button" class="nav-link @(selected ? "active" : "")"
+                    data-bs-toggle="tab" data-bs-target="#@table.Id" role="tab"
+                    aria-controls="@table.Id" aria-selected="@(selected ? "true" : "false")">@table.Title</button>
+        </li>
+    }
+</ul>
+<div class="tab-content document-statistics document-tables mt-3" data-document-tables>
+    @foreach (var table in tables)
+    {
+        <div id="@table.Id" class="tab-pane @(table.Id == "statistics-status" ? "show active" : "") pt-2 mb-3"
+             role="tabpanel" aria-labelledby="@(table.Id)-tab" tabindex="0">
+            <div class="card">
+                <div class="card-header fw-semibold">@table.Title</div>
+                <partial name="_HistorySearchBar" model="table.Page.Pagination" />
+                @if (table.Id == "statistics-project")
+                {
+                    <p class="small text-muted px-3 mb-2">Mức tập trung theo tổng tài liệu được phép xem: Cao ≥ 50%, Trung bình 10–&lt;50%, Thấp &lt;10%.</p>
+                }
+                <div class="table-responsive document-table-results">
+                    <table class="table align-middle mb-0">
+                        <colgroup>
+                            <col style="width: 50%;" />
+                            <col style="width: 25%;" />
+                            <col style="width: 25%;" />
+                        </colgroup>
+                        <thead><tr><th class="text-start">@table.Column</th><th class="text-end text-nowrap">Số lượng</th><th class="text-end text-nowrap">Tỷ trọng</th></tr></thead>
+                        <tbody>
+                        @if (table.Page.Items.Count == 0)
+                        {
+                            <tr><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr>
+                        }
+                        @foreach (var entry in table.Page.Items)
+                        {
+                            var share = Model.Count == 0 ? 0 : entry.Value * 100m / Model.Count;
+                            <tr>
+                                <td class="text-start">
+                                    @if (table.Id == "statistics-status")
+                                    {
+                                        var status = Enum.GetValues<DocumentApprovalStatus>()
+                                            .Where(value => value.DisplayName() == entry.Key)
+                                            .Select(value => (DocumentApprovalStatus?)value).FirstOrDefault();
+                                        <span class="badge @(status?.StatusBadgeClass() ?? "text-bg-secondary")">@entry.Key</span>
+                                    }
+                                    else
+                                    {
+                                        @(table.Id == "statistics-category" ? UiDisplay.Category(entry.Key) : entry.Key)
+                                    }
+                                </td>
+                                <td class="text-end">@entry.Value</td>
+                                <td class="text-end text-nowrap">@share.ToString("N1")%</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <partial name="_TablePagination" model="table.Page.Pagination" />
+            </div>
         </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card card-body h-100">
-            <div class="text-muted">Dung lượng hiện tại</div>
-            <div class="display-6">@($"{(long)ViewBag.TotalBytes / (1024d * 1024d):N1}") <small class="fs-6">MB</small></div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card card-body h-100">
-            <div class="text-muted">Danh mục</div>
-            <div class="display-6">@byCategory.Count</div>
-        </div>
-    </div>
+    }
 </div>
-<div class="row g-3 document-statistics">
-    <div class="col-md-6 col-xl-4">
-        <div id="statistics-status" class="card h-100">
-            <div class="card-header fw-semibold">Theo trạng thái</div>
-            <partial name="_TableSearchBar" model="statusPage.Pagination" />
-            <div class="table-responsive">
-                <table class="table mb-0">
-                    <thead><tr><th>Trạng thái</th><th class="text-end text-nowrap">Số lượng</th></tr></thead>
-                    <tbody>
-                    @if (statusPage.Items.Count == 0) { <tr><td colspan="2">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-                    @foreach (var entry in statusPage.Items)
-                    {
-                        var status = Enum.GetValues<DocumentApprovalStatus>()
-                            .Where(value => value.DisplayName() == entry.Key)
-                            .Select(value => (DocumentApprovalStatus?)value).FirstOrDefault();
-                        <tr><td><span class="badge @(status?.StatusBadgeClass() ?? "text-bg-secondary")">@entry.Key</span></td><td class="text-end">@entry.Value</td></tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-            <partial name="_TablePagination" model="statusPage.Pagination" />
-        </div>
-    </div>
-    <div class="col-md-6 col-xl-4">
-        <div id="statistics-category" class="card h-100">
-            <div class="card-header fw-semibold">Theo danh mục</div>
-            <partial name="_TableSearchBar" model="categoryPage.Pagination" />
-            <div class="table-responsive">
-                <table class="table mb-0">
-                    <thead><tr><th>Danh mục</th><th class="text-end text-nowrap">Số lượng</th></tr></thead>
-                    <tbody>
-                    @if (categoryPage.Items.Count == 0) { <tr><td colspan="2">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-                    @foreach (var entry in categoryPage.Items)
-                    {
-                        <tr><td>@entry.Key</td><td class="text-end">@entry.Value</td></tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-            <partial name="_TablePagination" model="categoryPage.Pagination" />
-        </div>
-    </div>
-    <div class="col-md-6 col-xl-4">
-        <div id="statistics-month" class="card h-100">
-            <div class="card-header fw-semibold">Theo tháng tải lên</div>
-            <partial name="_TableSearchBar" model="monthPage.Pagination" />
-            <div class="table-responsive">
-                <table class="table mb-0">
-                    <thead><tr><th>Tháng</th><th class="text-end text-nowrap">Số lượng</th></tr></thead>
-                    <tbody>
-                    @if (monthPage.Items.Count == 0) { <tr><td colspan="2">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-                    @foreach (var entry in monthPage.Items)
-                    {
-                        <tr><td>@entry.Key</td><td class="text-end">@entry.Value</td></tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-            <partial name="_TablePagination" model="monthPage.Pagination" />
-        </div>
-    </div>
-    <div class="col-12">
-        <div id="statistics-project" class="card">
-            <div class="card-header fw-semibold">Theo dự án</div>
-            <partial name="_TableSearchBar" model="projectPage.Pagination" />
-            <div class="table-responsive">
-                <table class="table mb-0">
-                    <thead><tr><th>Dự án</th><th class="text-end text-nowrap">Số lượng</th></tr></thead>
-                    <tbody>
-                    @if (projectPage.Items.Count == 0) { <tr><td colspan="2">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-                    @foreach (var entry in projectPage.Items)
-                    {
-                        <tr><td>@entry.Key</td><td class="text-end">@entry.Value</td></tr>
-                    }
-                    </tbody>
-                </table>
-            </div>
-            <partial name="_TablePagination" model="projectPage.Pagination" />
-        </div>
-    </div>
-</div>
+@section Scripts {
+    <script src="~/js/document-tables.js" asp-append-version="true"></script>
+}

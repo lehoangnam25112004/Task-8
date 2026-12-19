@@ -30,12 +30,12 @@ public sealed class CompletionService(ApplicationDbContext dbContext, ILogger<Co
             if (access is null || !access.IsManager || !access.CanWrite(projectId))
                 return (false, "Không có quyền lưu trữ dự án trong phạm vi hoặc dự án đã đóng.");
             if (reason?.Length > 1000 || access.IsAdmin && !ProjectCostService.HasReason(reason))
-                return (false, "Admin phải ghi lý do ngoại lệ; lý do không quá 1000 ký tự.");
+                return (false, "Quản trị viên phải ghi lý do ngoại lệ; lý do không quá 1000 ký tự.");
             var project = await dbContext.Projects.SingleAsync(x => x.Id == projectId, cancellationToken);
             var handover = await dbContext.ProjectHandovers.AnyAsync(x => x.ProjectId == projectId &&
                 ((x.Status == HandoverStatus.Accepted && x.HandoverType == HandoverType.ClientHandover && x.WorkItemId == null) ||
                  (x.Status == null && x.IsConfirmed)), cancellationToken);
-            if (!handover) return (false, "Dự án cần bàn giao khách hàng toàn dự án đã tiếp nhận hoặc bàn giao legacy đã xác nhận.");
+            if (!handover) return (false, "Dự án cần bàn giao khách hàng toàn dự án đã tiếp nhận hoặc bàn giao cũ đã xác nhận.");
             if (await dbContext.Tasks.AnyAsync(x => x.ProjectId == projectId &&
                 x.Status != TaskStatus.Completed && x.Status != TaskStatus.Cancelled, cancellationToken))
                 return (false, "Dự án còn công việc chưa hoàn thành hoặc hủy.");

@@ -1,28 +1,49 @@
 @model ConstructionProjectManagement.ViewModels.TaskDetailsViewModel
 @using ConstructionProjectManagement.Models
+@using ConstructionProjectManagement.Helpers
 @{
     ViewData["Title"] = "Chi tiết công việc";
+    ViewData["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto no-print";
     var task = Model.Task;
     var tables = (ConstructionProjectManagement.ViewModels.TaskDetailsTables)ViewData["TaskDetailsTables"]!;
 }
 
+<div class="task-details-page">
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h3">
+    <h1 class="h3 mb-0">
         @task.Title
         @if (Model.Comments.Any(comment => comment.IsBlocker)) { <span class="badge text-bg-danger">Vướng mắc</span> }
     </h1>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex align-items-center flex-wrap gap-2">
         <partial name="_DetailsBackButton" />
         @if (Model.CanAdjustSchedule)
         {
-            <a class="btn btn-outline-secondary" asp-controller="Tasks" asp-action="AdjustSchedule" asp-route-id="@task.Id">Điều chỉnh kế hoạch</a>
+            <a class="btn btn-primary text-white text-nowrap w-auto" asp-controller="Tasks" asp-action="AdjustSchedule" asp-route-id="@task.Id">Điều chỉnh kế hoạch</a>
         }
         @if (Model.CanEdit)
         {
-            <a class="btn btn-primary" asp-controller="Tasks" asp-action="Edit" asp-route-id="@task.Id">Cập nhật</a>
+            <a class="btn btn-primary text-white text-nowrap w-auto" asp-controller="Tasks" asp-action="Edit" asp-route-id="@task.Id">Cập nhật</a>
+        }
+        @if (Model.CanViewTracking && Model.CanManageDependencies)
+        {
+            <button id="task-add-dependency" class="btn btn-success text-white text-nowrap w-auto d-none"
+                    type="button" data-task-context-tab="#task-dependencies" data-bs-toggle="modal" data-bs-target="#task-dependency-modal">Thêm phụ thuộc</button>
+        }
+        @if (Model.CanViewTracking && Model.CanComment)
+        {
+            <button id="task-add-comment" class="btn btn-primary text-white text-nowrap w-auto d-none"
+                    type="button" data-task-context-tab="#task-comments" data-bs-toggle="modal" data-bs-target="#task-comment-modal">Thêm bình luận</button>
         }
     </div>
 </div>
+@if (Model.CanViewTracking && Model.CanManageDependencies)
+{
+    <partial name="~/Views/Tasks/_AddDependencyModal.cshtml" model="Model" />
+}
+@if (Model.CanViewTracking && Model.CanComment)
+{
+    <partial name="~/Views/Tasks/_AddCommentModal.cshtml" model="Model" />
+}
 
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
@@ -53,7 +74,7 @@
         <li class="nav-item" role="presentation"><button id="task-comments-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#task-comments" type="button" role="tab" aria-controls="task-comments" aria-selected="false">Trao đổi</button></li>
     }
 </ul>
-<div class="tab-content task-detail-tabs">
+<div class="tab-content task-detail-tabs mt-3" data-task-tables>
 <div id="task-info" class="tab-pane fade show active" role="tabpanel" aria-labelledby="task-info-tab" tabindex="0">
 <div class="card">
     <div class="card-body">
@@ -96,7 +117,7 @@
                     <label class="form-label mt-2">Lý do chậm (ít nhất 10 ký tự)</label>
                     <input name="DelayReason" class="form-control" minlength="10" maxlength="500" required />
                 }
-                <button class="btn btn-warning mt-2">Khôi phục công việc</button>
+                <button class="btn btn-warning text-white text-nowrap w-auto mt-2">Khôi phục công việc</button>
             </form>
         }
     </div>
@@ -107,49 +128,62 @@
         <section id="task-dependencies" class="tab-pane fade" role="tabpanel" aria-labelledby="task-dependencies-tab" tabindex="0">
           <div class="card"><div class="card-body">
                 <h2 class="h5">Công việc tiền nhiệm</h2>
-                <partial name="_TableSearchBar" model="tables.Dependencies.Pagination" />
-                @if (tables.Dependencies.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
-                @foreach (var dependency in tables.Dependencies.Items)
-                {
-                    <div>
-                        @dependency.PredecessorTask.Title — @dependency.PredecessorTask.Status.DisplayName() (@dependency.PredecessorTask.PercentComplete%)
-                        @if (Model.CanManageDependencies)
+                <partial name="~/Views/Tasks/_DetailsSearchBar.cshtml" model="tables.Dependencies.Pagination" />
+                <div class="table-responsive task-detail-results">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Công việc</th><th>Trạng thái / Tiến độ</th><th class="text-nowrap" style="width: 1%;">Thao tác</th></tr></thead>
+                        <tbody>
+                        @if (tables.Dependencies.Items.Count == 0) { <tr><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+                        @foreach (var dependency in tables.Dependencies.Items)
                         {
-                            <form asp-controller="Progress" asp-action="RemoveDependency" method="post" class="d-inline">
-                                <input type="hidden" name="taskId" value="@task.Id" />
-                                <input type="hidden" name="dependencyId" value="@dependency.Id" />
-                                <button class="btn btn-sm btn-danger">Xóa phụ thuộc</button>
-                            </form>
+                            <tr>
+                                <td class="text-break">@dependency.PredecessorTask.Title</td>
+                                <td>
+                                    <span class="badge @dependency.PredecessorTask.Status.StatusBadgeClass()">@dependency.PredecessorTask.Status.DisplayName()</span>
+                                    <div>@dependency.PredecessorTask.PercentComplete%</div>
+                                </td>
+                                <td class="text-nowrap">
+                                    @if (Model.CanManageDependencies)
+                                    {
+                                        <form asp-controller="Progress" asp-action="RemoveDependency" method="post">
+                                            <input type="hidden" name="taskId" value="@task.Id" />
+                                            <input type="hidden" name="dependencyId" value="@dependency.Id" />
+                                            <button class="btn btn-sm btn-danger text-white text-nowrap w-auto">Xóa phụ thuộc</button>
+                                        </form>
+                                    }
+                                </td>
+                            </tr>
                         }
-                    </div>
-                }
+                        </tbody>
+                    </table>
+                </div>
                 <partial name="_TablePagination" model="tables.Dependencies.Pagination" />
-                @if (Model.CanManageDependencies)
-                {
-                    <form asp-controller="Progress" asp-action="AddDependency" method="post" class="mt-2">
-                        <input type="hidden" name="taskId" value="@task.Id" />
-                        <label for="predecessorId">Thêm tiền nhiệm</label>
-                        <select id="predecessorId" name="predecessorId" class="form-select" required>
-                            <option value="">Chọn công việc</option>
-                            @foreach (var predecessor in Model.Predecessors) { <option value="@predecessor.Id">@predecessor.Title</option> }
-                        </select>
-                        <button class="btn btn-sm btn-success mt-2">Thêm phụ thuộc</button>
-                    </form>
-                }
             </div></div>
         </section>
         <section id="task-history" class="tab-pane fade" role="tabpanel" aria-labelledby="task-history-tab" tabindex="0">
             <div class="card"><div class="card-body">
                 <h2 class="h5">Lịch sử tiến độ</h2>
-                <partial name="_TableSearchBar" model="tables.History.Pagination" />
-                @if (tables.History.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
-                @foreach (var history in tables.History.Items)
-                {
-                    <p>@history.UpdatedAt.ToString("dd/MM/yyyy HH:mm") — @history.UpdatedBy.FullName:
-                        @history.PreviousStatus.DisplayName() (@history.PreviousPercentComplete%) →
-                        @history.NewStatus.DisplayName() (@history.NewPercentComplete%)
-                        @history.DelayReason @history.Note</p>
-                }
+                <partial name="~/Views/Tasks/_DetailsSearchBar.cshtml" model="tables.History.Pagination" />
+                <div class="table-responsive task-detail-results">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Thời gian</th><th>Người cập nhật</th><th>Diễn biến / Ghi chú</th></tr></thead>
+                        <tbody>
+                        @if (tables.History.Items.Count == 0) { <tr><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+                        @foreach (var history in tables.History.Items)
+                        {
+                            <tr>
+                                <td class="text-nowrap">@history.UpdatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>@history.UpdatedBy.FullName</td>
+                                <td class="text-break">
+                                    <div>@history.PreviousStatus.DisplayName() (@history.PreviousPercentComplete%) →
+                                        @history.NewStatus.DisplayName() (@history.NewPercentComplete%)</div>
+                                    @history.DelayReason @history.Note
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
                 <partial name="_TablePagination" model="tables.History.Pagination" />
             </div></div>
         </section>
@@ -158,13 +192,24 @@
             <section id="task-audit" class="tab-pane fade" role="tabpanel" aria-labelledby="task-audit-tab" tabindex="0">
                 <div class="card"><div class="card-body">
                     <h2 class="h5">Nhật ký thay đổi</h2>
-                    <partial name="_TableSearchBar" model="tables.Audit.Pagination" />
-                    @if (tables.Audit.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
-                    @foreach (var entry in tables.Audit.Items)
-                    {
-                        <p>@entry.PerformedAt.ToString("dd/MM/yyyy HH:mm") — @entry.PerformedBy.FullName:
-                            @entry.Action @entry.FieldName @entry.OldValue → @entry.NewValue @entry.Reason</p>
-                    }
+                    <partial name="~/Views/Tasks/_DetailsSearchBar.cshtml" model="tables.Audit.Pagination" />
+                    <div class="table-responsive task-detail-results">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Thao tác</th><th>Chi tiết thay đổi</th></tr></thead>
+                            <tbody>
+                            @if (tables.Audit.Items.Count == 0) { <tr><td colspan="4" class="text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+                            @foreach (var entry in tables.Audit.Items)
+                            {
+                                <tr>
+                                    <td class="text-nowrap">@entry.PerformedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td>@entry.PerformedBy.FullName</td>
+                                    <td>@UiDisplay.Action(entry.Action)</td>
+                                    <td class="text-break">@UiDisplay.ChangeDetail(entry.FieldName, entry.OldValue, entry.NewValue, entry.Reason)</td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
                     <partial name="_TablePagination" model="tables.Audit.Pagination" />
                 </div></div>
             </section>
@@ -172,47 +217,56 @@
         <section id="task-comments" class="tab-pane fade" role="tabpanel" aria-labelledby="task-comments-tab" tabindex="0">
             <div class="card"><div class="card-body">
                 <h2 class="h5">Trao đổi</h2>
-                <partial name="_TableSearchBar" model="tables.Comments.Pagination" />
-                @if (tables.Comments.Items.Count == 0) { <p class="text-muted">Không tìm thấy dữ liệu phù hợp.</p> }
-                @foreach (var comment in tables.Comments.Items)
-                {
-                    <div class="mb-3">
-                        <strong>@comment.Author.FullName</strong> — @comment.CreatedAt.ToString("dd/MM/yyyy HH:mm")
-                        @if (Model.CommentAuthorRoles.TryGetValue(comment.AuthorId, out var authorRoles)) { <span>(@authorRoles)</span> }
-                        @if (comment.IsBlocker) { <span class="badge text-bg-danger">Vướng mắc</span> }
-                        <p>@comment.Content</p>
-                        @if (comment.UpdatedAt.HasValue) { <span class="text-muted">Đã chỉnh sửa</span> }
-                        @if (Model.ResolvableBlockerCommentIds.Contains(comment.Id))
+                <partial name="~/Views/Tasks/_DetailsSearchBar.cshtml" model="tables.Comments.Pagination" />
+                <div class="table-responsive task-detail-results">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Người bình luận</th><th>Vai trò</th><th>Nội dung</th><th>Thời gian</th></tr></thead>
+                        <tbody>
+                        @if (tables.Comments.Items.Count == 0) { <tr><td colspan="4" class="text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+                        @foreach (var comment in tables.Comments.Items)
                         {
-                            <form asp-controller="Progress" asp-action="ResolveBlocker" method="post">
-                                <input type="hidden" name="taskId" value="@task.Id" />
-                                <input type="hidden" name="commentId" value="@comment.Id" />
-                                <button class="btn btn-sm btn-outline-success mt-1">Đã giải quyết</button>
-                            </form>
+                            <tr>
+                                <td>@comment.Author.FullName</td>
+                                <td>
+                                    @if (Model.CommentAuthorRoles.TryGetValue(comment.AuthorId, out var authorRoles)) { @UiDisplay.RoleList(authorRoles) }
+                                </td>
+                                <td class="text-break">
+                                    <p class="mb-2">@comment.Content</p>
+                                    @if (Model.ResolvableBlockerCommentIds.Contains(comment.Id))
+                                    {
+                                        <form asp-controller="Progress" asp-action="ResolveBlocker" method="post">
+                                            <input type="hidden" name="taskId" value="@task.Id" />
+                                            <input type="hidden" name="commentId" value="@comment.Id" />
+                                            <button class="btn btn-sm btn-success text-white text-nowrap w-auto mt-1">Đã giải quyết</button>
+                                        </form>
+                                    }
+                                    @if (Model.CanComment && (Model.IsAdmin || comment.AuthorId == Model.UserId && DateTime.UtcNow <= comment.CreatedAt.AddMinutes(15)))
+                                    {
+                                        <form asp-controller="Progress" asp-action="EditComment" method="post">
+                                            <input type="hidden" name="taskId" value="@task.Id" />
+                                            <input type="hidden" name="commentId" value="@comment.Id" />
+                                            <textarea name="content" class="form-control" maxlength="2000" required>@comment.Content</textarea>
+                                            <button class="btn btn-sm btn-primary text-white text-nowrap w-auto mt-1">Sửa bình luận</button>
+                                        </form>
+                                    }
+                                </td>
+                                <td class="text-nowrap">
+                                    @comment.CreatedAt.ToString("dd/MM/yyyy HH:mm")
+                                    @if (comment.UpdatedAt.HasValue) { <div class="small text-muted">Đã chỉnh sửa</div> }
+                                    @if (comment.IsBlocker) { <div class="mt-1"><span class="badge text-bg-danger">Vướng mắc</span></div> }
+                                </td>
+                            </tr>
                         }
-                        @if (Model.CanComment && (Model.IsAdmin || comment.AuthorId == Model.UserId && DateTime.UtcNow <= comment.CreatedAt.AddMinutes(15)))
-                        {
-                            <form asp-controller="Progress" asp-action="EditComment" method="post">
-                                <input type="hidden" name="taskId" value="@task.Id" />
-                                <input type="hidden" name="commentId" value="@comment.Id" />
-                                <textarea name="content" class="form-control" maxlength="2000" required>@comment.Content</textarea>
-                                <button class="btn btn-sm btn-primary mt-1">Sửa bình luận</button>
-                            </form>
-                        }
-                    </div>
-                }
-                @if (Model.CanComment)
-                {
-                    <form asp-controller="Progress" asp-action="AddComment" method="post" class="mb-3">
-                        <input type="hidden" name="taskId" value="@task.Id" />
-                        <label for="commentContent">Bình luận mới</label>
-                        <textarea id="commentContent" name="content" class="form-control" maxlength="2000" required></textarea>
-                        <label><input type="checkbox" name="isBlocker" value="true" /> Đánh dấu vướng mắc</label>
-                        <button class="btn btn-sm btn-primary">Gửi bình luận</button>
-                    </form>
-                }
+                        </tbody>
+                    </table>
+                </div>
                 <partial name="_TablePagination" model="tables.Comments.Pagination" />
             </div></div>
         </section>
     }
 </div>
+</div>
+@section Scripts {
+    <script src="~/js/task-details.js" asp-append-version="true"></script>
+    <script src="~/js/document-tables.js" asp-append-version="true"></script>
+}

@@ -2,6 +2,7 @@
 @using ConstructionProjectManagement.Models
 @{
     ViewData["Title"] = "Chi tiết dự án";
+    ViewData["BackButtonClass"] = "btn btn-secondary text-white w-auto no-print";
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -10,19 +11,15 @@
         <partial name="_DetailsBackButton" />
         @if (User.IsInRole("Admin") || User.IsInRole("Project Director"))
         {
-            <a class="btn btn-primary" asp-action="Edit" asp-route-id="@Model.Id">Cập nhật</a>
+            <a class="btn btn-primary text-white w-auto" asp-action="Edit" asp-route-id="@Model.Id">Cập nhật</a>
         }
         @if (ViewBag.CanViewWbs is true)
         {
-            <a class="btn btn-info text-dark" asp-controller="Wbs" asp-action="Index" asp-route-projectId="@Model.Id">Xem WBS</a>
+            <a class="btn btn-primary text-white w-auto" asp-controller="Wbs" asp-action="Index" asp-route-projectId="@Model.Id">Xem WBS</a>
         }
         else
         {
             <span class="text-muted align-self-center">Bạn không có quyền xem WBS của dự án này.</span>
-        }
-        @if (ViewBag.CanManageMembers is true)
-        {
-            <a class="btn btn-success" asp-controller="ProjectMembers" asp-action="Index" asp-route-projectId="@Model.Id">Thành viên</a>
         }
     </div>
 </div>
@@ -32,13 +29,14 @@
     <div class="alert alert-success">@successMessage</div>
 }
 
-@if (ViewBag.ProjectResources is ConstructionProjectManagement.ViewModels.ProjectResourceViewModel)
-{
-    <ul class="nav nav-tabs mb-3" id="project-detail-tabs" role="tablist">
-        <li class="nav-item"><button class="nav-link active" id="project-info-button" data-bs-toggle="tab" data-bs-target="#project-info" type="button" role="tab">Thông tin dự án</button></li>
+<ul class="nav nav-tabs mb-3" id="project-detail-tabs" role="tablist">
+    <li class="nav-item"><button class="nav-link active" id="project-info-button" data-bs-toggle="tab" data-bs-target="#project-info" type="button" role="tab">Thông tin dự án</button></li>
+    <li class="nav-item"><button class="nav-link" id="project-members-button" data-bs-toggle="tab" data-bs-target="#project-members" type="button" role="tab">Thành viên</button></li>
+    @if (ViewBag.ProjectResources is ConstructionProjectManagement.ViewModels.ProjectResourceViewModel)
+    {
         <li class="nav-item"><button class="nav-link" id="project-resources-button" data-bs-toggle="tab" data-bs-target="#project-resources" type="button" role="tab">Vật tư &amp; Thiết bị</button></li>
-    </ul>
-}
+    }
+</ul>
 <div class="tab-content">
 <section class="tab-pane fade show active" id="project-info" role="tabpanel">
 <div class="card mb-4">
@@ -50,7 +48,7 @@
             <dd class="col-sm-9">@Model.Location</dd>
             <dt class="col-sm-3">Chủ đầu tư</dt>
             <dd class="col-sm-9">@Model.ClientName</dd>
-            <dt class="col-sm-3">Project Manager</dt>
+            <dt class="col-sm-3">Quản lý dự án</dt>
             <dd class="col-sm-9">@(Model.ProjectManager?.FullName ?? "Chưa bổ nhiệm")</dd>
             <dt class="col-sm-3">Thời gian</dt>
             <dd class="col-sm-9">@Model.StartDate.ToString("dd/MM/yyyy") - @Model.ExpectedEndDate.ToString("dd/MM/yyyy")</dd>
@@ -61,29 +59,61 @@
         </dl>
     </div>
 </div>
-
-<h2 class="h5">Thành viên dự án</h2>
+</section>
+<section class="tab-pane fade" id="project-members" role="tabpanel">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="h5 mb-0">Thành viên dự án</h2>
+    @if (ViewBag.CanManageMembers is true)
+    {
+        <a class="btn btn-success text-white w-auto" asp-controller="ProjectMembers" asp-action="Index" asp-route-projectId="@Model.Id">Quản lý thành viên</a>
+    }
+</div>
+<div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+    <div class="flex-grow-1">
+        <label class="form-label" for="project-member-search">Tìm kiếm thành viên</label>
+        <input class="form-control" id="project-member-search" type="search" placeholder="Mã, tên hoặc email thành viên" />
+    </div>
+    <div>
+        <label class="form-label" for="project-member-role">Vai trò</label>
+        <select class="form-select" id="project-member-role">
+            <option value="">Tất cả vai trò</option>
+            <option value="unassigned">Chưa ghi nhận vai trò</option>
+            @foreach (var role in Model.Members.SelectMany(member => member.RoleAssignments)
+                .Where(assignment => assignment.EndedAt is null)
+                .Select(assignment => assignment.ProjectRole.Name).Distinct().OrderBy(name => name))
+            {
+                <option value="role:@role">@UiDisplay.Role(role)</option>
+            }
+        </select>
+    </div>
+    <button class="btn btn-secondary text-white w-auto" id="project-member-reset" type="button">Xóa lọc</button>
+</div>
 <div class="card">
     <ul class="list-group list-group-flush">
     @foreach (var member in Model.Members)
     {
-        <li class="list-group-item d-flex justify-content-between">
+        var activeRoles = member.RoleAssignments
+            .Where(assignment => assignment.EndedAt is null)
+            .Select(assignment => assignment.ProjectRole.Name)
+            .ToList();
+        <li class="list-group-item d-flex flex-wrap justify-content-between gap-2"
+            data-project-member
+            data-member-code="@member.Employee?.EmployeeCode"
+            data-member-name="@member.User.FullName"
+            data-member-email="@member.User.Email"
+            data-member-roles="@System.Text.Json.JsonSerializer.Serialize(activeRoles)">
             <span>
                 @member.Employee?.EmployeeCode - @member.User.FullName (@member.User.UserName)
             </span>
             <span>
-                @{
-                    var activeRoles = member.RoleAssignments
-                        .Where(assignment => assignment.EndedAt is null)
-                        .Select(assignment => assignment.ProjectRole.Name)
-                        .ToList();
-                }
-                @(activeRoles.Count == 0 ? "Chưa ghi nhận vai trò" : string.Join(", ", activeRoles))
+                @(activeRoles.Count == 0 ? "Chưa ghi nhận vai trò" : UiDisplay.RoleList(activeRoles))
             </span>
         </li>
     }
+        <li class="list-group-item d-none" id="project-member-empty" role="status">Không tìm thấy thành viên phù hợp.</li>
     </ul>
 </div>
+<p class="small text-muted mt-2 mb-0" id="project-member-count" role="status"></p>
 </section>
 @if (ViewBag.ProjectResources is ConstructionProjectManagement.ViewModels.ProjectResourceViewModel resources)
 {
@@ -94,4 +124,5 @@
 </div>
 @section Scripts {
     <script src="~/js/table-tabs.js" asp-append-version="true"></script>
+    <script src="~/js/project-members-filter.js" asp-append-version="true"></script>
 }

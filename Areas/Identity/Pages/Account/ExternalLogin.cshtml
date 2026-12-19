@@ -1,0 +1,11 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Internal.ExternalLoginModel
+@{ ViewData["Title"] = "Liên kết đăng nhập"; }
+<h1 class="h3 mb-3">Liên kết đăng nhập</h1>
+<p>Hoàn tất đăng ký tài khoản bằng dịch vụ @Model.ProviderDisplayName.</p>
+<form method="post" asp-page-handler="Confirmation" asp-route-returnUrl="@Model.ReturnUrl" class="col-12 col-md-6 col-lg-5">
+    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+    <div class="mb-3"><label asp-for="Input.Email" class="form-label">Thư điện tử</label><input asp-for="Input.Email" class="form-control" autocomplete="username" /><span asp-validation-for="Input.Email" class="text-danger"></span></div>
+    <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Đăng ký</button>
+</form>
+@section Scripts { <partial name="/Views/Shared/_ValidationScriptsPartial.cshtml" /> }

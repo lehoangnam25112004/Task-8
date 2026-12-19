@@ -72,7 +72,7 @@
                     <td><span class="badge @task.Status.StatusBadgeClass()">@task.Status.DisplayName()</span></td>
                     <td>@task.PercentComplete.ToString("0.##")%</td>
                     <td class="text-end">
-                        <a class="btn btn-sm btn-info text-dark" asp-action="Details" asp-route-id="@task.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
+                        <a class="btn btn-sm btn-primary text-white text-nowrap w-auto" asp-action="Details" asp-route-id="@task.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
                     </td>
                 </tr>
             }

@@ -1,0 +1,13 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.EmailModel
+@{ ViewData["Title"] = "Thư điện tử"; }
+<partial name="/Areas/Identity/Pages/_StatusMessage.cshtml" model="Model.StatusMessage" />
+<form method="post" class="col-12 col-lg-8">
+    <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+    <div class="mb-3"><label asp-for="Email" class="form-label">Thư điện tử hiện tại</label><input asp-for="Email" class="form-control" disabled /></div>
+    @if (Model.IsEmailConfirmed) { <p class="text-success">Đã xác nhận địa chỉ thư điện tử.</p> }
+    else { <button type="submit" asp-page-handler="SendVerificationEmail" class="btn btn-primary text-white text-nowrap w-auto mb-3">Gửi thư xác minh</button> }
+    <div class="mb-3"><label asp-for="Input.NewEmail" class="form-label">Thư điện tử mới</label><input asp-for="Input.NewEmail" class="form-control" autocomplete="email" /><span asp-validation-for="Input.NewEmail" class="text-danger"></span></div>
+    <button type="submit" asp-page-handler="ChangeEmail" class="btn btn-primary text-white text-nowrap w-auto">Thay đổi thư điện tử</button>
+</form>
+@section Scripts { <partial name="/Views/Shared/_ValidationScriptsPartial.cshtml" /> }

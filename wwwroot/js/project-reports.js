@@ -117,8 +117,9 @@
             setState(false, false);
         } catch (error) {
             if (error.name === 'AbortError' || requestRevision !== revision) return;
+            console.error('Lỗi cập nhật báo cáo:', error);
             const alert = main.querySelector('#report-refresh-error');
-            alert.textContent = `Không thể cập nhật báo cáo (${error.message}). Dữ liệu đang hiển thị chưa được cập nhật; vui lòng thử lại.`;
+            alert.textContent = `Không thể cập nhật báo cáo (${window.uiErrorMessage(error)}). Dữ liệu đang hiển thị chưa được cập nhật; vui lòng thử lại.`;
             alert.hidden = false;
             setState(false, true);
         } finally {

@@ -22,7 +22,7 @@ public sealed class QualitySnapshotService(ApplicationDbContext db, QualityRepor
                 input.ProjectIds.Any(id => !access.CanWrite(id)) ||
                 input.Reason?.Length > 1000 ||
                 access.IsAdmin && string.IsNullOrWhiteSpace(input.Reason))
-                return (false, "Không có quyền chốt báo cáo, dự án không hợp lệ hoặc thiếu lý do Admin.");
+                return (false, "Không có quyền chốt báo cáo, dự án không hợp lệ hoặc thiếu lý do của quản trị viên.");
             if (input.StartDate == default || input.EndDate == default ||
                 input.StartDate.Date == DateTime.MinValue.Date || input.EndDate.Date == DateTime.MaxValue.Date ||
                 input.StartDate.Date > input.EndDate.Date)

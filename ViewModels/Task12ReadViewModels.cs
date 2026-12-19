@@ -21,7 +21,7 @@ public sealed class ExpenseReadViewModel
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(ExpenseCode)) return "Legacy";
+            if (string.IsNullOrWhiteSpace(ExpenseCode)) return "Dữ liệu cũ";
             var prefix = $"CP-{ProjectId}-";
             return ExpenseCode.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
                 Guid.TryParseExact(ExpenseCode[prefix.Length..], "N", out _)

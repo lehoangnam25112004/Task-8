@@ -18,7 +18,7 @@
                 !Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query).ContainsKey("projectId"));
     }
     var returnUrl = Context.Request.Query["returnUrl"].ToString();
-    var buttonClass = ViewData["BackButtonClass"] as string ?? "btn btn-outline-secondary no-print";
+    var buttonClass = ViewData["BackButtonClass"] as string ?? "btn btn-secondary text-white text-nowrap w-auto no-print";
     if (Url.IsLocalUrl(returnUrl) && Uri.TryCreate(baseUri, returnUrl, out var requested) &&
         IsListPath(requested))
     {

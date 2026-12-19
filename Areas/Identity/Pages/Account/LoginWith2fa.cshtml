@@ -1,0 +1,13 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Internal.LoginWith2faModel
+@{ ViewData["Title"] = "Xác thực hai bước"; }
+<h1 class="h3 mb-3">Xác thực hai bước</h1>
+<p>Nhập mã từ ứng dụng xác thực để hoàn tất đăng nhập.</p>
+<form method="post" asp-route-returnUrl="@Model.ReturnUrl" asp-route-rememberMe="@Model.RememberMe" class="col-12 col-md-6 col-lg-5">
+    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <div class="mb-3"><label asp-for="Input.TwoFactorCode" class="form-label">Mã xác thực</label><input asp-for="Input.TwoFactorCode" class="form-control" autocomplete="one-time-code" inputmode="numeric" /><span asp-validation-for="Input.TwoFactorCode" class="text-danger"></span></div>
+    <div class="form-check mb-3"><input asp-for="Input.RememberMachine" class="form-check-input" /><label asp-for="Input.RememberMachine" class="form-check-label">Ghi nhớ trình duyệt này</label></div>
+    <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Đăng nhập</button>
+</form>
+<a asp-page="./LoginWithRecoveryCode" asp-route-returnUrl="@Model.ReturnUrl" class="d-inline-block mt-3">Sử dụng mã khôi phục</a>
+@section Scripts { <partial name="/Views/Shared/_ValidationScriptsPartial.cshtml" /> }

@@ -1,0 +1,9 @@
+@model string
+@inject Microsoft.Extensions.Logging.ILoggerFactory IdentityLoggerFactory
+@if (!string.IsNullOrWhiteSpace(Model))
+{
+    var message = IdentityUiDisplay.Message(Model, IdentityLoggerFactory.CreateLogger("IdentityUiDisplay"));
+    <div class="alert @(Model.StartsWith("Error", StringComparison.Ordinal) || message == IdentityUiDisplay.UnavailableMessage ? "alert-danger" : "alert-success")" role="status">
+        @message
+    </div>
+}

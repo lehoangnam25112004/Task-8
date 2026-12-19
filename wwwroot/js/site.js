@@ -1,6 +1,13 @@
+window.uiErrorMessage = error => {
+    if (error instanceof TypeError || error instanceof SyntaxError || error instanceof DOMException)
+        return 'Không thể xử lý yêu cầu. Vui lòng thử lại.';
+    return error instanceof Error ? error.message : 'Không thể xử lý yêu cầu. Vui lòng thử lại.';
+};
+
 (() => {
     const tabs = document.getElementById('document-detail-tabs') || document.getElementById('task-detail-tabs') ||
-        document.getElementById('construction-log-detail-tabs') || document.getElementById('completion-tabs');
+        document.getElementById('construction-log-detail-tabs') || document.getElementById('completion-tabs') ||
+        document.getElementById('document-statistics-tabs');
     if (!tabs) return;
     const buttons = [...tabs.querySelectorAll('[data-bs-target]')];
     const showFragment = () => {

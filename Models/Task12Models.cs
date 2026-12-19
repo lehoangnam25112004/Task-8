@@ -2,16 +2,16 @@ using System.ComponentModel.DataAnnotations;
 
 namespace ConstructionProjectManagement.Models;
 
-public enum ExpenseCategory { Labor, Materials, Equipment, Subcontractor, SiteOverhead, Contingency, Other }
-public enum ExpenseDiscipline { General, Site, Technical, Materials }
+public enum ExpenseCategory { [Display(Name = "Nhân công")] Labor, [Display(Name = "Vật tư")] Materials, [Display(Name = "Thiết bị")] Equipment, [Display(Name = "Nhà thầu phụ")] Subcontractor, [Display(Name = "Chi phí công trường")] SiteOverhead, [Display(Name = "Dự phòng")] Contingency, [Display(Name = "Khác")] Other }
+public enum ExpenseDiscipline { [Display(Name = "Chung")] General, [Display(Name = "Công trường")] Site, [Display(Name = "Kỹ thuật")] Technical, [Display(Name = "Vật tư")] Materials }
 public enum ExpenseStatus { [Display(Name = "Nháp")] Draft = 0, [Display(Name = "Chờ xác nhận")] Submitted = 1, [Display(Name = "Đã xác nhận")] Confirmed = 2, [Display(Name = "Bị từ chối")] Rejected = 3 }
-public enum CorrectionDirection { Increase, Decrease }
+public enum CorrectionDirection { [Display(Name = "Tăng")] Increase, [Display(Name = "Giảm")] Decrease }
 public enum BudgetVersionStatus { [Display(Name = "Nháp")] Draft, [Display(Name = "Đã phê duyệt")] Approved, [Display(Name = "Đã thay thế")] Superseded }
-public enum HandoverType { InternalHandover = 0, ClientHandover = 1 }
+public enum HandoverType { [Display(Name = "Bàn giao nội bộ")] InternalHandover = 0, [Display(Name = "Bàn giao khách hàng")] ClientHandover = 1 }
 public enum HandoverStatus { [Display(Name = "Nháp")] Draft = 0, [Display(Name = "Chờ nghiệm thu")] Submitted = 1, [Display(Name = "Đã nghiệm thu")] Accepted = 2, [Display(Name = "Bị từ chối")] Rejected = 3 }
-public enum ChecklistDomain { General, Site, Technical, Materials }
+public enum ChecklistDomain { [Display(Name = "Chung")] General, [Display(Name = "Công trường")] Site, [Display(Name = "Kỹ thuật")] Technical, [Display(Name = "Vật tư")] Materials }
 public enum ChecklistCheckStatus { [Display(Name = "Chờ kiểm tra")] Pending, [Display(Name = "Đạt")] Passed, [Display(Name = "Không áp dụng")] NotApplicable }
-public enum ProjectReportType { Cost, Progress, Quality, Handover, Resources }
+public enum ProjectReportType { [Display(Name = "Chi phí")] Cost, [Display(Name = "Tiến độ")] Progress, [Display(Name = "Chất lượng")] Quality, [Display(Name = "Bàn giao")] Handover, [Display(Name = "Nguồn lực")] Resources }
 
 public sealed class Task12AuditLog
 {

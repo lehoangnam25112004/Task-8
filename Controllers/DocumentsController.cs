@@ -1,6 +1,7 @@
 using ClosedXML.Excel;
 using ConstructionProjectManagement.Data;
 using ConstructionProjectManagement.Models;
+using ConstructionProjectManagement.Helpers;
 using ConstructionProjectManagement.Services.Interfaces;
 using ConstructionProjectManagement.ViewModels;
 using Microsoft.AspNetCore.Authorization;
@@ -74,17 +75,80 @@ public class DocumentsController(
         if (User.IsInRole("Worker") || User.IsInRole("Client Representative"))
             versions = versions.Where(item => item.ApprovalStatus == DocumentApprovalStatus.Approved).ToList();
 
-        if (!PagedTableViewModel<DocumentVersion>.TryFromQuery(versions, Request.Query, "version", "document-versions",
+        string Selected(string name) => Request.Query[name].ToString();
+        TableFilter Choices(string name, string label, params TableFilterOption[] options) =>
+            new(name, label, Selected(name), new[] { new TableFilterOption("", "Tất cả") }.Concat(options).ToArray());
+        TableFilter TimeFilter(string name) => Choices(name, "Mốc thời gian",
+            new("7", "7 ngày gần đây"), new("30", "30 ngày gần đây"), new("90", "90 ngày gần đây"));
+        var versionFilters = new[]
+        {
+            Choices("versionStatus", "Trạng thái", Enum.GetValues<DocumentApprovalStatus>()
+                .Select(status => new TableFilterOption(status.ToString(), GetApprovalStatusName(status))).ToArray()),
+            Choices("versionType", "Loại phiên bản", new("current", "Hiện tại"), new("older", "Cũ hơn")),
+            Choices("versionFile", "Tệp đính kèm", new("yes", "Có tệp"), new("no", "Không có"))
+        };
+        var approvalFilters = new[]
+        {
+            Choices("approvalResult", "Kết quả duyệt", new("approved", "Đã duyệt"), new("rejected", "Từ chối"),
+                new("pending", "Chờ duyệt"), new("other", "Khác")),
+            Choices("approvalStep", "Cấp duyệt", document.ApprovalLogs.Select(item => item.StepNumber).Distinct().OrderBy(step => step)
+                .Select(step => new TableFilterOption(step.ToString(), $"Cấp {step}")).ToArray()),
+            TimeFilter("approvalRange")
+        };
+        string ActorId(DocumentAuditLog log) => string.IsNullOrWhiteSpace(log.ActorUserId) ? log.PerformedById : log.ActorUserId;
+        var auditFilters = new[]
+        {
+            Choices("auditType", "Loại thao tác", new("upload", "Tải lên"), new("update", "Cập nhật"),
+                new("preview", "Xem trước"), new("download", "Tải xuống"), new("archive", "Lưu trữ"), new("other", "Khác")),
+            Choices("auditActor", "Người thực hiện", document.AuditLogs.DistinctBy(ActorId)
+                .OrderBy(item => item.ActorDisplayName)
+                .Select(item => new TableFilterOption(ActorId(item), string.IsNullOrWhiteSpace(item.ActorDisplayName)
+                    ? item.PerformedBy.FullName ?? item.PerformedBy.Email ?? item.PerformedById : item.ActorDisplayName)).ToArray()),
+            TimeFilter("auditRange")
+        };
+        if (versionFilters.Concat(approvalFilters).Concat(auditFilters)
+            .Any(filter => !filter.Options.Any(option => option.Value == filter.Value)))
+            return BadRequest("Bộ lọc không hợp lệ.");
+        bool Matches(string name, string value) => string.IsNullOrEmpty(Selected(name)) || Selected(name) == value;
+        var now = DateTime.UtcNow;
+        bool MatchesTime(string name, DateTime timestamp) =>
+            string.IsNullOrEmpty(Selected(name)) || timestamp >= now.AddDays(-int.Parse(Selected(name)));
+        string ApprovalResult(string action) => action switch
+        {
+            "Approved" or "ApprovedStep1" or "ApprovedFinal" or "Reviewed" => "approved",
+            "Rejected" => "rejected",
+            "Submitted" or "Resubmitted" => "pending",
+            _ => "other"
+        };
+        string AuditType(string action) => action switch
+        {
+            "Created" or "VersionUploaded" => "upload",
+            "MetadataUpdated" => "update",
+            "Previewed" => "preview",
+            "Downloaded" => "download",
+            "Archived" => "archive",
+            _ => "other"
+        };
+
+        if (!PagedTableViewModel<DocumentVersion>.TryFromQuery(versions.Where(item =>
+                Matches("versionStatus", item.ApprovalStatus.ToString()) && Matches("versionType", item.IsCurrent ? "current" : "older") &&
+                Matches("versionFile", !string.IsNullOrWhiteSpace(item.StoredFileName) && !string.IsNullOrWhiteSpace(item.RelativeStoragePath) ? "yes" : "no")),
+                Request.Query, "version", "document-versions",
                 item => [item.VersionNumber.ToString(), item.OriginalFileName, item.ApprovalStatus.ToString(),
-                    GetApprovalStatusName(item.ApprovalStatus),
-                    item.UploadedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")], out var versionPage) ||
-            !PagedTableViewModel<DocumentApprovalLog>.TryFromQuery(document.ApprovalLogs.OrderByDescending(item => item.CreatedAt),
+                    GetApprovalStatusName(item.ApprovalStatus), item.ChangeNote, item.VersionNote,
+                    item.UploadedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")], out var versionPage, versionFilters) ||
+            !PagedTableViewModel<DocumentApprovalLog>.TryFromQuery(document.ApprovalLogs.Where(item =>
+                    Matches("approvalResult", ApprovalResult(item.Action)) && Matches("approvalStep", item.StepNumber.ToString()) &&
+                    MatchesTime("approvalRange", item.CreatedAt)).OrderByDescending(item => item.CreatedAt),
                 Request.Query, "approval", "document-approvals",
                 item => [item.Action, item.StepNumber.ToString(), item.Actor?.FullName, item.Actor?.UserName,
-                    item.ActorUserId, item.CommentOrReason], out var approvalPage) ||
-            !PagedTableViewModel<DocumentAuditLog>.TryFromQuery(document.AuditLogs.OrderByDescending(item => item.PerformedAt),
+                    item.ActorUserId, item.CommentOrReason, document.DocumentCode, UiDisplay.Action(item.Action)], out var approvalPage, approvalFilters) ||
+            !PagedTableViewModel<DocumentAuditLog>.TryFromQuery(document.AuditLogs.Where(item =>
+                    Matches("auditType", AuditType(item.Action)) && Matches("auditActor", ActorId(item)) &&
+                    MatchesTime("auditRange", item.PerformedAt)).OrderByDescending(item => item.PerformedAt),
                 Request.Query, "audit", "document-audit",
-                item => [item.Action, item.ActorDisplayName, item.ActorRole, item.Reason, item.Comment], out var auditPage))
+                item => [item.Action, item.ActorDisplayName, item.ActorRole, item.Reason, item.Comment, item.DocumentCode,
+                    UiDisplay.Action(item.Action), UiDisplay.RoleList(item.ActorRole)], out var auditPage, auditFilters))
             return BadRequest("Trang không hợp lệ.");
         ViewData["VersionPage"] = versionPage;
         ViewData["ApprovalPage"] = approvalPage;
@@ -498,18 +562,84 @@ public class DocumentsController(
             .ToDictionary(group => group.Key, group => group.Count());
         ViewBag.TotalFiles = documents.Count;
         ViewBag.TotalBytes = documents.Sum(item => item.FileSize);
-        bool AddPage(string name, string fragment, IEnumerable<KeyValuePair<string, int>> entries)
+        string Selected(string name) => Request.Query[name].ToString();
+        TableFilter Choices(string name, string label, params TableFilterOption[] options) =>
+            new(name, label, Selected(name), new[] { new TableFilterOption("", "Tất cả") }.Concat(options).ToArray());
+        TableFilter CountFilter(string prefix) => Choices(prefix + "Count", "Ngưỡng số lượng",
+            new("1", "≥ 1"), new("5", "≥ 5"), new("10", "≥ 10"));
+        TableFilter ShareFilter(string prefix) => Choices(prefix + "Share", "Tỷ trọng", new TableFilterOption("positive", "Có bản ghi"));
+        var statusGroups = documents.GroupBy(item => GetApprovalStatusName(item.ApprovalStatus))
+            .ToDictionary(group => group.Key, group => group.First().ApprovalStatus switch
+            {
+                DocumentApprovalStatus.Approved => "approved",
+                DocumentApprovalStatus.Draft or DocumentApprovalStatus.Rejected => "draft",
+                _ => "processing"
+            });
+        var demoProjects = documents.Where(item =>
+                item.Project?.Name.Contains("[DEMO]", StringComparison.OrdinalIgnoreCase) == true ||
+                item.Project?.ProjectCode.StartsWith("DEMO", StringComparison.OrdinalIgnoreCase) == true)
+            .Select(item => item.Project!.Name).ToHashSet(StringComparer.Ordinal);
+        var statusFilters = new[]
+        {
+            Choices("statusGroup", "Nhóm trạng thái", new("approved", "Đã duyệt"),
+                new("processing", "Đang xử lý"), new("draft", "Bản nháp / Từ chối")),
+            CountFilter("status"), ShareFilter("status")
+        };
+        var categoryFilters = new[]
+        {
+            Choices("categoryType", "Loại danh mục", ((IDictionary<string, int>)ViewBag.ByCategory).Keys
+                .OrderBy(value => value).Select(value => new TableFilterOption(value, UiDisplay.Category(value))).ToArray()),
+            CountFilter("category"), ShareFilter("category")
+        };
+        var monthFilters = new[]
+        {
+            Choices("monthYear", "Năm", ((IDictionary<string, int>)ViewBag.ByMonth).Keys
+                .Select(value => value[..4]).Distinct().OrderDescending()
+                .Select(value => new TableFilterOption(value, value)).ToArray()),
+            Choices("monthQuarter", "Quý", new("1", "Quý 1"), new("2", "Quý 2"), new("3", "Quý 3"), new("4", "Quý 4")),
+            CountFilter("month")
+        };
+        var projectFilters = new[]
+        {
+            Choices("projectGroup", "Nhóm dự án", new("demo", "[DEMO]"), new("normal", "Thường")),
+            CountFilter("project"),
+            Choices("projectConcentration", "Mức độ tập trung", new("high", "Cao (≥ 50%)"),
+                new("medium", "Trung bình (10–<50%)"), new("low", "Thấp (< 10%)"))
+        };
+        if (statusFilters.Concat(categoryFilters).Concat(monthFilters).Concat(projectFilters)
+            .Any(filter => !filter.Options.Any(option => option.Value == filter.Value)))
+            return BadRequest("Bộ lọc không hợp lệ.");
+        bool Matches(string name, string value) => string.IsNullOrEmpty(Selected(name)) || Selected(name) == value;
+        bool MatchesCount(string prefix, int count) =>
+            string.IsNullOrEmpty(Selected(prefix + "Count")) || count >= int.Parse(Selected(prefix + "Count"));
+        bool MatchesShare(string prefix, int count) => string.IsNullOrEmpty(Selected(prefix + "Share")) || count > 0;
+        string Concentration(int count)
+        {
+            var share = documents.Count == 0 ? 0 : count * 100m / documents.Count;
+            return share >= 50 ? "high" : share >= 10 ? "medium" : "low";
+        }
+        bool AddPage(string name, string fragment, IEnumerable<KeyValuePair<string, int>> entries,
+            IReadOnlyCollection<TableFilter> filters)
         {
             if (!PagedTableViewModel<KeyValuePair<string, int>>.TryFromQuery(entries.OrderBy(item => item.Key),
-                    Request.Query, name, fragment, item => [item.Key, item.Value.ToString()], out var page))
+                    Request.Query, name, fragment, item => [item.Key, item.Value.ToString(),
+                        name == "category" ? UiDisplay.Category(item.Key) : null], out var page, filters))
                 return false;
             ViewData[name + "Page"] = page;
             return true;
         }
-        if (!AddPage("status", "statistics-status", (IDictionary<string, int>)ViewBag.ByStatus) ||
-            !AddPage("category", "statistics-category", (IDictionary<string, int>)ViewBag.ByCategory) ||
-            !AddPage("project", "statistics-project", (IDictionary<string, int>)ViewBag.ByProject) ||
-            !AddPage("month", "statistics-month", (IDictionary<string, int>)ViewBag.ByMonth))
+        if (!AddPage("status", "statistics-status", ((IDictionary<string, int>)ViewBag.ByStatus).Where(item =>
+                Matches("statusGroup", statusGroups[item.Key]) && MatchesCount("status", item.Value) &&
+                MatchesShare("status", item.Value)), statusFilters) ||
+            !AddPage("category", "statistics-category", ((IDictionary<string, int>)ViewBag.ByCategory).Where(item =>
+                Matches("categoryType", item.Key) && MatchesCount("category", item.Value) &&
+                MatchesShare("category", item.Value)), categoryFilters) ||
+            !AddPage("project", "statistics-project", ((IDictionary<string, int>)ViewBag.ByProject).Where(item =>
+                Matches("projectGroup", demoProjects.Contains(item.Key) ? "demo" : "normal") &&
+                MatchesCount("project", item.Value) && Matches("projectConcentration", Concentration(item.Value))), projectFilters) ||
+            !AddPage("month", "statistics-month", ((IDictionary<string, int>)ViewBag.ByMonth).Where(item =>
+                Matches("monthYear", item.Key[..4]) && Matches("monthQuarter", ((int.Parse(item.Key[5..]) - 1) / 3 + 1).ToString()) &&
+                MatchesCount("month", item.Value)), monthFilters))
             return BadRequest("Trang không hợp lệ.");
         return View(documents);
     }
@@ -531,7 +661,7 @@ public class DocumentsController(
         var row = 2;
         WriteStatisticsRows(sheet, ref row, "Danh mục", documents
             .GroupBy(item => item.CategoryEntity?.Name ?? item.Category)
-            .Select(group => (group.Key, group.Count())));
+            .Select(group => (Key: UiDisplay.Category(group.Key), group.Count())));
         WriteStatisticsRows(sheet, ref row, "Dự án", documents
             .GroupBy(item => item.Project?.Name ?? "Toàn hệ thống")
             .Select(group => (group.Key, group.Count())));
@@ -562,7 +692,7 @@ public class DocumentsController(
         var groups = new[]
         {
             ("Theo danh mục", documents.GroupBy(item => item.CategoryEntity?.Name ?? item.Category)
-                .Select(group => (group.Key, group.Count())).ToArray()),
+                .Select(group => (Key: UiDisplay.Category(group.Key), group.Count())).ToArray()),
             ("Theo dự án", documents.GroupBy(item => item.Project?.Name ?? "Toàn hệ thống")
                 .Select(group => (group.Key, group.Count())).ToArray()),
             ("Theo trạng thái", documents.GroupBy(item => GetApprovalStatusName(item.ApprovalStatus))
@@ -631,7 +761,7 @@ public class DocumentsController(
         {
             sheet.Cell(row, 1).Value = document.DocumentCode;
             sheet.Cell(row, 2).Value = document.Title;
-            sheet.Cell(row, 3).Value = document.CategoryEntity?.Name ?? document.Category;
+            sheet.Cell(row, 3).Value = UiDisplay.Category(document.CategoryEntity?.Name ?? document.Category);
             sheet.Cell(row, 4).Value = document.Project?.Name ?? "Toàn hệ thống";
             sheet.Cell(row, 5).Value = document.ApprovalStatus.ToString();
             sheet.Cell(row, 6).Value = document.CurrentVersionNumber;
@@ -682,8 +812,8 @@ public class DocumentsController(
                     {
                         table.Cell().Text(document.DocumentCode);
                         table.Cell().Text(document.Title);
-                        table.Cell().Text(document.CategoryEntity?.Name ?? document.Category);
-                        table.Cell().Text(document.IsArchived ? "Đã lưu trữ" : document.ApprovalStatus.ToString());
+                        table.Cell().Text(UiDisplay.Category(document.CategoryEntity?.Name ?? document.Category));
+                        table.Cell().Text(document.IsArchived ? "Đã lưu trữ" : GetApprovalStatusName(document.ApprovalStatus));
                     }
                 });
             });
@@ -885,7 +1015,7 @@ public class DocumentsController(
             DocumentApprovalStatus.PendingApproval => "Chờ phê duyệt",
             DocumentApprovalStatus.Approved => "Đã phê duyệt",
             DocumentApprovalStatus.Rejected => "Bị từ chối",
-            _ => status.ToString()
+            _ => UiDisplay.Status(status.ToString())
         };
 
     private string? GetCurrentRoleCode()

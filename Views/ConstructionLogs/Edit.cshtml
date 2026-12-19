@@ -1,11 +1,28 @@
 @model ConstructionProjectManagement.ViewModels.ConstructionLogEditViewModel
-@{ ViewData["Title"] = "Sửa nhật ký thi công"; }
-<h1 class="h3 mb-3">Sửa nhật ký thi công</h1>
-<form asp-action="Edit" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data">
-    <div asp-validation-summary="All" class="alert alert-danger"></div>
-    <partial name="_Form" model="Model" />
-    <div class="d-flex gap-2 mb-4">
-        <button class="btn btn-primary" type="submit">Lưu thay đổi</button>
-        <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary text-white">Hủy</a>
+@{
+    ViewData["Title"] = "Sửa nhật ký thi công";
+    ViewData["ConstructionLogTabbedForm"] = true;
+}
+<style>
+    #construction-log-edit-form .validation-summary-valid { display: none; }
+</style>
+<form id="construction-log-edit-form" asp-action="Edit" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data"
+      data-construction-log-form data-project-id="@Model.ProjectId"
+      data-error-fields="@System.Text.Json.JsonSerializer.Serialize(ViewData.ModelState.Where(item => item.Value?.Errors.Count > 0).Select(item => item.Key))">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+        <h1 class="h3 mb-0">Sửa nhật ký thi công</h1>
+        <div class="d-flex align-items-center justify-content-end flex-wrap gap-2">
+            <button class="btn btn-primary text-white text-nowrap w-auto" type="submit">Lưu thay đổi</button>
+            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary text-white text-nowrap w-auto">Hủy</a>
+        </div>
+    </div>
+    <div asp-validation-summary="All" class="alert alert-danger @(ViewData.ModelState.ErrorCount == 0 ? "d-none" : "")" role="alert"></div>
+    <partial name="_FormTabs" model="Model" />
+    <div class="tab-content mt-3">
+        <partial name="_Form" model="Model" />
     </div>
 </form>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/construction-log-form.js" asp-append-version="true"></script>
+}

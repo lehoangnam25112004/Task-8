@@ -1,0 +1,6 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.Disable2faModel
+@{ ViewData["Title"] = "Tắt xác thực hai bước"; }
+<partial name="/Areas/Identity/Pages/_StatusMessage.cshtml" model="Model.StatusMessage" />
+<p class="text-danger">Tắt xác thực hai bước làm giảm mức bảo vệ tài khoản. Thao tác này không xóa khóa trong ứng dụng xác thực.</p>
+<form method="post"><button type="submit" class="btn btn-danger text-white text-nowrap w-auto">Xác nhận tắt xác thực hai bước</button></form>

@@ -54,7 +54,7 @@
                 }
                 if (parameters.Count > 0) href = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(href, parameters);
             }
-            <a class="@((costModes || reportModeRow) ? $"nav-link {(tab.Active ? "active" : "")}" : (reportModes || personnelRow) ? $"btn {(tab.Active ? "btn-primary text-white" : "btn-outline-primary")} w-auto" : $"btn {(tab.Active ? "btn-primary" : "btn-outline-primary")}")"
+            <a class="@((costModes || reportModeRow) ? $"nav-link {(tab.Active ? "active" : "")}" : $"btn btn-primary text-white text-nowrap w-auto")"
                href="@href" data-cost-report-snapshot="@(snapshotFromLive ? "true" : null)"
                data-cost-report-current="@(costModes && currentController == "CostReport" && tab.Controller == "CostReport" ? "true" : null)"
                aria-current="@(tab.Active ? "page" : null)">@tab.Label</a>

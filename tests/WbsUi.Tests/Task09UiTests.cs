@@ -9,6 +9,20 @@ namespace WbsUi.Tests;
 public sealed class Task09UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
+    public async Task EquipmentCategoryNetworkFailureShowsVietnameseError()
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.Admin);
+        await page.GotoAsync(fixture.BaseUrl + "/Equipment/Groups");
+        await page.RouteAsync("**/Equipment/CreateCategory**", route => route.AbortAsync("failed"));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Thêm nhóm thiết bị" }).ClickAsync();
+        var notice = page.Locator("#equipment-category-error");
+        await Assertions.Expect(notice).ToBeVisibleAsync();
+        await Assertions.Expect(notice).ToHaveTextAsync("Không thể xử lý yêu cầu. Vui lòng thử lại.");
+        Assert.DoesNotContain("Failed to fetch", await notice.InnerTextAsync());
+    }
+
+    [Fact]
     public async Task EquipmentCategoryModal_CancelDoesNotShiftTable()
     {
         await using var context = await fixture.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1280, Height = 700 } });

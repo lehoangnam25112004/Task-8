@@ -31,6 +31,6 @@ public enum PunchListStatus
     [Display(Name = "Đã xác minh")] Verified = 3
 }
 
-public enum QualityRecordKind { Incident = 0, Rfi = 1, Inspection = 2 }
-public enum IncidentActionType { Assign = 0, Resolve = 1, Close = 2, Reopen = 3 }
-public enum RfiActionType { Assign = 0, Clarify = 1, Close = 2 }
+public enum QualityRecordKind { [Display(Name = "Sự cố")] Incident = 0, [Display(Name = "Yêu cầu làm rõ")] Rfi = 1, [Display(Name = "Kiểm tra")] Inspection = 2 }
+public enum IncidentActionType { [Display(Name = "Phân công")] Assign = 0, [Display(Name = "Khắc phục")] Resolve = 1, [Display(Name = "Đóng")] Close = 2, [Display(Name = "Mở lại")] Reopen = 3 }
+public enum RfiActionType { [Display(Name = "Phân công")] Assign = 0, [Display(Name = "Làm rõ")] Clarify = 1, [Display(Name = "Đóng")] Close = 2 }

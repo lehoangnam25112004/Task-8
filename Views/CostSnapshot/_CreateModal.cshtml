@@ -43,7 +43,7 @@
                             <input id="EndDate" name="EndDate" type="date" value="@ViewBag.DefaultEnd" required class="form-control" />
                         </div>
                     </div>
-                    <label for="Reason" class="form-label">Lý do @(ViewBag.IsAdmin == true ? "(bắt buộc với Admin)" : "")</label>
+                    <label for="Reason" class="form-label">Lý do @(ViewBag.IsAdmin == true ? "(bắt buộc với quản trị viên)" : "")</label>
                     <input id="Reason" name="Reason" maxlength="1000" class="form-control" />
                 </div>
                 <div class="modal-footer d-flex justify-content-end align-items-center gap-2 flex-nowrap">

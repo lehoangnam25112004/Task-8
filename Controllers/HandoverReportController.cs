@@ -47,7 +47,9 @@ public sealed class HandoverReportController(ApplicationDbContext db, HandoverRe
                 ViewBag.Handovers = PagedTableViewModel<HandoverReadViewModel>.FromVisible(
                     report.Handovers, keyword, page, entry =>
                         [entry.Title, entry.HandoverCode, entry.DisplayHandoverCode, entry.ProjectCode, entry.ProjectName, entry.HandoverDate.ToString("dd/MM/yyyy"), entry.HandoverType.ToString(),
-                            entry.Status?.ToString() ?? (entry.IsConfirmed ? "Legacy (đã xác nhận)" : "Legacy (chưa xác nhận)")]);
+                            entry.Status?.ToString() ?? (entry.IsConfirmed ? "Legacy (đã xác nhận)" : "Legacy (chưa xác nhận)"),
+                            entry.HandoverType.DisplayName(), entry.Status?.DisplayName(),
+                            entry.IsLegacy ? entry.IsConfirmed ? "Dữ liệu cũ (đã xác nhận)" : "Dữ liệu cũ (chưa xác nhận)" : null]);
             }
             else ModelState.AddModelError(string.Empty, error!);
         }

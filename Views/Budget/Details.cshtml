@@ -40,7 +40,7 @@
     {
         <form asp-action="Approve" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" method="post" class="d-flex flex-wrap align-items-center gap-2">
             <input type="hidden" name="RowVersion" value="@Model.RowVersion" />
-            <label for="budget-approval-reason" class="form-label mb-0">Lý do ngoại lệ Admin</label>
+            <label for="budget-approval-reason" class="form-label mb-0">Lý do ngoại lệ của quản trị viên</label>
             <input id="budget-approval-reason" name="Reason" maxlength="1000" class="form-control cost-transition-reason" />
             <div class="d-flex flex-nowrap align-items-center gap-2">
                 <button class="btn btn-primary text-white w-auto">Phê duyệt</button>
@@ -57,7 +57,7 @@
     @if (allocations.Items.Count == 0) { <tr><td colspan="@(Model.TotalBudgetAmount.HasValue ? 4 : 3)" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
     @foreach (var allocation in allocations.Items)
     {
-        <tr><td data-label="Hạng mục">@allocation.WorkItemId</td><td data-label="Danh mục">@allocation.CategoryType</td><td data-label="Ghi chú" class="text-break">@allocation.Notes</td>
+        <tr><td data-label="Hạng mục">@allocation.WorkItemId</td><td data-label="Danh mục">@allocation.CategoryType.DisplayName()</td><td data-label="Ghi chú" class="text-break">@allocation.Notes</td>
         @if (Model.TotalBudgetAmount.HasValue) { <td data-label="Số tiền">@allocation.AllocatedAmount?.ToString("N2")</td> }</tr>
     }
     </tbody></table>
@@ -70,7 +70,7 @@
     @if (histories.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
     @foreach (var history in histories.Items)
     {
-        <tr><td data-label="Thao tác" class="text-break">@history.Action</td><td data-label="Người thực hiện" class="text-break">@history.ActorName</td><td data-label="Thời gian UTC">@history.CreatedAt</td><td data-label="Lý do" class="text-break">@history.Reason</td></tr>
+        <tr><td data-label="Thao tác" class="text-break">@UiDisplay.Action(history.Action)</td><td data-label="Người thực hiện" class="text-break">@history.ActorName</td><td data-label="Thời gian UTC">@history.CreatedAt</td><td data-label="Lý do" class="text-break">@history.Reason</td></tr>
     }
     </tbody></table>
     <div class="cost-pagination"><partial name="_TablePagination" model="histories.Pagination" /></div>

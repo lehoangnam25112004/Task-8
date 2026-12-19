@@ -13,11 +13,11 @@ public enum ConstructionLogStatus
 
 public enum LogWorkflowAction
 {
-    Submit,
-    RequestRevision,
-    Confirm,
-    ApproveLock,
-    Reopen
+    [Display(Name = "Gửi kiểm tra")] Submit,
+    [Display(Name = "Yêu cầu chỉnh sửa")] RequestRevision,
+    [Display(Name = "Xác nhận")] Confirm,
+    [Display(Name = "Phê duyệt và khóa")] ApproveLock,
+    [Display(Name = "Mở lại")] Reopen
 }
 
 public sealed class ConstructionLogActivity

@@ -1,7 +1,8 @@
 @model ConstructionProjectManagement.ViewModels.DocumentDetailsViewModel
 @{
     ViewData["Title"] = "Chi tiết tài liệu";
-    ViewData["BackButtonClass"] = "btn btn-secondary text-white no-print";
+    ViewData["HideModuleTabs"] = true;
+    ViewData["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto no-print";
     var document = Model.Document;
     var versions = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<DocumentVersion>)ViewData["VersionPage"]!;
     var approvals = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<DocumentApprovalLog>)ViewData["ApprovalPage"]!;
@@ -23,35 +24,35 @@
         "Restored" => "Khôi phục",
         "Downloaded" => "Tải xuống",
         "Previewed" => "Xem trước",
-        _ => action
+        _ => UiDisplay.Action(action)
     };
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div>
-        <h1 class="h3 mb-0 mt-1">@document.Title</h1>
+    <div style="min-width: 0; flex: 1 1 12rem;">
+        <h1 class="h3 mb-0 mt-1 text-break">@document.Title</h1>
         <span class="text-muted">@document.DocumentCode</span>
     </div>
-    <div class="document-detail-actions d-flex flex-wrap align-items-center gap-2">
+    <div class="document-detail-actions d-flex align-items-center justify-content-end flex-wrap gap-2">
         <partial name="_DetailsBackButton" />
         @if (Model.Permissions.CanDownload)
         {
-            <a class="btn btn-primary text-white" asp-action="Download" asp-route-id="@document.Id">Tải xuống</a>
+            <a class="btn btn-primary text-white text-nowrap w-auto" asp-action="Download" asp-route-id="@document.Id">Tải xuống</a>
             @if (previewable)
             {
-                <a class="btn btn-primary text-white" asp-action="Preview" asp-route-id="@document.Id" target="_blank" rel="noopener">Xem trước</a>
+                <a class="btn btn-primary text-white text-nowrap w-auto" asp-action="Preview" asp-route-id="@document.Id" target="_blank" rel="noopener">Xem trước</a>
             }
         }
         @if (Model.Permissions.CanEdit)
         {
-            <a class="btn btn-primary text-white" asp-action="Edit" asp-route-id="@document.Id">Sửa / phiên bản mới</a>
+            <a class="btn btn-primary text-white text-nowrap w-auto" asp-action="Edit" asp-route-id="@document.Id">Sửa / phiên bản mới</a>
         }
         @if (Model.Permissions.CanSubmit)
         {
             <form asp-action="Submit" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@document.Id" />
-                <button class="btn btn-primary text-white" type="submit">Gửi duyệt</button>
+                <button class="btn btn-primary text-white text-nowrap w-auto" type="submit">Gửi duyệt</button>
             </form>
         }
         @if (Model.Permissions.CanReview)
@@ -59,7 +60,7 @@
             <form asp-action="Review" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@document.Id" />
-                <button class="btn btn-success text-white" type="submit">Thông qua cấp 1</button>
+                <button class="btn btn-success text-white text-nowrap w-auto" type="submit">Thông qua cấp 1</button>
             </form>
         }
         @if (Model.Permissions.CanApprove)
@@ -67,37 +68,36 @@
             <form asp-action="Approve" method="post">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@document.Id" />
-                <button class="btn btn-success" type="submit">Phê duyệt</button>
+                <button class="btn btn-success text-white text-nowrap w-auto" type="submit">Phê duyệt</button>
             </form>
         }
         @if (Model.Permissions.CanReview || Model.Permissions.CanApprove)
         {
-            <form asp-action="Reject" method="post" class="d-flex flex-wrap align-items-center gap-2">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" value="@document.Id" />
-                <input class="form-control" name="reason" maxlength="1000" required placeholder="Lý do từ chối" />
-                <button class="btn btn-danger text-white text-nowrap" type="submit">Từ chối</button>
-            </form>
+            <button class="btn btn-danger text-white text-nowrap w-auto" type="button" data-bs-toggle="modal" data-bs-target="#document-reject-modal">Từ chối</button>
         }
         @if (Model.Permissions.CanArchive)
         {
-            <form asp-action="Archive" method="post" class="d-flex flex-wrap align-items-center gap-2" onsubmit="return confirm('Lưu trữ tài liệu này?')">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" value="@document.Id" />
-                <input class="form-control" name="reason" maxlength="500" required placeholder="Lý do lưu trữ" />
-                <button class="btn btn-danger text-white text-nowrap" type="submit">Lưu trữ</button>
-            </form>
+            <button class="btn btn-danger text-white text-nowrap w-auto" type="button" data-bs-toggle="modal" data-bs-target="#document-archive-modal">Lưu trữ</button>
         }
         @if (Model.Permissions.CanRestore)
         {
             <form asp-action="Restore" method="post" onsubmit="return confirm('Khôi phục tài liệu này?')">
                 @Html.AntiForgeryToken()
                 <input type="hidden" name="id" value="@document.Id" />
-                <button class="btn btn-success" type="submit">Khôi phục</button>
+                <button class="btn btn-success text-white text-nowrap w-auto" type="submit">Khôi phục</button>
             </form>
         }
     </div>
 </div>
+
+@if (Model.Permissions.CanArchive)
+{
+    <partial name="_ArchiveModal" model="document" />
+}
+@if (Model.Permissions.CanReview || Model.Permissions.CanApprove)
+{
+    <partial name="_RejectModal" model="document" />
+}
 
 @if (TempData["SuccessMessage"] is string successMessage)
 {
@@ -131,14 +131,14 @@
     <li class="nav-item" role="presentation"><button id="document-approvals-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#document-approvals" type="button" role="tab" aria-controls="document-approvals" aria-selected="false">Lịch sử phê duyệt</button></li>
     <li class="nav-item" role="presentation"><button id="document-audit-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#document-audit" type="button" role="tab" aria-controls="document-audit" aria-selected="false">Lịch sử thao tác</button></li>
 </ul>
-<div class="tab-content">
-    <div id="document-info" class="tab-pane fade show active" role="tabpanel" aria-labelledby="document-info-tab" tabindex="0">
+<div class="tab-content document-tables mt-3" data-document-tables>
+    <div id="document-info" class="tab-pane fade show active pt-2 mb-3" role="tabpanel" aria-labelledby="document-info-tab" tabindex="0">
         <div class="card">
             <div class="card-header fw-semibold">Thông tin tài liệu</div>
             <div class="card-body">
                 <dl class="row mb-0">
                     <dt class="col-sm-4">Danh mục</dt>
-                    <dd class="col-sm-8">@(document.CategoryEntity?.Name ?? document.Category)</dd>
+                    <dd class="col-sm-8">@UiDisplay.Category(document.CategoryEntity?.Name ?? document.Category)</dd>
                     <dt class="col-sm-4">Dự án</dt>
                     <dd class="col-sm-8">@(document.Project?.Name ?? (document.IsSystemWide ? "Toàn hệ thống" : "—"))</dd>
                     @if (document.Contract is not null)
@@ -183,13 +183,13 @@
         </div>
     </div>
 
-    <div id="document-versions" class="tab-pane fade" role="tabpanel" aria-labelledby="document-versions-tab" tabindex="0">
+    <div id="document-versions" class="tab-pane fade pt-2 mb-3" role="tabpanel" aria-labelledby="document-versions-tab" tabindex="0">
         <div class="card">
             <div class="card-header fw-semibold">Lịch sử phiên bản</div>
-            <partial name="_TableSearchBar" model="versions.Pagination" />
-            <div class="table-responsive">
+            <partial name="_HistorySearchBar" model="versions.Pagination" />
+            <div class="table-responsive document-table-results">
                 <table class="table table-sm align-middle mb-0">
-                    <thead><tr><th>Phiên bản</th><th>Tệp</th><th>Trạng thái</th><th></th></tr></thead>
+                    <thead><tr><th>Phiên bản</th><th>Tệp</th><th>Trạng thái</th><th class="text-nowrap" style="width: 1%;">Thao tác</th></tr></thead>
                     <tbody>
                     @if (versions.Items.Count == 0) { <tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
                     @foreach (var version in versions.Items)
@@ -199,10 +199,18 @@
                             <td>
                                 @version.OriginalFileName
                                 <div class="small text-muted">@version.UploadedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div>
+                                @if (!string.IsNullOrWhiteSpace(version.ChangeNote))
+                                {
+                                    <div class="small text-muted">@version.ChangeNote</div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(version.VersionNote) && version.VersionNote != version.ChangeNote)
+                                {
+                                    <div class="small text-muted">@version.VersionNote</div>
+                                }
                             </td>
                             <td><span class="badge @version.ApprovalStatus.StatusBadgeClass()">@version.ApprovalStatus.DisplayName()</span></td>
-                            <td class="text-end">
-                                <a class="btn btn-sm btn-primary" asp-action="Download" asp-route-id="@document.Id" asp-route-version="@version.VersionNumber">Tải</a>
+                            <td class="text-end text-nowrap">
+                                <a class="btn btn-sm btn-primary text-white text-nowrap w-auto" asp-action="Download" asp-route-id="@document.Id" asp-route-version="@version.VersionNumber">Tải</a>
                             </td>
                         </tr>
                     }
@@ -212,11 +220,11 @@
             <partial name="_TablePagination" model="versions.Pagination" />
         </div>
     </div>
-    <div id="document-approvals" class="tab-pane fade" role="tabpanel" aria-labelledby="document-approvals-tab" tabindex="0">
+    <div id="document-approvals" class="tab-pane fade pt-2 mb-3" role="tabpanel" aria-labelledby="document-approvals-tab" tabindex="0">
         <div class="card">
             <div class="card-header fw-semibold">Lịch sử phê duyệt</div>
-            <partial name="_TableSearchBar" model="approvals.Pagination" />
-            <div class="table-responsive">
+            <partial name="_HistorySearchBar" model="approvals.Pagination" />
+            <div class="table-responsive document-table-results">
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Thời gian</th><th>Thao tác</th><th>Bước</th><th>Người thực hiện</th><th>Ghi chú</th></tr></thead>
                     <tbody>
@@ -240,11 +248,11 @@
         </div>
     </div>
 
-    <div id="document-audit" class="tab-pane fade" role="tabpanel" aria-labelledby="document-audit-tab" tabindex="0">
+    <div id="document-audit" class="tab-pane fade pt-2 mb-3" role="tabpanel" aria-labelledby="document-audit-tab" tabindex="0">
         <div class="card">
             <div class="card-header fw-semibold">Lịch sử thao tác (chỉ đọc)</div>
-            <partial name="_TableSearchBar" model="audits.Pagination" />
-            <div class="table-responsive">
+            <partial name="_HistorySearchBar" model="audits.Pagination" />
+            <div class="table-responsive document-table-results">
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Thời gian</th><th>Thao tác</th><th>Người thực hiện</th><th>Ghi chú</th></tr></thead>
                     <tbody>
@@ -257,13 +265,16 @@
                         <tr>
                             <td class="text-nowrap">@log.PerformedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
                             <td>@ActionName(log.Action)</td>
-                            <td>@log.ActorDisplayName <span class="text-muted">(@log.ActorRole)</span></td>
+                            <td>@log.ActorDisplayName <span class="text-muted">(@UiDisplay.RoleList(log.ActorRole))</span></td>
                             <td>@(log.Reason ?? log.Comment ?? "—")</td>
                         </tr>
                     }
                     </tbody>
                 </table>
             </div>
+            @section Scripts {
+                <script src="~/js/document-tables.js" asp-append-version="true"></script>
+            }
             <partial name="_TablePagination" model="audits.Pagination" />
         </div>
     </div>

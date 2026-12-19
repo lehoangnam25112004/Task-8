@@ -1,0 +1,27 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Internal.RegisterModel
+@{ ViewData["Title"] = "Đăng ký tài khoản"; }
+<h1 class="h3 mb-3">Đăng ký tài khoản</h1>
+<div class="row g-4">
+    <div class="col-12 col-md-6 col-lg-5">
+        <form method="post" asp-route-returnUrl="@Model.ReturnUrl">
+            <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+            <div class="mb-3"><label asp-for="Input.Email" class="form-label">Thư điện tử</label><input asp-for="Input.Email" class="form-control" autocomplete="username" /><span asp-validation-for="Input.Email" class="text-danger"></span></div>
+            <div class="mb-3"><label asp-for="Input.Password" class="form-label">Mật khẩu</label><input asp-for="Input.Password" class="form-control" autocomplete="new-password" /><span asp-validation-for="Input.Password" class="text-danger"></span></div>
+            <div class="mb-3"><label asp-for="Input.ConfirmPassword" class="form-label">Xác nhận mật khẩu</label><input asp-for="Input.ConfirmPassword" class="form-control" autocomplete="new-password" /><span asp-validation-for="Input.ConfirmPassword" class="text-danger"></span></div>
+            <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Đăng ký</button>
+        </form>
+        <a asp-page="./Login" asp-route-returnUrl="@Model.ReturnUrl" class="d-inline-block mt-3">Đã có tài khoản? Đăng nhập</a>
+    </div>
+    <div class="col-12 col-md-6">
+        <h2 class="h5">Đăng ký bằng dịch vụ khác</h2>
+        @if (Model.ExternalLogins?.Count > 0)
+        {
+            <form asp-page="./ExternalLogin" asp-route-returnUrl="@Model.ReturnUrl" method="post" class="d-flex flex-wrap gap-2">
+                @foreach (var provider in Model.ExternalLogins) { <button type="submit" name="provider" value="@provider.Name" class="btn btn-primary text-white text-nowrap w-auto">@provider.DisplayName</button> }
+            </form>
+        }
+        else { <p class="text-muted">Chưa cấu hình dịch vụ đăng nhập bên ngoài.</p> }
+    </div>
+</div>
+@section Scripts { <partial name="/Views/Shared/_ValidationScriptsPartial.cshtml" /> }

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using ConstructionProjectManagement.Models;
+using ConstructionProjectManagement.Helpers;
 using Microsoft.AspNetCore.Http;
 using TaskStatus = ConstructionProjectManagement.Models.TaskStatus;
 
@@ -47,7 +48,7 @@ public sealed class TaskDetailsTables
             Filter("historyUser", "Người cập nhật", People(model.History.Select(item => item.UpdatedBy)), "Tất cả người cập nhật") };
         var auditFilters = new[] {
             Filter("auditAction", "Thao tác", model.Audit.Select(item => item.Action).Distinct().OrderBy(item => item)
-                .Select(item => new TableFilterOption(item, item)), "Tất cả thao tác"),
+                .Select(item => new TableFilterOption(item, UiDisplay.Action(item))), "Tất cả thao tác"),
             Filter("auditUser", "Người thay đổi", People(model.Audit.Select(item => item.PerformedBy)), "Tất cả người thực hiện") };
         var commentFilters = new[] {
             Filter("commentBlocker", "Tình trạng vướng mắc", [new("blocker", "Đang vướng mắc"), new("normal", "Không vướng mắc")], "Tất cả trao đổi"),
@@ -66,7 +67,8 @@ public sealed class TaskDetailsTables
             !PagedTableViewModel<TaskAuditLog>.TryFromQuery(model.Audit.Where(item =>
                 (auditAction == "" || item.Action == auditAction) && (auditUser == "" || item.PerformedById == auditUser)),
                 query, "audit", "task-audit", item => [item.PerformedBy.FullName, item.Action, item.FieldName,
-                    item.OldValue, item.NewValue, item.Reason], out var audit, auditFilters) ||
+                    item.OldValue, item.NewValue, item.Reason, UiDisplay.Action(item.Action),
+                    UiDisplay.ChangeDetail(item.FieldName, item.OldValue, item.NewValue, item.Reason)], out var audit, auditFilters) ||
             !PagedTableViewModel<TaskComment>.TryFromQuery(model.Comments.Where(item =>
                 (commentBlocker == "" || item.IsBlocker == (commentBlocker == "blocker")) &&
                 (commentUser == "" || item.AuthorId == commentUser)),

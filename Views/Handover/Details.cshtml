@@ -14,17 +14,17 @@
         "ScopeCancellationMinute" => "Biên bản hủy phạm vi",
         "MaterialHandover" => "Bàn giao vật tư",
         "Other" => "Khác",
-        _ => role
+        _ => UiDisplay.DocumentRole(role)
     };
     string HistoryLabel(string action) => action switch
     {
         "Submit" => "Gửi nghiệm thu",
         "Accept" => "Nghiệm thu",
         "Reject" => "Từ chối",
-        "ChecklistChecked" => "Kiểm tra checklist",
+        "ChecklistChecked" => "Kiểm tra danh sách kiểm tra",
         "DocumentLinked" => "Liên kết hồ sơ",
         "InspectionLinked" => "Liên kết nghiệm thu",
-        _ => action
+        _ => UiDisplay.Action(action)
     };
     var operations = new[] { "Submit", "Accept", "Reject" }
         .Where(operation => operation == "Submit" && Model.CanSubmit || operation is "Accept" or "Reject" && Model.CanAccept);
@@ -44,7 +44,7 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2">
         <h1 class="h3 mb-0 text-break" title="@Model.HandoverCode">Bàn giao @Model.DisplayHandoverCode</h1>
-        @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }
+        @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Dữ liệu cũ - chỉ đọc</span> }
     </div>
     <div class="d-flex flex-wrap justify-content-end align-items-end gap-2 ms-auto handover-detail-actions">
         @if (Model.CanSupplement) { <a asp-action="Supplement" asp-route-id="@Model.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#general")" data-detail-return class="btn btn-success text-white w-auto">Lập biên bản bổ sung</a> }
@@ -63,7 +63,7 @@
 <ul class="nav nav-tabs flex-wrap mb-3" role="tablist" aria-label="Chi tiết phiếu bàn giao">
     <li class="nav-item" role="presentation"><button id="general-tab" class="nav-link active" type="button" role="tab" aria-controls="general" aria-selected="true" data-detail-tab="general">Thông tin chung</button></li>
     <li class="nav-item" role="presentation"><button id="scope-tab" class="nav-link" type="button" role="tab" aria-controls="scope" aria-selected="false" tabindex="-1" data-detail-tab="scope">Phạm vi</button></li>
-    <li class="nav-item" role="presentation"><button id="checklist-tab" class="nav-link" type="button" role="tab" aria-controls="checklist" aria-selected="false" tabindex="-1" data-detail-tab="checklist">Checklist</button></li>
+    <li class="nav-item" role="presentation"><button id="checklist-tab" class="nav-link" type="button" role="tab" aria-controls="checklist" aria-selected="false" tabindex="-1" data-detail-tab="checklist">Danh sách kiểm tra</button></li>
     <li class="nav-item" role="presentation"><button id="documents-tab" class="nav-link" type="button" role="tab" aria-controls="documents" aria-selected="false" tabindex="-1" data-detail-tab="documents">Hồ sơ &amp; Nghiệm thu</button></li>
     <li class="nav-item" role="presentation"><button id="history-tab" class="nav-link" type="button" role="tab" aria-controls="history" aria-selected="false" tabindex="-1" data-detail-tab="history">Lịch sử</button></li>
 </ul>
@@ -72,14 +72,14 @@
         <h2 class="h5 mb-3">Thông tin chung</h2>
         <dl class="row g-3 mb-0">
             <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Tiêu đề</dt><dd class="mb-0 text-break">@Model.Title</dd></div>
-            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Loại bàn giao</dt><dd class="mb-0">@(Model.HandoverType switch { HandoverType.InternalHandover => "Bàn giao nội bộ", HandoverType.ClientHandover => "Bàn giao khách hàng", _ => Model.HandoverType.ToString() })</dd></div>
+            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Loại bàn giao</dt><dd class="mb-0">@Model.HandoverType.DisplayName()</dd></div>
             <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Người nhận</dt><dd class="mb-0 text-break">@Model.ReceivedByName</dd></div>
             <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Dự án</dt><dd class="mb-0 text-break">@Model.DisplayProject</dd></div>
             <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Ngày bàn giao</dt><dd class="mb-0">@Model.HandoverDate.ToString("dd/MM/yyyy")</dd></div>
         </dl>
         @if (Model.Status is null or HandoverStatus.Accepted)
         {
-            <p class="text-secondary small mt-3 mb-0">Phiếu đã khóa chỉ đọc — dùng Lập biên bản bổ sung nếu cần điều chỉnh.@if (Model.IsLegacy) { <span> Phiếu legacy không hỗ trợ lập bổ sung.</span> }</p>
+            <p class="text-secondary small mt-3 mb-0">Phiếu đã khóa chỉ đọc — dùng Lập biên bản bổ sung nếu cần điều chỉnh.@if (Model.IsLegacy) { <span> Phiếu cũ không hỗ trợ lập bổ sung.</span> }</p>
         }
     </div>
 </section>
@@ -107,14 +107,14 @@
 </section>
 <section id="checklist" class="card mb-3" role="tabpanel" aria-labelledby="checklist-tab" data-detail-panel hidden>
     <div class="card-body">
-        <h2 class="h5">Checklist</h2>
+        <h2 class="h5">Danh sách kiểm tra</h2>
         <partial name="_DetailFilters" model='new[] {
             Filter("status", "Kết quả", Enum.GetValues<ChecklistCheckStatus>().Select(x => new TableFilterOption(x.ToString(), x.DisplayName()))),
-            Filter("domain", "Miền kiểm tra", Model.Checklist.Select(x => x.Domain).Distinct().OrderBy(x => x).Select(x => new TableFilterOption(x.ToString(), x.ToString()))),
+            Filter("domain", "Miền kiểm tra", Model.Checklist.Select(x => x.Domain).Distinct().OrderBy(x => x).Select(x => new TableFilterOption(x.ToString(), x.DisplayName()))),
             Filter("mandatory", "Bắt buộc", [new("yes", "Bắt buộc"), new("no", "Không bắt buộc")])
         }' view-data='new ViewDataDictionary(ViewData) { ["FilterPanel"] = "checklist" }' />
         <table class="table cost-card-table align-middle mb-0"><thead><tr><th>Mục kiểm tra</th><th>Kết quả</th><th>Minh chứng / Lý do</th></tr></thead>
-        <tbody><tr data-filter-no-data hidden="@(Model.Checklist.Count != 0)"><td colspan="3" class="text-muted">Không có mục checklist được hiển thị.</td></tr>
+        <tbody><tr data-filter-no-data hidden="@(Model.Checklist.Count != 0)"><td colspan="3" class="text-muted">Không có mục kiểm tra được hiển thị.</td></tr>
         <tr data-filter-empty hidden><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr></tbody>
         @foreach (var item in Model.Checklist)
         {
@@ -126,8 +126,8 @@
                     <form asp-action="Check" asp-route-id="@Model.Id" asp-fragment="checklist" method="post" data-handover-form data-detail-form class="row g-2 align-items-end">
                         <input name="RowVersion" value="@Model.RowVersion" type="hidden" /><input name="items[0].Id" value="@item.Id" type="hidden" />
                         <div class="col-12 col-md-4 col-lg-3"><label for="check-status-@item.Id" class="form-label">Kết quả</label><select id="check-status-@item.Id" name="items[0].CheckStatus" asp-items="Html.GetEnumSelectList<ChecklistCheckStatus>()" class="form-select"></select></div>
-                        <div class="col-12 col-md-4 col-lg-3"><label for="check-evidence-@item.Id" class="form-label">Minh chứng / lý do N/A</label><input id="check-evidence-@item.Id" name="items[0].EvidenceNote" maxlength="1000" class="form-control" /></div>
-                        <div class="col-12 col-md-4 col-lg-3"><label for="check-reason-@item.Id" class="form-label">Lý do ngoại lệ Admin</label><input id="check-reason-@item.Id" name="Reason" maxlength="1000" class="form-control" /></div>
+                        <div class="col-12 col-md-4 col-lg-3"><label for="check-evidence-@item.Id" class="form-label">Minh chứng / lý do không áp dụng</label><input id="check-evidence-@item.Id" name="items[0].EvidenceNote" maxlength="1000" class="form-control" /></div>
+                        <div class="col-12 col-md-4 col-lg-3"><label for="check-reason-@item.Id" class="form-label">Lý do ngoại lệ của quản trị viên</label><input id="check-reason-@item.Id" name="Reason" maxlength="1000" class="form-control" /></div>
                         <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto">Kiểm tra</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
                     </form>
                 </td></tr>
@@ -157,14 +157,14 @@
                 <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
                 <div class="col-12 col-md-4 col-lg-3"><label for="versionId" class="form-label">ID phiên bản tài liệu</label><input id="versionId" name="versionId" type="number" min="1" required class="form-control" /></div>
                 <div class="col-12 col-md-4 col-lg-3"><label for="documentRole" class="form-label">Vai trò</label><select id="documentRole" name="role" class="form-select">@foreach (var role in Task12Rules.DocumentRoles) { <option value="@role">@RoleLabel(role)</option> }</select></div>
-                <div class="col-12 col-md-4 col-lg-3"><label for="documentReason" class="form-label">Lý do ngoại lệ Admin</label><input id="documentReason" name="Reason" maxlength="1000" class="form-control" /></div>
+                <div class="col-12 col-md-4 col-lg-3"><label for="documentReason" class="form-label">Lý do ngoại lệ của quản trị viên</label><input id="documentReason" name="Reason" maxlength="1000" class="form-control" /></div>
                 <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto">Liên kết</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
             </form>
             <h3 class="h6 mt-4">Liên kết nghiệm thu</h3>
             <form asp-action="LinkInspection" asp-route-id="@Model.Id" asp-fragment="documents" method="post" data-handover-form data-detail-form class="row g-2 align-items-end">
                 <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
                 <div class="col-12 col-md-4 col-lg-3"><label for="inspectionId" class="form-label">ID nghiệm thu</label><input id="inspectionId" name="inspectionId" type="number" min="1" required class="form-control" /></div>
-                <div class="col-12 col-md-4 col-lg-3"><label for="inspectionReason" class="form-label">Lý do ngoại lệ Admin</label><input id="inspectionReason" name="Reason" maxlength="1000" class="form-control" /></div>
+                <div class="col-12 col-md-4 col-lg-3"><label for="inspectionReason" class="form-label">Lý do ngoại lệ của quản trị viên</label><input id="inspectionReason" name="Reason" maxlength="1000" class="form-control" /></div>
                 <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto">Liên kết nghiệm thu</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
             </form>
         }
@@ -192,7 +192,7 @@
                 <div class="modal-header"><h2 class="modal-title fs-5" id="transition-title-@operation">Xác nhận @(OperationLabel(operation).ToLowerInvariant())</h2></div>
                 <div class="modal-body">
                     <input name="operation" value="@operation" type="hidden" /><input name="RowVersion" value="@Model.RowVersion" type="hidden" />
-                    <label for="reason-@operation" class="form-label">Lý do (bắt buộc với Admin hoặc khi từ chối)</label>
+                    <label for="reason-@operation" class="form-label">Lý do (bắt buộc với quản trị viên hoặc khi từ chối)</label>
                     <textarea id="reason-@operation" name="Reason" maxlength="1000" class="form-control" required="@(User.IsInRole(RoleNames.Admin) || operation == "Reject")"></textarea>
                 </div>
                 <div class="modal-footer d-flex justify-content-end gap-2">

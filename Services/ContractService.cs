@@ -102,7 +102,7 @@ public sealed class ContractService(ApplicationDbContext dbContext) : IContractS
     public async Task<(bool Succeeded, string? Error, Contract? Contract)> CreateAsync(
         Contract contract, string userId, bool isAdmin, CancellationToken cancellationToken = default)
     {
-        if (isAdmin) return (false, "Admin không có quyền tạo hợp đồng.", null);
+        if (isAdmin) return (false, "Quản trị viên không có quyền tạo hợp đồng.", null);
         if (contract.OriginalValue < 0 || contract.CurrentValue < 0)
             return (false, "Giá trị hợp đồng không được âm.", null);
         if (contract.EndDate.HasValue && contract.EffectiveDate.HasValue && contract.EndDate < contract.EffectiveDate)
@@ -138,7 +138,7 @@ public sealed class ContractService(ApplicationDbContext dbContext) : IContractS
     public async Task<(bool Succeeded, string? Error)> UpdateAsync(
         Contract contract, string userId, bool isAdmin, CancellationToken cancellationToken = default)
     {
-        if (isAdmin) return (false, "Admin không có quyền sửa hợp đồng.");
+        if (isAdmin) return (false, "Quản trị viên không có quyền sửa hợp đồng.");
         var existing = await dbContext.Contracts
             .Include(item => item.ContractProjects)
             .SingleOrDefaultAsync(item => item.Id == contract.Id && !item.IsArchived, cancellationToken);
@@ -225,7 +225,7 @@ public sealed class ContractService(ApplicationDbContext dbContext) : IContractS
         var roles = await dbContext.UserRoles.Where(ur => ur.UserId == userId)
             .Join(dbContext.Roles, ur => ur.RoleId, role => role.Id, (_, role) => role.Name)
             .ToListAsync(cancellationToken);
-        if (!roles.Contains("Project Director")) return (false, "Chỉ Project Director được phê duyệt cuối.");
+        if (!roles.Contains("Project Director")) return (false, "Chỉ giám đốc dự án được phê duyệt cuối.");
         contract.Status = ContractStatus.InProgress;
         contract.ApprovalStep = 3;
         contract.ApprovedById = userId;
@@ -383,7 +383,7 @@ public sealed class ContractService(ApplicationDbContext dbContext) : IContractS
             .Join(dbContext.Roles, ur => ur.RoleId, role => role.Id, (_, role) => role.Name)
             .ToListAsync(cancellationToken);
         if (!approverRoles.Contains("Project Director"))
-            return (false, "Chỉ Project Director được phê duyệt phụ lục.");
+            return (false, "Chỉ giám đốc dự án được phê duyệt phụ lục.");
 
         var projectIds = amendment.Contract.ContractProjects.Select(item => item.ProjectId).ToList();
         var hasProject = await dbContext.ProjectMembers.AnyAsync(

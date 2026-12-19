@@ -45,7 +45,7 @@
                 <h2 class="h5 mb-3">Công bố cho khách hàng</h2>
                 <form asp-action="Publish" asp-route-id="@Model.Id" asp-route-returnUrl="@returnUrl" method="post">
                     <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
-                    <label for="reason" class="form-label">Lý do (bắt buộc với Admin)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
+                    <label for="reason" class="form-label">Lý do (bắt buộc với quản trị viên)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
                     <button class="btn btn-primary text-white w-auto mt-2">Công bố cho khách hàng</button>
                 </form>
             </div>

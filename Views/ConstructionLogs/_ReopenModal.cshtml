@@ -1,0 +1,24 @@
+@model ConstructionProjectManagement.Models.ConstructionLog
+
+<div class="modal fade no-print" id="log-reopen-modal" tabindex="-1" aria-labelledby="log-reopen-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form asp-controller="ConstructionLogs" asp-action="Workflow" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="action" value="@LogWorkflowAction.Reopen" />
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="log-reopen-title">Mở lại hồ sơ</h2>
+                </div>
+                <div class="modal-body">
+                    <label for="log-reopen-reason" class="form-label">Lý do mở lại hồ sơ</label>
+                    <input id="log-reopen-reason" name="reason" class="form-control" maxlength="1000" required placeholder="Lý do mở lại hồ sơ" />
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" class="btn btn-danger text-white text-nowrap w-auto" style="min-width: 140px;">Mở lại</button>
+                    <button type="button" class="btn btn-secondary text-white text-nowrap w-auto" style="min-width: 140px;" data-bs-dismiss="modal">Hủy</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

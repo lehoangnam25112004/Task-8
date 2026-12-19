@@ -2,13 +2,13 @@
 @using ConstructionProjectManagement.Models
 @using ConstructionProjectManagement.Helpers
 @{
-    ViewData["Title"] = "Phát hành checklist chuẩn";
+    ViewData["Title"] = "Phát hành danh sách kiểm tra chuẩn";
     var returnUrl = Context.Request.Query["returnUrl"].ToString();
     var fallback = Url.Action("Index")!;
     var cancelUrl = HandoverReturnUrl.Resolve(Url, Context.Request, null) ?? fallback;
 }
 <style>footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }</style>
-<h1 class="h3">Phát hành checklist chuẩn</h1>
+<h1 class="h3">Phát hành danh sách kiểm tra chuẩn</h1>
 <p>Phiên bản mới chứa các mục bắt buộc cho loại bàn giao được chọn.</p>
 <form asp-action="PublishTemplate" asp-route-returnUrl="@returnUrl" method="post" class="card card-body">
     <div asp-validation-summary="All" class="text-danger"></div>

@@ -2,11 +2,14 @@
 @using ConstructionProjectManagement.Models
 @{
     ViewData["Title"] = "Chi tiết hợp đồng";
+    ViewData["HideModuleTabs"] = true;
+    ViewData["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto";
     var contract = Model.Contract;
     var amendments = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ContractAmendment>)ViewData["AmendmentPage"]!;
     var documents = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ProjectDocument>)ViewData["DocumentPage"]!;
     var values = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ContractValueHistory>)ViewData["ValuePage"]!;
     var audits = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ContractAuditLog>)ViewData["AuditPage"]!;
+    var canManage = !contract.IsArchived && (User.IsInRole("Project Director") || User.IsInRole("Project Manager"));
 }
 
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -22,12 +25,14 @@
         <form asp-action="Restore" method="post">
             @Html.AntiForgeryToken()
             <input type="hidden" name="id" value="@contract.Id" />
-            <button class="btn btn-success">Khôi phục hợp đồng</button>
+            <button class="btn btn-success text-white text-nowrap w-auto">Khôi phục hợp đồng</button>
         </form>
     }
-    @if (!contract.IsArchived && (User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
+    @if (canManage)
     {
-        <a class="btn btn-primary" asp-action="Edit" asp-route-id="@contract.Id">Cập nhật</a>
+        <a class="btn btn-primary text-white text-nowrap w-auto" asp-action="Edit" asp-route-id="@contract.Id">Cập nhật</a>
+        <button id="contract-create-amendment" class="btn btn-success text-white text-nowrap w-auto d-none" type="button" data-bs-toggle="modal" data-bs-target="#contract-amendment-modal">Tạo phụ lục</button>
+        <button class="btn btn-danger text-white text-nowrap w-auto" type="button" data-bs-toggle="modal" data-bs-target="#contract-archive-modal">Lưu trữ</button>
     }
     </div>
 </div>
@@ -88,22 +93,7 @@
     </div>
 
     <div class="tab-pane fade" id="amendments">
-        @if (!contract.IsArchived && (User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
-        {
-            <form asp-action="CreateAmendment" method="post" class="card card-body mb-3">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="contractId" value="@contract.Id" />
-                <div class="row g-2">
-                    <div class="col-md-4"><input class="form-control" name="title" placeholder="Tên phụ lục" required /></div>
-                    <div class="col-md-2"><input class="form-control" type="date" name="effectiveDate" required /></div>
-                    <div class="col-md-2"><input class="form-control" type="number" step="0.01" name="valueAdjustment" value="0" /></div>
-                    <div class="col-md-2"><input class="form-control" type="date" name="newExpirationDate" /></div>
-                    <div class="col-md-12"><textarea class="form-control" name="changeDescription" placeholder="Nội dung thay đổi" required></textarea></div>
-                    <div class="col-md-12"><button class="btn btn-success">Tạo phụ lục</button></div>
-                </div>
-            </form>
-        }
-        <partial name="_TableSearchBar" model="amendments.Pagination" />
+        <partial name="_DetailsSearchBar" model="amendments.Pagination" />
         <div class="card"><div class="table-responsive"><table class="table mb-0">
             <thead><tr><th>Số phụ lục</th><th>Tiêu đề</th><th>Điều chỉnh</th><th>Hết hạn mới</th><th>Trạng thái</th></tr></thead>
             <tbody>
@@ -121,25 +111,33 @@
     </div>
 
     <div class="tab-pane fade" id="documents">
-        <partial name="_TableSearchBar" model="documents.Pagination" />
-        <div class="card"><div class="list-group list-group-flush">
-        @if (documents.Items.Count == 0) { <div class="list-group-item">Không tìm thấy dữ liệu phù hợp.</div> }
+        <partial name="_DetailsSearchBar" model="documents.Pagination" />
+        <div class="card"><div class="table-responsive"><table class="table align-middle mb-0">
+        <thead><tr><th>Mã / Tên tài liệu</th><th>Loại / Danh mục</th><th>Trạng thái duyệt</th><th>Phiên bản / Hiệu lực</th><th>Thao tác</th></tr></thead>
+        <tbody>
+        @if (documents.Items.Count == 0) { <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }
         @foreach (var document in documents.Items)
         {
-            <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2"><span>@document.FileName</span><a class="btn btn-sm btn-primary" asp-action="DownloadDocument" asp-route-id="@document.Id">Tải xuống</a></div>
+            <tr>
+                <td><div>@document.DocumentCode — @document.Title</div><div class="small text-muted">@document.FileName</div></td>
+                <td>@UiDisplay.Category(document.Category)</td>
+                <td><span class="badge @document.ApprovalStatus.StatusBadgeClass()">@document.ApprovalStatus.DisplayName()</span></td>
+                <td><span class="text-nowrap">Phiên bản @document.CurrentVersionNumber</span> <span class="badge @(document.IsArchived ? "text-bg-secondary" : "text-bg-primary")">@(document.IsArchived ? "Đã lưu trữ" : "Hiện hành")</span></td>
+                <td><a class="btn btn-sm btn-primary text-white text-nowrap w-auto" asp-action="DownloadDocument" asp-route-id="@document.Id">Tải xuống</a></td>
+            </tr>
         }
-        </div></div>
+        </tbody></table></div></div>
         <partial name="_TablePagination" model="documents.Pagination" />
     </div>
 
     <div class="tab-pane fade" id="history">
-        <ul id="contract-history-tabs" class="nav nav-pills gap-2 mb-3" role="tablist" aria-label="Lịch sử hợp đồng">
+        <ul id="contract-history-tabs" class="nav nav-tabs mb-3" role="tablist" aria-label="Lịch sử hợp đồng">
             <li class="nav-item" role="presentation"><button id="history-values-tab" class="nav-link active" data-bs-toggle="tab" data-bs-target="#history-values" type="button" role="tab" aria-controls="history-values" aria-selected="true">Lịch sử biến động giá trị</button></li>
-            <li class="nav-item" role="presentation"><button id="history-audits-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#history-audits" type="button" role="tab" aria-controls="history-audits" aria-selected="false">Lịch sử thao tác</button></li>
+            <li class="nav-item" role="presentation"><button id="history-audits-tab" class="nav-link" data-bs-toggle="tab" data-bs-target="#history-audits" type="button" role="tab" aria-controls="history-audits" aria-selected="false">Nhật ký kiểm toán (Audit)</button></li>
         </ul>
         <div class="tab-content">
         <div class="tab-pane fade show active" id="history-values" role="tabpanel" aria-labelledby="history-values-tab" tabindex="0">
-        <partial name="_TableSearchBar" model="values.Pagination" />
+        <partial name="_DetailsSearchBar" model="values.Pagination" />
             <div class="table-responsive mb-4">
                 <table class="table table-sm">
                     <thead><tr><th>Thời điểm</th><th>Giá trị trước</th><th>Điều chỉnh</th><th>Giá trị sau</th><th>Người ghi nhận</th><th>Ghi chú</th></tr></thead>
@@ -150,7 +148,7 @@
                         <tr>
                             <td>@entry.RecordedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
                             <td>@entry.PreviousValue.ToString("N0")</td>
-                            <td>@entry.AdjustmentAmount.ToString("N0")</td>
+                            <td><span class="badge @(entry.AdjustmentAmount > 0 ? "text-bg-success" : entry.AdjustmentAmount < 0 ? "text-bg-danger" : "text-bg-secondary")">@entry.AdjustmentAmount.ToString("N0")</span></td>
                             <td>@entry.NewValue.ToString("N0")</td>
                             <td>@(entry.RecordedBy.FullName ?? entry.RecordedBy.Email ?? entry.RecordedById)</td>
                             <td>@entry.Note</td>
@@ -162,7 +160,7 @@
         <partial name="_TablePagination" model="values.Pagination" />
         </div>
         <div class="tab-pane fade" id="history-audits" role="tabpanel" aria-labelledby="history-audits-tab" tabindex="0">
-        <partial name="_TableSearchBar" model="audits.Pagination" />
+        <partial name="_DetailsSearchBar" model="audits.Pagination" />
             <div class="table-responsive">
                 <table class="table table-sm">
                     <thead><tr><th>Thời điểm</th><th>Thao tác</th><th>Người thực hiện</th><th>Ghi chú</th></tr></thead>
@@ -172,7 +170,7 @@
                     {
                         <tr>
                             <td>@entry.PerformedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
-                            <td>@entry.Action</td>
+                            <td><span class="badge text-bg-primary">@UiDisplay.Action(entry.Action)</span></td>
                             <td>@(entry.PerformedBy.FullName ?? entry.PerformedBy.Email ?? entry.PerformedById)</td>
                             <td>@entry.Comment</td>
                         </tr>
@@ -190,12 +188,20 @@
 {
     <div class="d-flex gap-2 mt-3">
         @if (contract.Status == ContractStatus.Draft && (User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
-        { <form asp-action="Submit" method="post"><input type="hidden" name="id" value="@contract.Id" />@Html.AntiForgeryToken()<button class="btn btn-primary">Gửi duyệt</button></form> }
+        { <form asp-action="Submit" method="post"><input type="hidden" name="id" value="@contract.Id" />@Html.AntiForgeryToken()<button class="btn btn-primary text-white text-nowrap w-auto">Gửi duyệt</button></form> }
         @if (contract.Status == ContractStatus.PendingApproval && contract.ApprovalStep == 1)
-        { <form asp-action="Review" method="post"><input type="hidden" name="id" value="@contract.Id" />@Html.AntiForgeryToken()<button class="btn btn-info">Kiểm tra bước 1</button></form> }
+        { <form asp-action="Review" method="post"><input type="hidden" name="id" value="@contract.Id" />@Html.AntiForgeryToken()<button class="btn btn-info text-white text-nowrap w-auto">Kiểm tra bước 1</button></form> }
         @if (contract.Status == ContractStatus.PendingApproval && contract.ApprovalStep == 2 && User.IsInRole("Project Director"))
-        { <form asp-action="Approve" method="post"><input type="hidden" name="id" value="@contract.Id" />@Html.AntiForgeryToken()<button class="btn btn-success">Phê duyệt bước 2</button></form> }
-        @if (User.IsInRole("Project Director") || User.IsInRole("Project Manager"))
-        { <form asp-action="Archive" method="post"><input type="hidden" name="id" value="@contract.Id" /><input type="hidden" name="reason" value="[FAKE-TASK03] Kiểm thử archive" />@Html.AntiForgeryToken()<button class="btn btn-outline-danger">Archive</button></form> }
+        { <form asp-action="Approve" method="post"><input type="hidden" name="id" value="@contract.Id" />@Html.AntiForgeryToken()<button class="btn btn-success text-white text-nowrap w-auto">Phê duyệt bước 2</button></form> }
     </div>
+}
+
+@if (canManage)
+{
+    <partial name="_CreateAmendmentModal" model="contract" />
+    <partial name="_ArchiveModal" model="contract" />
+}
+
+@section Scripts {
+    <script src="~/js/contract-details.js" asp-append-version="true"></script>
 }

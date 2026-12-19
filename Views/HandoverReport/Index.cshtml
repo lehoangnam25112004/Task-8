@@ -59,8 +59,8 @@
             <td data-label="Phiếu bàn giao" class="text-break"><strong>@entry.Title</strong><br /><span class="text-muted" title="@entry.HandoverCode">@entry.DisplayHandoverCode</span></td>
             <td data-label="Dự án" class="text-break">@entry.DisplayProject</td>
             <td data-label="Ngày bàn giao" class="text-nowrap">@entry.HandoverDate.ToString("dd/MM/yyyy")</td>
-            <td data-label="Loại">@(entry.HandoverType switch { HandoverType.InternalHandover => "Nội bộ", HandoverType.ClientHandover => "Khách hàng", _ => entry.HandoverType.ToString() })</td>
-            <td data-label="Trạng thái">@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(entry.IsConfirmed ? "Legacy (đã xác nhận)" : "Legacy (chưa xác nhận)")</span> }</td>
+            <td data-label="Loại">@entry.HandoverType.DisplayName()</td>
+            <td data-label="Trạng thái">@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(entry.IsConfirmed ? "Dữ liệu cũ (đã xác nhận)" : "Dữ liệu cũ (chưa xác nhận)")</span> }</td>
             <td data-label="Thao tác" class="text-nowrap"><a asp-controller="Handover" asp-action="Details" asp-route-id="@entry.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-primary btn-sm text-white w-auto">Chi tiết</a></td>
         </tr>
     }

@@ -185,7 +185,7 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
         var manager = await FindEmployeeByUserIdAsync(managerId, cancellationToken);
         if (!string.IsNullOrWhiteSpace(managerId) && (manager is null || !manager.IsActive))
         {
-            return (false, "Project Manager phải là hồ sơ nhân viên đang hoạt động.", null);
+            return (false, "Quản lý dự án phải là hồ sơ nhân viên đang hoạt động.", null);
         }
 
         var now = DateTime.UtcNow;
@@ -281,12 +281,12 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
             manager = await FindEmployeeByUserIdAsync(managerId, cancellationToken);
             if (manager is null && managerChanged)
             {
-                return (false, "Project Manager phải có hồ sơ nhân viên.");
+                return (false, "Quản lý dự án phải có hồ sơ nhân viên.");
             }
 
             if (manager is { IsActive: false } && managerChanged)
             {
-                return (false, "Không thể bổ nhiệm nhân viên đã nghỉ việc làm Project Manager.");
+                return (false, "Không thể bổ nhiệm nhân viên đã nghỉ việc làm quản lý dự án.");
             }
         }
 
@@ -425,7 +425,7 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
         if (normalizedRoleCodes.Contains(ProjectRoleCode.ProjectManager, StringComparer.Ordinal) &&
             project.ProjectManagerId != employee.UserId)
         {
-            return (false, "Hãy bổ nhiệm Project Manager chính tại chức năng cập nhật dự án.");
+            return (false, "Hãy bổ nhiệm quản lý dự án chính tại chức năng cập nhật dự án.");
         }
 
         foreach (var role in roles.Where(role => role.MaximumConcurrentProjects.HasValue))
@@ -542,7 +542,7 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
         if (assignment.ProjectRoleCode == ProjectRoleCode.ProjectManager &&
             project.ProjectManagerId == member.UserId)
         {
-            return (false, "Hãy thay đổi Project Manager chính tại chức năng cập nhật dự án.");
+            return (false, "Hãy thay đổi quản lý dự án chính tại chức năng cập nhật dự án.");
         }
 
         assignment.EndedAt = DateTime.UtcNow;
@@ -603,7 +603,7 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
             {
                 await SetCurrentManagerReasonAsync(
                     project.Id,
-                    "Kết thúc toàn bộ phân công của thành viên đang là Project Manager chính.",
+                    "Kết thúc toàn bộ phân công của thành viên đang là quản lý dự án chính.",
                     cancellationToken);
             }
 
@@ -651,7 +651,7 @@ public sealed class ProjectService(ApplicationDbContext dbContext) : IProjectSer
                 cancellationToken);
             if (!activeEmployeeExists)
             {
-                return "Project Manager phải là hồ sơ nhân viên đang hoạt động.";
+                return "Quản lý dự án phải là hồ sơ nhân viên đang hoạt động.";
             }
         }
 

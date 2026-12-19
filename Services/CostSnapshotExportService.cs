@@ -1,6 +1,7 @@
 using System.Globalization;
 using ClosedXML.Excel;
 using ConstructionProjectManagement.ViewModels;
+using ConstructionProjectManagement.Models;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -53,11 +54,11 @@ public sealed class CostSnapshotExportService
                 yield return new("WBS", $"{item.Code} {item.Name}", "",
                     [item.SubtreeRecorded, item.SubtreeConfirmed, report.Baseline.HasValue ? item.SubtreeBudget : null, null, item.DirectRecorded, item.DirectConfirmed]);
             foreach (var expense in report.Expenses)
-                yield return new("Chi phí", $"{expense.Category}: {expense.Description} ({expense.Status?.ToString() ?? "Legacy"})",
+                yield return new("Chi phí", $"{expense.Category}: {expense.Description} ({expense.Status?.DisplayName() ?? "Dữ liệu cũ"})",
                     expense.ExpenseDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     [expense.Amount, expense.Status == Models.ExpenseStatus.Confirmed ? expense.Amount : null, null, null, null, null]);
             foreach (var maintenance in report.Maintenance)
-                yield return new("Bảo trì tham chiếu", $"{maintenance.EquipmentCode} {maintenance.EquipmentName}: {maintenance.MaintenanceType}",
+                yield return new("Bảo trì tham chiếu", $"{maintenance.EquipmentCode} {maintenance.EquipmentName}: {ConstructionProjectManagement.Helpers.UiDisplay.Category(maintenance.MaintenanceType)}",
                     maintenance.PerformedAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     [maintenance.Cost, null, null, null, null, null]);
         }

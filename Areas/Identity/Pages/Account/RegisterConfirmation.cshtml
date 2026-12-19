@@ -1,0 +1,9 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Internal.RegisterConfirmationModel
+@{ ViewData["Title"] = "Xác nhận đăng ký"; }
+<h1 class="h3 mb-3">Xác nhận đăng ký</h1>
+<p>Vui lòng kiểm tra hộp thư @Model.Email để xác nhận tài khoản.</p>
+@if (Model.DisplayConfirmAccountLink)
+{
+    <p>Môi trường hiện tại cho phép dùng <a href="@Model.EmailConfirmationUrl">liên kết xác nhận tài khoản</a> trực tiếp.</p>
+}

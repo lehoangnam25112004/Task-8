@@ -1,0 +1,39 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Internal.LoginModel
+@{
+    ViewData["Title"] = "Đăng nhập";
+}
+<h1 class="h3 mb-3">Đăng nhập</h1>
+<div class="row g-4">
+    <div class="col-12 col-md-6 col-lg-5">
+        <form method="post">
+            <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+            <div class="mb-3"><label asp-for="Input.Email" class="form-label">Thư điện tử</label><input asp-for="Input.Email" class="form-control" autocomplete="username" /><span asp-validation-for="Input.Email" class="text-danger"></span></div>
+            <div class="mb-3"><label asp-for="Input.Password" class="form-label">Mật khẩu</label><input asp-for="Input.Password" class="form-control" autocomplete="current-password" /><span asp-validation-for="Input.Password" class="text-danger"></span></div>
+            <div class="form-check mb-3"><input asp-for="Input.RememberMe" class="form-check-input" /><label asp-for="Input.RememberMe" class="form-check-label">Ghi nhớ đăng nhập</label></div>
+            <button id="login-submit" type="submit" class="btn btn-primary text-white text-nowrap w-auto">Đăng nhập</button>
+        </form>
+        <div class="d-flex flex-column gap-2 mt-3">
+            <a asp-page="./ForgotPassword">Quên mật khẩu</a>
+            <a asp-page="./Register" asp-route-returnUrl="@Model.ReturnUrl">Đăng ký tài khoản</a>
+            <a asp-page="./ResendEmailConfirmation">Gửi lại thư xác nhận</a>
+        </div>
+    </div>
+    <div class="col-12 col-md-6">
+        <h2 class="h5">Đăng nhập bằng dịch vụ khác</h2>
+        @if (Model.ExternalLogins?.Count > 0)
+        {
+            <form asp-page="./ExternalLogin" asp-route-returnUrl="@Model.ReturnUrl" method="post" class="d-flex flex-wrap gap-2">
+                @foreach (var provider in Model.ExternalLogins)
+                {
+                    <button type="submit" name="provider" value="@provider.Name" class="btn btn-primary text-white text-nowrap w-auto">@provider.DisplayName</button>
+                }
+            </form>
+        }
+        else
+        {
+            <p class="text-muted">Chưa cấu hình dịch vụ đăng nhập bên ngoài.</p>
+        }
+    </div>
+</div>
+@section Scripts { <partial name="/Views/Shared/_ValidationScriptsPartial.cshtml" /> }

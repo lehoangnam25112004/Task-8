@@ -21,6 +21,7 @@
     var resetHref = ViewData["SearchResetUrl"] as string ?? (path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment);
     var formId = Model.FormId ?? "table-search-form-" + Model.PageName;
     var twoRows = Equals(ViewData["SearchTwoRows"], true);
+    var solidButtonClasses = "text-white text-nowrap w-auto";
     var reportSearch = ViewContext.RouteData.Values["controller"]?.ToString() is
         "ProgressReport" or "QualityReport" or "ResourceReport" or "ProgressSnapshot" or "QualitySnapshot" or "ResourceSnapshot";
     var hiddenQuery = Model.FormId is null
@@ -77,15 +78,15 @@
         <input id="table-search-@Model.PageName" type="search" name="@Model.KeywordName" value="@Model.Keyword"
                form="@formId" class="form-control flex-grow-1" placeholder="@Model.SearchPlaceholder" />
         <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
-            <button type="submit" form="@formId" class="btn btn-primary text-white w-auto flex-shrink-0">Tìm kiếm</button>
+            <button type="submit" form="@formId" class="btn btn-primary text-white text-nowrap w-auto flex-shrink-0">Tìm kiếm</button>
             @if (reportSearch)
             {
-                <a class="btn btn-secondary text-white w-auto table-search-reset" href="@resetHref"
+                <a class="btn btn-secondary text-white text-nowrap w-auto table-search-reset" href="@resetHref"
                    data-report-has-filters="@(hasFilters ? "true" : "false")" hidden="@(string.IsNullOrWhiteSpace(Model.Keyword) && !hasFilters)">Xóa lọc</a>
             }
             else if (!string.IsNullOrWhiteSpace(Model.Keyword) || hasFilters)
             {
-                <a class="btn btn-secondary text-white w-auto table-search-reset" href="@(path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment)">Xóa lọc</a>
+                <a class="btn btn-secondary text-white text-nowrap w-auto table-search-reset" href="@(path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment)">Xóa lọc</a>
             }
         </div>
     </div>
@@ -134,10 +135,10 @@ else
             <input id="table-search-@Model.PageName" type="search" name="@Model.KeywordName" value="@Model.Keyword"
                    form="@formId" class="form-control" placeholder="@Model.SearchPlaceholder" />
         }
-        <button type="submit" form="@formId" class="btn btn-primary">Tìm kiếm</button>
+        <button type="submit" form="@formId" class="btn btn-primary @solidButtonClasses">Tìm kiếm</button>
         @if (!string.IsNullOrWhiteSpace(Model.Keyword) || hasFilters)
         {
-            <a class="btn btn-secondary table-search-reset" href="@(path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment)">Xóa lọc</a>
+            <a class="btn btn-secondary table-search-reset @solidButtonClasses" href="@(path + Microsoft.AspNetCore.Http.QueryString.Create(resetQuery) + fragment)">Xóa lọc</a>
         }
     </div>
 </div>

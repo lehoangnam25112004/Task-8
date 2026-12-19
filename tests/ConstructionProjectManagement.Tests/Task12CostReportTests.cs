@@ -41,7 +41,7 @@ public sealed class Task12CostReportTests : IAsyncLifetime
     [InlineData("CP-7-ad74b1598b6943b8b6153cb15eb8f6ad", "CP-CU-000042")]
     [InlineData("CP-8-ad74b1598b6943b8b6153cb15eb8f6ad", "CP-8-ad74b1598b6943b8b6153cb15eb8f6ad")]
     [InlineData("CP-CUSTOM-ABC", "CP-CUSTOM-ABC")]
-    [InlineData(null, "Legacy")]
+    [InlineData(null, "Dữ liệu cũ")]
     public void ExpenseDisplayPreservesCustomAndLegacyCodes(string? stored, string expected)
     {
         var expense = new ExpenseReadViewModel { Id = 42, ProjectId = 7, ExpenseCode = stored };

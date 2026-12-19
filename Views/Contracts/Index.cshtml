@@ -49,14 +49,14 @@
                         }
                     </td>
                     <td class="text-end">
-                        <a class="btn btn-sm btn-info text-dark" asp-action="Details" asp-route-id="@contract.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
+                        <a class="btn btn-sm btn-primary text-white text-nowrap w-auto" asp-action="Details" asp-route-id="@contract.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
                         @if (contract.IsArchived &&
                              (User.IsInRole("Admin") || User.IsInRole("Project Director") || User.IsInRole("Project Manager")))
                         {
                             <form asp-action="Restore" method="post" class="d-inline">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="id" value="@contract.Id" />
-                                <button class="btn btn-sm btn-outline-success">Khôi phục</button>
+                                <button class="btn btn-sm btn-success text-white text-nowrap w-auto">Khôi phục</button>
                             </form>
                         }
                     </td>

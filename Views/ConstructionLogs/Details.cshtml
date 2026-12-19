@@ -9,7 +9,7 @@
     var evidence = Model.Tables.Evidence;
     var audit = Model.Tables.Audit;
     ViewData["Title"] = log.LogCode ?? $"Nhật ký #{log.Id}";
-    ViewData["BackButtonClass"] = "btn btn-secondary text-white no-print";
+    ViewData["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto no-print";
 }
 <style>
     @@page { size: A4; margin: 12mm; }
@@ -33,18 +33,45 @@
     }
 </style>
 
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
     <div>
         <div class="text-body-secondary">Nhật ký thi công</div>
         <h1 class="h3 mb-1">@(log.LogCode ?? $"Nhật ký #{log.Id}")</h1>
         <div>@log.Project.ProjectCode - @log.Project.Name</div>
-        <div class="d-none d-print-block">Trạng thái: @log.Status.DisplayName()</div>
     </div>
-    <div class="d-flex flex-wrap gap-2 no-print">
-        <span class="badge @log.Status.StatusBadgeClass() align-self-center">@log.Status.DisplayName()</span>
-        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary">Sửa nhật ký</a> }
+    <div class="construction-log-header-actions d-flex align-items-center justify-content-end flex-wrap gap-2 ms-auto no-print">
         <partial name="_DetailsBackButton" />
-        @if (Model.CanPrint) { <button type="button" class="btn btn-primary text-white" onclick="window.print()">In / Xuất PDF</button> }
+        @if (Model.CanPrint) { <button type="button" class="btn btn-primary text-white text-nowrap w-auto" onclick="window.print()">In / Xuất PDF</button> }
+        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary text-white text-nowrap w-auto">Sửa nhật ký</a> }
+        @if (Model.CanSubmit)
+        {
+            <form asp-action="Workflow" method="post" class="m-0">
+                <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Submit" />
+                <button type="submit" class="btn btn-primary text-white text-nowrap w-auto" onclick="return confirm('Gửi nhật ký để kiểm tra?')">Gửi kiểm tra</button>
+            </form>
+        }
+        @if (Model.CanRequestRevision)
+        {
+            <button type="button" class="btn btn-danger text-white text-nowrap w-auto" data-bs-toggle="modal" data-bs-target="#log-request-revision-modal">Yêu cầu chỉnh sửa</button>
+        }
+        @if (Model.CanConfirm)
+        {
+            <form asp-action="Workflow" method="post" class="m-0">
+                <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Confirm" />
+                <button type="submit" class="btn btn-success text-white text-nowrap w-auto" onclick="return confirm('Xác nhận nhật ký tại hiện trường?')">Xác nhận hiện trường</button>
+            </form>
+        }
+        @if (Model.CanApproveLock)
+        {
+            <form asp-action="Workflow" method="post" class="m-0">
+                <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.ApproveLock" />
+                <button type="submit" class="btn btn-dark text-white text-nowrap w-auto" onclick="return confirm('Phê duyệt và khóa hồ sơ?')">Phê duyệt &amp; khóa</button>
+            </form>
+        }
+        @if (Model.CanReopen)
+        {
+            <button type="button" class="btn btn-danger text-white text-nowrap w-auto" data-bs-toggle="modal" data-bs-target="#log-reopen-modal">Mở lại</button>
+        }
     </div>
 </div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success no-print">@success</div> }
@@ -53,46 +80,6 @@
 {
     <div class="alert alert-warning"><strong>Lập nhật ký muộn:</strong> @log.LateReason</div>
 }
-
-<div class="d-flex flex-wrap gap-2 mb-3 no-print">
-    @if (Model.CanSubmit)
-    {
-        <form asp-action="Workflow" method="post">
-            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Submit" />
-            <button type="submit" class="btn btn-primary" onclick="return confirm('Gửi nhật ký để kiểm tra?')">Gửi kiểm tra</button>
-        </form>
-    }
-    @if (Model.CanRequestRevision)
-    {
-        <form asp-action="Workflow" method="post" class="d-flex gap-2 align-items-start">
-            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.RequestRevision" />
-            <input name="reason" class="form-control" maxlength="1000" required placeholder="Lý do yêu cầu chỉnh sửa" />
-            <button type="submit" class="btn btn-danger text-white text-nowrap">Yêu cầu chỉnh sửa</button>
-        </form>
-    }
-    @if (Model.CanConfirm)
-    {
-        <form asp-action="Workflow" method="post">
-            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Confirm" />
-            <button type="submit" class="btn btn-success" onclick="return confirm('Xác nhận nhật ký tại hiện trường?')">Xác nhận hiện trường</button>
-        </form>
-    }
-    @if (Model.CanApproveLock)
-    {
-        <form asp-action="Workflow" method="post">
-            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.ApproveLock" />
-            <button type="submit" class="btn btn-dark" onclick="return confirm('Phê duyệt và khóa hồ sơ?')">Phê duyệt &amp; khóa</button>
-        </form>
-    }
-    @if (Model.CanReopen)
-    {
-        <form asp-action="Workflow" method="post" class="d-flex gap-2 align-items-start">
-            <input type="hidden" name="id" value="@log.Id" /><input type="hidden" name="action" value="@LogWorkflowAction.Reopen" />
-            <input name="reason" class="form-control" maxlength="1000" required placeholder="Lý do mở lại hồ sơ" />
-            <button type="submit" class="btn btn-danger text-white text-nowrap">Mở lại</button>
-        </form>
-    }
-</div>
 
 <ul id="construction-log-detail-tabs" class="nav nav-tabs construction-log-detail-nav mb-3 no-print" role="tablist" aria-label="Chi tiết nhật ký thi công">
     <li class="nav-item" role="presentation"><button id="log-info-tab" class="nav-link active" data-bs-toggle="tab" data-bs-target="#log-info" type="button" role="tab" aria-controls="log-info" aria-selected="true">Thông tin nhật ký</button></li>
@@ -111,14 +98,15 @@
         <div class="col-md-3"><strong>Ca</strong><div>@(string.IsNullOrWhiteSpace(log.ShiftName) ? "Ca ngày" : log.ShiftName)</div></div>
         <div class="col-md-3"><strong>Khu vực</strong><div>@(log.SiteArea ?? "—")</div></div>
         <div class="col-md-3"><strong>Thời tiết</strong><div>@(log.WeatherCondition ?? log.Weather ?? "—")</div></div>
-        <div class="col-md-4"><strong>Người lập</strong><div>@(log.CreatedBy.FullName ?? log.CreatedBy.Email ?? log.CreatedBy.UserName)</div></div>
-        <div class="col-md-4"><strong>Ngày tạo</strong><div>@log.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div></div>
-        <div class="col-md-4"><strong>Phiên bản</strong><div>@log.RowVersion</div></div>
+        <div class="col-md-3"><strong>Người lập</strong><div>@(log.CreatedBy.FullName ?? log.CreatedBy.Email ?? log.CreatedBy.UserName)</div></div>
+        <div class="col-md-3"><strong>Ngày tạo</strong><div>@log.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</div></div>
+        <div class="col-md-3"><strong>Phiên bản</strong><div>@log.RowVersion</div></div>
+        <div class="col-md-3"><strong>Trạng thái</strong><div><span class="badge @log.Status.StatusBadgeClass()">@log.Status.DisplayName()</span></div></div>
         @if (!string.IsNullOrWhiteSpace(log.WorkPerformed)) { <div class="col-12"><strong>Tóm tắt công việc cũ</strong><div class="text-break">@log.WorkPerformed</div></div> }
         @if (!string.IsNullOrWhiteSpace(log.Workforce)) { <div class="col-md-6"><strong>Nhân lực (ghi chú cũ)</strong><div class="text-break">@log.Workforce</div></div> }
         @if (!string.IsNullOrWhiteSpace(log.MaterialsUsed)) { <div class="col-md-6"><strong>Vật tư (ghi chú cũ)</strong><div class="text-break">@log.MaterialsUsed</div></div> }
         @if (!string.IsNullOrWhiteSpace(log.EquipmentUsed)) { <div class="col-md-6"><strong>Thiết bị (ghi chú cũ)</strong><div class="text-break">@log.EquipmentUsed</div></div> }
-        @if (log.Equipment is not null) { <div class="col-md-6"><strong>Thiết bị liên kết legacy</strong><div>@log.Equipment.EquipmentCode - @log.Equipment.Name</div></div> }
+        @if (log.Equipment is not null) { <div class="col-md-6"><strong>Thiết bị liên kết cũ</strong><div>@log.Equipment.EquipmentCode - @log.Equipment.Name</div></div> }
         @if (!string.IsNullOrWhiteSpace(log.Issues)) { <div class="col-12 text-danger"><strong>Vướng mắc / sự cố</strong><div class="text-break">@log.Issues</div></div> }
     </div>
 </section>
@@ -127,7 +115,7 @@
     <div class="card-header fw-semibold">Công việc thi công</div>
     <partial name="_TableSearchBar" model="activities.Pagination" />
         <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
-            <thead><tr><th>Task / WBS</th><th>Nội dung</th><th>Vị trí</th><th>Thời gian</th><th>Khối lượng TT</th><th>Trạng thái</th></tr></thead>
+            <thead><tr><th>Công việc / WBS</th><th>Nội dung</th><th>Vị trí</th><th>Thời gian</th><th>Khối lượng TT</th><th>Trạng thái</th></tr></thead>
             <tbody>@if (activities.Items.Count == 0) { <tr class="no-print"><td colspan="6">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var row in log.Activities)
             {
                 <tr class="@(!activities.Items.Contains(row) ? "print-only-row" : "")"><td>@(row.Task?.Title ?? row.WorkItem?.WbsCode ?? "—")</td><td>@row.ActivityDescription</td><td>@row.LocationDetail</td>
@@ -263,3 +251,11 @@
     <partial name="_TablePagination" model="audit.Pagination" />
 </section>
 </div>
+@if (Model.CanRequestRevision)
+{
+    <partial name="/Views/ConstructionLogs/_RequestRevisionModal.cshtml" model="log" />
+}
+@if (Model.CanReopen)
+{
+    <partial name="/Views/ConstructionLogs/_ReopenModal.cshtml" model="log" />
+}

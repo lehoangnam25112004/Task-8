@@ -33,7 +33,7 @@ public class AccountController(
         }
 
         if (!PagedTableViewModel<AccountListItemViewModel>.TryFromQuery(accounts, Request.Query, "account", "accounts",
-                account => [account.FullName, account.UserName, string.Join(" ", account.Roles),
+                account => [account.FullName, account.UserName, string.Join(" ", account.Roles), Helpers.UiDisplay.RoleList(account.Roles),
                     account.IsActive ? "Đang hoạt động" : "Đã khóa"], out var page))
             return BadRequest("Trang không hợp lệ.");
         return View(page);

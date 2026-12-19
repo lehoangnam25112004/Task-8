@@ -51,7 +51,7 @@
                 <form asp-action="@(item.IsArchived ? "RestoreItem" : "ArchiveItem")" asp-route-returnUrl="@returnUrl" method="post">
                     <input type="hidden" name="id" value="@item.Id" />
                     <input type="hidden" name="projectId" value="@projectId" />
-                    <button class="btn btn-sm @(item.IsArchived ? "btn-success" : "btn-outline-danger")" type="submit">
+                    <button class="btn btn-sm text-white text-nowrap w-auto @(item.IsArchived ? "btn-success" : "btn-danger")" type="submit">
                         @(item.IsArchived ? "Khôi phục" : "Lưu trữ")
                     </button>
                 </form>

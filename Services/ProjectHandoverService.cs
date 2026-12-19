@@ -110,18 +110,18 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
             var access = await Task12Access.LoadAsync(db, userId, ct);
             if (access is null || !access.CanWrite(model.ProjectId) ||
                 !(access.IsAdmin || access.Has(RoleNames.ProjectDirector)))
-                return (false, "Chỉ PD hoặc Admin ngoại lệ được phát hành mẫu checklist trong scope.");
+                return (false, "Chỉ giám đốc dự án hoặc quản trị viên xử lý ngoại lệ được phát hành mẫu danh sách kiểm tra trong phạm vi được phép.");
             if (!ProjectCostService.Valid(model) || !ProjectCostService.HasReason(model.Reason) ||
                 !Enum.IsDefined(model.HandoverType) || model.Items.Count is 0 or > 50 ||
                 model.Items.Any(x => !ProjectCostService.Valid(x) || !Enum.IsDefined(x.Domain) || string.IsNullOrWhiteSpace(x.Title)) ||
                 model.Items.Select(x => x.Title.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != model.Items.Count)
-                return (false, "Mẫu checklist không hợp lệ, trùng tiêu đề hoặc thiếu lý do.");
+                return (false, "Mẫu danh sách kiểm tra không hợp lệ, trùng tiêu đề hoặc thiếu lý do.");
             foreach (var required in DefaultChecklist(model.HandoverType))
                 if (!model.Items.Any(x => x.Title.Trim() == required.Title && x.IsMandatory &&
                     x.Domain == required.Domain && x.DocumentRole == required.DocumentRole))
                     return (false, "Không được loại bỏ hoặc hạ yêu cầu các mục bắt buộc của mẫu chuẩn.");
             var json = JsonSerializer.Serialize(model.Items);
-            if (json.Length > 20000) return (false, "Mẫu checklist vượt giới hạn 20.000 ký tự.");
+            if (json.Length > 20000) return (false, "Mẫu danh sách kiểm tra vượt giới hạn 20.000 ký tự.");
             db.ChecklistTemplateVersions.Add(new ChecklistTemplateVersion
             {
                 ProjectId = model.ProjectId, HandoverType = model.HandoverType,
@@ -148,7 +148,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
                 model.Items.Where(x => x.TaskId.HasValue).Select(x => x.TaskId).Distinct().Count() != model.Items.Count(x => x.TaskId.HasValue))
                 return (false, "Dữ liệu/phạm vi bàn giao không hợp lệ hoặc trùng công việc.");
             if ((access.IsAdmin || model.SupplementOfHandoverId.HasValue) && !ProjectCostService.HasReason(model.Reason))
-                return (false, "Ngoại lệ Admin/biên bản bổ sung phải có lý do.");
+                return (false, "Ngoại lệ của quản trị viên/biên bản bổ sung phải có lý do.");
             var entry = model.Id.HasValue ? await LoadAsync(model.Id.Value, ct) : null;
             if (model.Id.HasValue && (entry is null || entry.ProjectId != model.ProjectId ||
                 entry.Status is not (HandoverStatus.Draft or HandoverStatus.Rejected) || !CanEdit(entry, access)))
@@ -170,7 +170,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
             }
             if (model.AssignedReceiverId is not null &&
                 !await ValidReceiverAsync(model.AssignedReceiverId, model.ProjectId, model.HandoverType, ct))
-                return (false, "Bên nhận phải active, đúng role/scope; CR phải thuộc tổ chức khách hàng và ProjectMember active.");
+                return (false, "Bên nhận phải đang hoạt động, đúng vai trò/phạm vi; đại diện khách hàng phải thuộc tổ chức khách hàng và là thành viên dự án đang hoạt động.");
             if (model.SupplementOfHandoverId.HasValue)
             {
                 var original = await db.ProjectHandovers.AsNoTracking().SingleOrDefaultAsync(x =>
@@ -186,16 +186,16 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
                 var template = await db.ChecklistTemplateVersions.AsNoTracking().Where(x =>
                     x.ProjectId == model.ProjectId && x.HandoverType == model.HandoverType)
                     .OrderByDescending(x => x.VersionNo).FirstOrDefaultAsync(ct);
-                if (template is null) return (false, "PD phải phát hành mẫu checklist trước khi lập bàn giao.");
+                if (template is null) return (false, "Giám đốc dự án phải phát hành mẫu danh sách kiểm tra trước khi lập bàn giao.");
                 List<ChecklistDefinition>? definitions;
                 try { definitions = JsonSerializer.Deserialize<List<ChecklistDefinition>>(template.DefinitionJson); }
                 catch (JsonException ex)
                 {
                     logger.LogError(ex, "Mẫu checklist {Id} không đọc được.", template.Id);
-                    return (false, "Mẫu checklist không hợp lệ; cần kiểm tra dữ liệu mẫu.");
+                    return (false, "Mẫu danh sách kiểm tra không hợp lệ; cần kiểm tra dữ liệu mẫu.");
                 }
                 if (definitions is null || definitions.Count == 0)
-                    return (false, "Mẫu checklist không có định nghĩa hợp lệ.");
+                    return (false, "Mẫu danh sách kiểm tra không có định nghĩa hợp lệ.");
                 entry = new ProjectHandover
                 {
                     ProjectId = model.ProjectId, HandoverType = model.HandoverType,
@@ -253,12 +253,12 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
             if (items.Count is 0 or > 50 || items.Select(x => x.Id).Distinct().Count() != items.Count ||
                 items.Any(x => !ProjectCostService.Valid(x) || !Enum.IsDefined(x.CheckStatus) ||
                     x.CheckStatus != ChecklistCheckStatus.Pending && !ProjectCostService.HasReason(x.EvidenceNote)))
-                return (false, "Checklist không hợp lệ hoặc thiếu minh chứng/lý do NotApplicable.");
+                return (false, "Danh sách kiểm tra không hợp lệ hoặc thiếu minh chứng/lý do không áp dụng.");
             foreach (var item in items)
             {
                 var check = entry!.Checklist.SingleOrDefault(x => x.Id == item.Id);
                 if (check is null || !access!.CanCheck(check.Domain))
-                    return (false, "Không có quyền kiểm tra mục checklist thuộc chuyên môn khác.");
+                    return (false, "Không có quyền kiểm tra mục thuộc chuyên môn khác.");
                 check.CheckStatus = item.CheckStatus;
                 check.EvidenceNote = item.EvidenceNote?.Trim();
                 check.CheckedById = item.CheckStatus == ChecklistCheckStatus.Pending ? null : userId;
@@ -281,7 +281,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
                 return (false, "Không có quyền đính kèm hoặc vai trò tài liệu không thuộc mẫu.");
             var version = await costs.VisibleVersionAsync(versionId, entry!.ProjectId, access!, ct);
             if (version is null || entry.Documents.Any(x => x.DocumentVersionId == versionId && x.DocumentRole == role))
-                return (false, "Hồ sơ phải Approved cùng dự án, có quyền xem và chưa liên kết.");
+                return (false, "Hồ sơ phải được phê duyệt cùng dự án, có quyền xem và chưa liên kết.");
             entry.Documents.Add(new HandoverDocumentLink
             {
                 DocumentVersionId = version.Id, ProjectDocumentId = version.DocumentId,
@@ -325,7 +325,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
                 if (entry.Status != HandoverStatus.Draft || !CanEdit(entry, access!) ||
                     !access!.CanCreateHandover(entry.HandoverType) || entry.AssignedReceiverId is null ||
                     !await ValidReceiverAsync(entry.AssignedReceiverId, entry.ProjectId, entry.HandoverType, ct))
-                    return (false, "Chỉ được trình nháp hợp lệ, có bên nhận active đúng role/scope.");
+                    return (false, "Chỉ được trình bản nháp hợp lệ, có bên nhận đang hoạt động đúng vai trò/phạm vi.");
                 entry.Status = HandoverStatus.Submitted;
                 entry.SubmittedAt = Now;
             }
@@ -333,7 +333,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
             {
                 if (!access!.CanAccept(entry) || entry.AssignedReceiverId is null ||
                     !await ValidReceiverAsync(entry.AssignedReceiverId, entry.ProjectId, entry.HandoverType, ct))
-                    return (false, "Không có quyền tiếp nhận độc lập hoặc bên nhận đã mất role/scope.");
+                    return (false, "Không có quyền tiếp nhận độc lập hoặc bên nhận không còn vai trò/phạm vi được phép.");
                 if (action == "Reject")
                 {
                     if (!ProjectCostService.HasReason(model.Reason)) return (false, "Từ chối bàn giao phải có lý do.");
@@ -395,7 +395,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
             return "Không có quyền xử lý bàn giao trong dự án này.";
         if (entry.Status is null or HandoverStatus.Accepted) return "Bản legacy/đã tiếp nhận chỉ đọc; hãy lập biên bản bổ sung.";
         if (!ProjectCostService.Valid(model) || entry.RowVersion != model.RowVersion) return Task12Rules.Conflict;
-        return access.IsAdmin && !ProjectCostService.HasReason(model.Reason) ? "Admin phải ghi lý do ngoại lệ." : null;
+        return access.IsAdmin && !ProjectCostService.HasReason(model.Reason) ? "Quản trị viên phải ghi lý do ngoại lệ." : null;
     }
 
     private void Update(ProjectHandover entry, Task12Access access, HandoverStatus? previous, string action, string? reason)

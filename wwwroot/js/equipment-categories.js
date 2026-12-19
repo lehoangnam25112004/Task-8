@@ -17,7 +17,8 @@
             placeholder.innerHTML = await response.text();
             bootstrap.Modal.getOrCreateInstance(placeholder.firstElementChild).show();
         } catch (error) {
-            showError(error.message);
+            console.error('Lỗi tải biểu mẫu nhóm thiết bị:', error);
+            showError(window.uiErrorMessage(error));
         }
     });
     document.addEventListener('submit', async event => {
@@ -63,9 +64,11 @@
             if (modal) bootstrap.Modal.getInstance(modal).hide();
             history.replaceState(null, '', target);
         } catch (error) {
+            console.error('Lỗi cập nhật nhóm thiết bị:', error);
+            const message = window.uiErrorMessage(error);
             const validation = form.closest('.modal')?.querySelector('[data-valmsg-summary]');
-            if (validation) validation.textContent = error.message;
-            else showError(error.message);
+            if (validation) validation.textContent = message;
+            else showError(message);
         } finally {
             submit.disabled = false;
         }

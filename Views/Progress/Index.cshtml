@@ -103,7 +103,7 @@
                         }
                         @if (blocking.Count > 0) { <span class="badge text-bg-warning" title="@string.Join(", ", blocking.Select(item => item.PredecessorTask.Title))">Bị chặn</span> }
                         @if (Model.BlockerCommentTaskIds.Contains(task.Id)) { <span class="badge text-bg-danger">Vướng mắc</span> }
-                        <div class="mt-1"><a class="btn btn-sm btn-info text-dark" asp-action="Details" asp-route-id="@task.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" asp-fragment="task-history">Lịch sử &amp; trao đổi</a></div>
+                        <div class="mt-1"><a class="btn btn-sm btn-primary text-white text-nowrap w-auto" asp-action="Details" asp-route-id="@task.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" asp-fragment="task-history">Lịch sử &amp; trao đổi</a></div>
                     </td>
                     <td>@task.Project.ProjectCode</td>
                     <td>@task.WorkItem?.WbsCode - @task.WorkItem?.Name</td>
@@ -158,7 +158,7 @@
                                 <input name="PercentComplete" type="number" min="0" max="99.99" step="0.01" class="form-control form-control-sm" required />
                                 <input name="Reason" class="form-control form-control-sm" placeholder="Lý do mở lại" required />
                                 <input name="DelayReason" class="form-control form-control-sm" placeholder="Lý do chậm nếu quá hạn" />
-                                <button class="btn btn-sm btn-warning">Mở lại</button>
+                                <button class="btn btn-sm btn-warning text-white text-nowrap w-auto">Mở lại</button>
                             </form>
                         }
                         @if (task.Status == TaskStatusModel.Cancelled && Model.CancelableTaskIds.Contains(task.Id))
@@ -178,7 +178,7 @@
                                 {
                                     <input name="DelayReason" class="form-control form-control-sm" placeholder="Lý do chậm (ít nhất 10 ký tự)" minlength="10" maxlength="500" required />
                                 }
-                                <button class="btn btn-sm btn-warning">Khôi phục</button>
+                                <button class="btn btn-sm btn-warning text-white text-nowrap w-auto">Khôi phục</button>
                             </form>
                         }
                         @if (blocking.Count > 0 && Model.CancelableTaskIds.Contains(task.Id) &&

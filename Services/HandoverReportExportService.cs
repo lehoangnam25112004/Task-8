@@ -1,6 +1,7 @@
 using System.Globalization;
 using ClosedXML.Excel;
 using ConstructionProjectManagement.ViewModels;
+using ConstructionProjectManagement.Models;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -32,16 +33,16 @@ public sealed class HandoverReportExportService
     {
         foreach (var handover in report.Handovers)
         {
-            var status = handover.Status?.ToString() ?? (handover.IsConfirmed ? "Legacy (đã xác nhận)" : "Legacy (chưa xác nhận)");
+            var status = handover.Status?.DisplayName() ?? (handover.IsConfirmed ? "Dữ liệu cũ (đã xác nhận)" : "Dữ liệu cũ (chưa xác nhận)");
             yield return (["Hồ sơ", handover.Title, handover.HandoverDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                $"{handover.HandoverType} – {status}", "", ""], null);
+                $"{handover.HandoverType.DisplayName()} – {status}", "", ""], null);
             foreach (var item in handover.Items)
                 yield return (["Phạm vi", handover.Title, item.ItemDescription, "", item.Unit ?? "",
                     item.DeliveredQuantity?.ToString(CultureInfo.InvariantCulture) ?? ""], item.DeliveredQuantity);
             foreach (var check in handover.Checklist)
-                yield return (["Checklist", handover.Title, check.Title, $"{check.Domain} – {check.Status}", "", ""], null);
+                yield return (["Danh sách kiểm tra", handover.Title, check.Title, $"{check.Domain.DisplayName()} – {check.Status.DisplayName()}", "", ""], null);
             foreach (var document in handover.Documents)
-                yield return (["Tài liệu", handover.Title, document.Role,
+                yield return (["Tài liệu", handover.Title, ConstructionProjectManagement.Helpers.UiDisplay.DocumentRole(document.Role),
                     $"Tài liệu {document.DocumentId} – phiên bản {document.VersionId}", "", ""], null);
         }
     }

@@ -1,0 +1,23 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.TwoFactorAuthenticationModel
+@{ ViewData["Title"] = "Xác thực hai bước"; }
+<partial name="/Areas/Identity/Pages/_StatusMessage.cshtml" model="Model.StatusMessage" />
+<div asp-validation-summary="All" class="text-danger" role="alert"></div>
+@if (Model.Is2faEnabled)
+{
+    <p>Xác thực hai bước đang bật. Số mã khôi phục còn lại: <strong>@Model.RecoveryCodesLeft</strong>.</p>
+    @if (Model.RecoveryCodesLeft <= 3) { <p class="text-danger">Sắp hết mã khôi phục. Hãy tạo bộ mã mới và lưu giữ ở nơi an toàn.</p> }
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <a asp-page="./Disable2fa" class="btn btn-danger text-white text-nowrap w-auto">Tắt xác thực hai bước</a>
+        <a asp-page="./GenerateRecoveryCodes" class="btn btn-primary text-white text-nowrap w-auto">Tạo mã khôi phục mới</a>
+    </div>
+    @if (Model.IsMachineRemembered)
+    {
+        <form method="post" class="mb-3"><button type="submit" class="btn btn-secondary text-white text-nowrap w-auto">Bỏ ghi nhớ trình duyệt</button></form>
+    }
+}
+else { <p>Xác thực hai bước chưa được bật.</p> }
+<div class="d-flex flex-wrap gap-2">
+    <a asp-page="./EnableAuthenticator" class="btn btn-primary text-white text-nowrap w-auto">@(Model.HasAuthenticator ? "Cấu hình ứng dụng xác thực" : "Thêm ứng dụng xác thực")</a>
+    @if (Model.HasAuthenticator) { <a asp-page="./ResetAuthenticator" class="btn btn-danger text-white text-nowrap w-auto">Đặt lại ứng dụng xác thực</a> }
+</div>

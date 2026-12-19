@@ -1,0 +1,69 @@
+@model ConstructionProjectManagement.ViewModels.ProjectMemberManagementViewModel
+
+<div class="modal fade" id="project-member-assignment-modal" tabindex="-1" aria-labelledby="project-member-assignment-title" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form asp-action="Add" method="post">
+                <input asp-for="NewMember.ProjectId" type="hidden" />
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="project-member-assignment-title">Thêm nhân sự hoặc phân công thêm vai trò</h2>
+                </div>
+                <div class="modal-body">
+                    <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label asp-for="NewMember.EmployeeId" class="form-label">Hồ sơ nhân viên</label>
+                            <select asp-for="NewMember.EmployeeId" class="form-select">
+                                <option value="">-- Chọn nhân viên đang hoạt động --</option>
+                                @foreach (var employee in Model.AvailableEmployees)
+                                {
+                                    <option value="@employee.Id">
+                                        @employee.EmployeeCode - @employee.User.FullName
+                                        @if (!employee.User.IsActive)
+                                        {
+                                            <text> (tài khoản đăng nhập đang bị vô hiệu hóa)</text>
+                                        }
+                                    </option>
+                                }
+                            </select>
+                            <span asp-validation-for="NewMember.EmployeeId" class="text-danger"></span>
+                        </div>
+                        <div class="col-md-7">
+                            <span class="form-label d-block">Vai trò trong dự án</span>
+                            <div class="row">
+                                @foreach (var role in Model.AvailableRoles)
+                                {
+                                    var inputId = $"role-{role.Code}";
+                                    <div class="col-sm-6">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="NewMember.RoleCodes"
+                                                   id="@inputId" value="@role.Code" checked="@Model.NewMember.RoleCodes.Contains(role.Code)" />
+                                            <label class="form-check-label" for="@inputId">
+                                                @UiDisplay.Role(role.Name)
+                                                @if (role.MaximumConcurrentProjects is int maximum)
+                                                {
+                                                    <span class="text-muted">(tối đa @maximum dự án đồng thời)</span>
+                                                }
+                                            </label>
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            <span asp-validation-for="NewMember.RoleCodes" class="text-danger"></span>
+                        </div>
+                    </div>
+                    @if (Model.AvailableEmployees.Count == 0)
+                    {
+                        <div class="text-muted mt-3">Không có hồ sơ nhân viên đang hoạt động phù hợp để thêm.</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <div class="d-flex flex-wrap justify-content-end gap-2 w-100">
+                        <button type="submit" class="btn btn-primary text-white text-nowrap w-auto flex-shrink-0 px-3 py-2" style="min-width: 140px;" disabled="@(Model.AvailableEmployees.Count == 0)">Lưu phân công</button>
+                        <button type="button" class="btn btn-secondary text-white text-nowrap w-auto flex-shrink-0 px-3 py-2" style="min-width: 140px;" data-bs-dismiss="modal">Hủy</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

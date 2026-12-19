@@ -34,7 +34,7 @@
                     <select asp-for="CategoryId" class="form-select">
                         @foreach (var category in Model.Categories)
                         {
-                            <option value="@category.Id">@category.Name@(category.IsActive ? "" : " (đã ngừng)")</option>
+                            <option value="@category.Id">@UiDisplay.Category(category.Name)@(category.IsActive ? "" : " (đã ngừng)")</option>
                         }
                     </select>
                     <span asp-validation-for="CategoryId" class="text-danger"></span>
@@ -85,7 +85,7 @@
             </div>
             <div class="d-flex gap-2 mt-3">
                 <button type="submit" class="btn btn-primary">Lưu thông tin</button>
-                <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary">Quay lại</a>
+                <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary text-white text-nowrap w-auto">Quay lại</a>
             </div>
         </form>
     </div>
@@ -108,7 +108,7 @@
                     <input class="form-control" type="text" id="versionNote" name="versionNote" maxlength="1000" />
                 </div>
                 <div class="col-md-2">
-                    <button class="btn btn-outline-primary w-100" type="submit">Tải phiên bản</button>
+                    <button class="btn btn-primary text-white text-nowrap w-auto" type="submit">Tải phiên bản</button>
                 </div>
             </div>
         </form>
@@ -118,7 +118,7 @@
 <form asp-action="ReleaseLock" method="post">
     @Html.AntiForgeryToken()
     <input type="hidden" name="id" value="@Model.Id" />
-    <button class="btn btn-outline-secondary" type="submit">Hủy sửa và nhả khóa</button>
+    <button class="btn btn-secondary text-white text-nowrap w-auto" type="submit">Hủy sửa và nhả khóa</button>
 </form>
 
 @section Scripts {

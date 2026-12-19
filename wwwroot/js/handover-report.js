@@ -87,7 +87,8 @@
                 setPending(false, false);
             } catch (reason) {
                 if (reason.name === 'AbortError' || requestRevision !== revision) return;
-                error.textContent = `Không thể cập nhật báo cáo (${reason.message}). Kết quả cũ chưa được cập nhật; vui lòng thử lại.`;
+                console.error('Lỗi cập nhật báo cáo bàn giao:', reason);
+                error.textContent = `Không thể cập nhật báo cáo (${window.uiErrorMessage(reason)}). Kết quả cũ chưa được cập nhật; vui lòng thử lại.`;
                 error.hidden = false;
                 setPending(false, true);
             } finally {

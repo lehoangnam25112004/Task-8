@@ -189,7 +189,7 @@ public sealed class ProjectDocumentService : IProjectDocumentService
         CancellationToken cancellationToken = default)
     {
         if (!await HasRoleAsync(userId, "Admin", cancellationToken))
-            return (false, "Chỉ Admin được quản trị danh mục tài liệu.");
+            return (false, "Chỉ quản trị viên được quản trị danh mục tài liệu.");
         if (string.IsNullOrWhiteSpace(category.Code) || string.IsNullOrWhiteSpace(category.Name))
             return (false, "Mã và tên danh mục là bắt buộc.");
         if (category.ApprovalLevels is < 0 or > 2)
@@ -238,7 +238,7 @@ public sealed class ProjectDocumentService : IProjectDocumentService
         CancellationToken cancellationToken = default)
     {
         if (!await HasRoleAsync(userId, "Admin", cancellationToken))
-            return (false, "Chỉ Admin được quản trị danh mục tài liệu.");
+            return (false, "Chỉ quản trị viên được quản trị danh mục tài liệu.");
         var category = await dbContext.DocumentCategories
             .SingleOrDefaultAsync(item => item.Id == categoryId, cancellationToken);
         if (category is null) return (false, "Không tìm thấy danh mục.");
@@ -430,7 +430,7 @@ public sealed class ProjectDocumentService : IProjectDocumentService
         if (linkError is not null) return (false, linkError);
         if (updatedDocument.IsSystemWide &&
             !await HasRoleAsync(userId, "Admin", cancellationToken))
-            return (false, "Chỉ Admin được quản lý tài liệu dùng chung toàn hệ thống.");
+            return (false, "Chỉ quản trị viên được quản lý tài liệu dùng chung toàn hệ thống.");
         if (updatedDocument.ProjectId.HasValue &&
             !await IsProjectMemberAsync(updatedDocument.ProjectId.Value, userId, isAdmin, cancellationToken))
             return (false, "Bạn không còn là thành viên hoạt động của dự án.");
@@ -911,7 +911,7 @@ public sealed class ProjectDocumentService : IProjectDocumentService
             return (true, null);
         if (lockRecord.LockedByUserId != userId &&
             !await HasRoleAsync(userId, "Admin", cancellationToken))
-            return (false, "Chỉ người đang giữ khóa hoặc Admin được nhả khóa.");
+            return (false, "Chỉ người đang giữ khóa hoặc quản trị viên được nhả khóa.");
 
         lockRecord.IsReleased = true;
         await dbContext.SaveChangesAsync(cancellationToken);

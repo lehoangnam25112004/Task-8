@@ -35,7 +35,7 @@
         @if (handovers.Items.Count == 0) { <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }
         @foreach (var h in handovers.Items)
         {
-            <tr><td data-label="Dự án" class="text-break">@h.Project.ProjectCode - @h.Project.Name</td><td data-label="Tiêu đề" class="text-break">@h.Title <small class="d-block text-muted" title="@h.HandoverCode">@ConstructionProjectManagement.ViewModels.HandoverReadViewModel.FormatHandoverCode(h.Id)</small></td><td data-label="Người nhận" class="text-break">@h.ReceivedByName</td><td data-label="Trạng thái">@if (h.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(h.IsConfirmed ? "Legacy - đã xác nhận" : "Legacy - chưa xác nhận")</span> }</td><td data-label="Thao tác">
+            <tr><td data-label="Dự án" class="text-break">@h.Project.ProjectCode - @h.Project.Name</td><td data-label="Tiêu đề" class="text-break">@h.Title <small class="d-block text-muted" title="@h.HandoverCode">@ConstructionProjectManagement.ViewModels.HandoverReadViewModel.FormatHandoverCode(h.Id)</small></td><td data-label="Người nhận" class="text-break">@h.ReceivedByName</td><td data-label="Trạng thái">@if (h.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">@(h.IsConfirmed ? "Dữ liệu cũ - đã xác nhận" : "Dữ liệu cũ - chưa xác nhận")</span> }</td><td data-label="Thao tác">
                 <div class="d-flex flex-wrap align-items-center gap-2"><a asp-controller="Handover" asp-action="Details" asp-route-id="@h.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#completion-handovers")" class="btn btn-primary btn-sm text-white w-auto">Chi tiết</a>
                 @if (CanArchive(h))
                 {
@@ -74,7 +74,7 @@
                     <p><strong>Dự án:</strong> @h.Project.ProjectCode - @h.Project.Name</p>
                     <p class="alert alert-warning">Dự án sẽ chuyển sang Hoàn thành &amp; Lưu trữ (Chỉ đọc).</p>
                     <input type="hidden" name="id" value="@h.ProjectId" />
-                    <label class="form-label" for="archive-reason-@h.Id">Lý do @(User.IsInRole(RoleNames.Admin) ? "(bắt buộc với Admin)" : "")</label>
+                    <label class="form-label" for="archive-reason-@h.Id">Lý do @(User.IsInRole(RoleNames.Admin) ? "(bắt buộc với quản trị viên)" : "")</label>
                     <textarea id="archive-reason-@h.Id" name="reason" maxlength="1000" class="form-control" required="@User.IsInRole(RoleNames.Admin)"></textarea>
                 </div>
                 <div class="modal-footer d-flex justify-content-end gap-2">

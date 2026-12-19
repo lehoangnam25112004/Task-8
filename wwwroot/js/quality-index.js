@@ -23,7 +23,7 @@
             tabs.forEach(tab => {
                 const active = tab.dataset.qualityTab === selected?.id;
                 tab.classList.toggle('btn-primary', active);
-                tab.classList.toggle('btn-outline-primary', !active);
+                tab.classList.toggle('btn-secondary', !active);
                 if (active) tab.setAttribute('aria-current', 'page');
                 else tab.removeAttribute('aria-current');
                 const url = new URL(location.href);

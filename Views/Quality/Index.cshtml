@@ -42,7 +42,7 @@
 <nav class="module-tabs d-flex flex-wrap gap-2 mb-3" aria-label="Chuyển mục">
     @foreach (var option in viewOptions)
     {
-        <a class="btn @(option.Value == selectedView ? "btn-primary" : "btn-outline-primary")"
+        <a class="btn btn-primary text-white text-nowrap w-auto"
            href="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-{option.Value.ToLowerInvariant()}")"
            data-quality-tab="quality-@option.Value.ToLowerInvariant()"
            aria-current="@(option.Value == selectedView ? "page" : null)">@option.Label</a>

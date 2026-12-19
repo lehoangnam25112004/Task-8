@@ -49,7 +49,7 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
                     new TableFilterOption(nameof(HandoverType.InternalHandover), "Bàn giao nội bộ"),
                     new TableFilterOption(nameof(HandoverType.ClientHandover), "Bàn giao khách hàng") }),
             new("handoverStatus", "Trạng thái", handoverStatus,
-                new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Legacy - chỉ đọc") }
+                new[] { new TableFilterOption("", "Tất cả trạng thái"), new TableFilterOption("Legacy", "Dữ liệu cũ - chỉ đọc") }
                     .Concat(Enum.GetValues<HandoverStatus>().Select(x => new TableFilterOption(x.ToString(), x.DisplayName()))).ToArray())
         };
         ViewBag.CanCreate = access.CanCreateHandover(HandoverType.InternalHandover) ||
@@ -60,7 +60,9 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
             (string.IsNullOrEmpty(handoverStatus) || (entry.Status?.ToString() ?? "Legacy") == handoverStatus));
         return View(PagedTableViewModel<HandoverReadViewModel>.FromVisible(visible, keyword, page, entry =>
             [entry.HandoverCode, entry.DisplayHandoverCode, projectNames[entry.ProjectId], entry.Title,
-                entry.HandoverType.ToString(), entry.Status?.ToString() ?? "Legacy - chỉ đọc", entry.Status?.DisplayName()], filters: filters));
+                entry.HandoverType.ToString(), entry.HandoverType.DisplayName(),
+                entry.Status?.ToString() ?? "Legacy - chỉ đọc", entry.Status?.DisplayName(),
+                entry.IsLegacy ? "Dữ liệu cũ - chỉ đọc" : null], filters: filters));
     }
 
     public async Task<IActionResult> Details(int id, CancellationToken ct)
@@ -150,8 +152,8 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
         if (UserId is null) return Challenge();
         var (entry, _) = await service.GetAsync(id, UserId, ct);
         if (entry is null) return NotFound();
-        if (!ModelState.IsValid) return BadRequest("Dữ liệu checklist không hợp lệ.");
-        SetMessage(await service.CheckAsync(id, items, model, UserId, ct), "Đã kiểm tra checklist.");
+        if (!ModelState.IsValid) return BadRequest("Dữ liệu danh sách kiểm tra không hợp lệ.");
+        SetMessage(await service.CheckAsync(id, items, model, UserId, ct), "Đã kiểm tra danh sách kiểm tra.");
         return RedirectToAction(nameof(Details), new { id });
     }
 
@@ -199,7 +201,7 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
             var result = await service.PublishTemplateAsync(model, UserId, ct);
             if (result.Succeeded)
             {
-                TempData["SuccessMessage"] = "Đã phát hành phiên bản checklist chuẩn.";
+                TempData["SuccessMessage"] = "Đã phát hành phiên bản danh sách kiểm tra chuẩn.";
                 var target = HandoverReturnUrl.Resolve(Url, Request, null);
                 if (target is not null) return LocalRedirect(target);
                 return RedirectToAction(nameof(Index));

@@ -28,7 +28,7 @@
                     <div id="report-project-error" class="text-danger mb-2" role="alert" hidden>Vui lòng chọn ít nhất một dự án.</div>
                     <label for="StartDate">Từ ngày (UTC+07)</label><input id="StartDate" name="StartDate" type="date" value="@ViewBag.DefaultStart" required class="form-control mb-2" />
                     <label for="EndDate">Đến hết ngày (UTC+07)</label><input id="EndDate" name="EndDate" type="date" value="@ViewBag.DefaultEnd" required class="form-control mb-2" />
-                    <label for="Reason">Lý do @(ViewBag.IsAdmin == true ? "(bắt buộc với Admin)" : "")</label>
+                    <label for="Reason">Lý do @(ViewBag.IsAdmin == true ? "(bắt buộc với quản trị viên)" : "")</label>
                     <input id="Reason" name="Reason" maxlength="1000" class="form-control" />
                 </div>
                 <div class="modal-footer">

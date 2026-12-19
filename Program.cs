@@ -1,4 +1,5 @@
 using ConstructionProjectManagement.Data;
+using ConstructionProjectManagement.Helpers;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
@@ -23,6 +24,7 @@ builder.Services.AddDefaultIdentity<ApplicationUser>(options =>
     options.Password.RequireNonAlphanumeric = false;
 })
 .AddRoles<IdentityRole>()
+.AddErrorDescriber<VietnameseIdentityErrorDescriber>()
 .AddEntityFrameworkStores<ApplicationDbContext>();
 
 builder.Services.ConfigureApplicationCookie(options =>
@@ -44,7 +46,24 @@ builder.Services.ConfigureApplicationCookie(options =>
     };
 });
 
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.AddService<VietnameseIdentityPageFilter>();
+    options.ModelMetadataDetailsProviders.Add(new VietnameseValidationMetadataProvider());
+    var messages = options.ModelBindingMessageProvider;
+    messages.SetAttemptedValueIsInvalidAccessor((value, name) => $"{UiDisplay.Field(name)} không đúng định dạng.");
+    messages.SetNonPropertyAttemptedValueIsInvalidAccessor(value => "Giá trị nhập không đúng định dạng.");
+    messages.SetNonPropertyUnknownValueIsInvalidAccessor(() => "Giá trị nhập không hợp lệ.");
+    messages.SetNonPropertyValueMustBeANumberAccessor(() => "Vui lòng nhập một số hợp lệ.");
+    messages.SetMissingBindRequiredValueAccessor(name => $"Vui lòng nhập {UiDisplay.Field(name)}.");
+    messages.SetMissingKeyOrValueAccessor(() => "Thiếu thông tin bắt buộc.");
+    messages.SetMissingRequestBodyRequiredValueAccessor(() => "Vui lòng cung cấp nội dung yêu cầu.");
+    messages.SetUnknownValueIsInvalidAccessor(name => $"{UiDisplay.Field(name)} không hợp lệ.");
+    messages.SetValueIsInvalidAccessor(value => "Giá trị nhập không hợp lệ.");
+    messages.SetValueMustBeANumberAccessor(name => $"{UiDisplay.Field(name)} phải là số hợp lệ.");
+    messages.SetValueMustNotBeNullAccessor(value => "Thông tin này không được để trống.");
+});
+builder.Services.AddScoped<VietnameseIdentityPageFilter>();
 builder.Services.AddRazorPages();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<IProjectService, ProjectService>();

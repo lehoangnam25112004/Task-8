@@ -1,0 +1,33 @@
+@model ConstructionProjectManagement.ViewModels.TaskDetailsViewModel
+
+<div class="modal fade" id="task-dependency-modal" tabindex="-1" aria-labelledby="task-dependency-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <form asp-controller="Progress" asp-action="AddDependency" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="taskId" value="@Model.Task.Id" />
+                <div class="modal-header">
+                    <h2 class="modal-title h5" id="task-dependency-title">Thêm tiền nhiệm</h2>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="predecessorId">Chọn công việc</label>
+                    <select id="predecessorId" name="predecessorId" class="form-select" required>
+                        <option value="">Chọn công việc</option>
+                        @foreach (var predecessor in Model.Predecessors)
+                        {
+                            <option value="@predecessor.Id">@predecessor.Title</option>
+                        }
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <div class="d-flex flex-wrap justify-content-end gap-2 w-100">
+                        <button class="btn btn-success text-white text-nowrap w-auto flex-shrink-0 px-3 py-2"
+                                style="min-width: 150px;" type="submit">Thêm phụ thuộc</button>
+                        <button class="btn btn-secondary text-white text-nowrap w-auto flex-shrink-0 px-3 py-2"
+                                style="min-width: 150px;" type="button" data-bs-dismiss="modal">Hủy</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,15 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.EnableAuthenticatorModel
+@{ ViewData["Title"] = "Cấu hình ứng dụng xác thực"; }
+<partial name="/Areas/Identity/Pages/_StatusMessage.cshtml" model="Model.StatusMessage" />
+<ol>
+    <li>Cài đặt ứng dụng xác thực hỗ trợ mã dùng một lần trên điện thoại.</li>
+    <li>Thêm tài khoản bằng khóa thiết lập: <kbd class="text-break">@Model.SharedKey</kbd>.</li>
+    <li>Nhập mã từ ứng dụng để xác minh thiết lập.</li>
+</ol>
+<form method="post" class="col-12 col-lg-8">
+    <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <div class="mb-3"><label asp-for="Input.Code" class="form-label">Mã xác minh</label><input asp-for="Input.Code" class="form-control" autocomplete="one-time-code" inputmode="numeric" /><span asp-validation-for="Input.Code" class="text-danger"></span></div>
+    <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Xác minh</button>
+</form>
+@section Scripts { <partial name="/Views/Shared/_ValidationScriptsPartial.cshtml" /> }

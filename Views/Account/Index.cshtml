@@ -33,7 +33,7 @@
                 <tr>
                     <td>@account.FullName</td>
                     <td>@account.UserName</td>
-                    <td>@string.Join(", ", account.Roles)</td>
+                    <td>@UiDisplay.RoleList(account.Roles)</td>
                     <td>
                         <span class="badge @(account.IsActive ? "text-bg-success" : "text-bg-secondary")">
                             @(account.IsActive ? "Đang hoạt động" : "Đã khóa")

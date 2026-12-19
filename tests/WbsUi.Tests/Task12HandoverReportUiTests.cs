@@ -97,6 +97,13 @@ public sealed class Task12HandoverReportUiTests(WbsUiFixture fixture) : IClassFi
         })"));
         Assert.Equal(0, await page.Locator("#report-list-data details").CountAsync());
         Assert.DoesNotContain($"Scope-{marker}", await page.Locator("#report-list-data").InnerTextAsync());
+        foreach (var term in new[] { "Bàn giao nội bộ", "InternalHandover", "Nháp", "Draft" })
+        {
+            await page.GotoAsync($"{fixture.BaseUrl}/HandoverReport?ProjectId={fixture.ActiveId}&StartDate=2037-04-01&EndDate=2037-04-03&keyword={Uri.EscapeDataString(term)}");
+            Assert.Contains("22 mục", await page.Locator(".table-pagination").InnerTextAsync());
+            Assert.Contains(marker, await page.Locator("#report-list-data").InnerTextAsync());
+        }
+        await page.GotoAsync(url);
         await page.ReloadAsync();
         Assert.True(await page.Locator("#report-list-data table").IsVisibleAsync());
         await page.EvaluateAsync(@"() => {
@@ -322,7 +329,7 @@ public sealed class Task12HandoverReportUiTests(WbsUiFixture fixture) : IClassFi
         Assert.Equal(200, (await msContext.APIRequest.GetAsync($"{download}&format=xlsx")).Status);
         await msPage.GotoAsync(url);
         await msPage.Locator("#report-list-data").GetByRole(AriaRole.Link, new() { Name = "Chi tiết" }).First.ClickAsync();
-        await msPage.GetByRole(AriaRole.Tab, new() { Name = "Checklist" }).ClickAsync();
+        await msPage.GetByRole(AriaRole.Tab, new() { Name = "Danh sách kiểm tra" }).ClickAsync();
         Assert.Contains("Materials", await msPage.Locator("#checklist").InnerTextAsync());
         await using var clientContext = await fixture.Browser.NewContextAsync();
         await fixture.LoginAsync(clientContext, RoleNames.ClientRepresentative);

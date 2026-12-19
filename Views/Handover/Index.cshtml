@@ -10,7 +10,7 @@
     {
         <div class="handover-header-actions d-flex align-items-center gap-2 flex-nowrap ms-auto">
             @if (ViewBag.CanCreate) { <a asp-action="Create" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-success text-white w-auto">Lập bàn giao</a> }
-            @if (ViewBag.CanManageTemplates) { <a asp-action="Template" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-primary text-white w-auto">Phát hành checklist chuẩn</a> }
+            @if (ViewBag.CanManageTemplates) { <a asp-action="Template" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-primary text-white w-auto">Phát hành danh sách kiểm tra chuẩn</a> }
         </div>
     }
 </div>
@@ -22,7 +22,7 @@
 @foreach (var entry in Model.Items)
 {
     <tr><td data-label="Mã" class="text-break" title="@entry.HandoverCode">@entry.DisplayHandoverCode</td><td data-label="Dự án" class="text-break">@projectNames[entry.ProjectId]</td><td data-label="Tiêu đề" class="text-break">@entry.Title</td>
-        <td data-label="Loại">@(entry.HandoverType switch { ConstructionProjectManagement.Models.HandoverType.InternalHandover => "Nội bộ", ConstructionProjectManagement.Models.HandoverType.ClientHandover => "Khách hàng", _ => entry.HandoverType.ToString() })</td><td data-label="Trạng thái">@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy - chỉ đọc</span> }</td>
+        <td data-label="Loại">@entry.HandoverType.DisplayName()</td><td data-label="Trạng thái">@if (entry.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Dữ liệu cũ - chỉ đọc</span> }</td>
         <td data-label="Thao tác" class="text-nowrap"><a asp-action="Details" asp-route-id="@entry.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")" class="btn btn-primary btn-sm text-white w-auto text-nowrap">Chi tiết</a></td></tr>
 }
 </tbody></table>

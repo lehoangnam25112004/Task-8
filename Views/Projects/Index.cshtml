@@ -25,7 +25,7 @@
                 <tr>
                     <th>Mã dự án</th>
                     <th>Tên dự án</th>
-                    <th>Project Manager</th>
+                    <th>Quản lý dự án</th>
                     <th>Thời gian</th>
                     <th>Trạng thái</th>
                     <th></th>
@@ -51,7 +51,7 @@
                             <span class="badge @project.Status.StatusBadgeClass()">@project.Status.DisplayName()</span>
                         </td>
                         <td class="text-end">
-                            <a class="btn btn-sm btn-info text-dark" asp-action="Details" asp-route-id="@project.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
+                            <a class="btn btn-sm btn-primary text-white text-nowrap w-auto" asp-action="Details" asp-route-id="@project.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}")">Chi tiết</a>
                             @if (User.IsInRole("Admin") || User.IsInRole("Project Director"))
                             {
                                 <a class="btn btn-sm btn-primary" asp-action="Edit" asp-route-id="@project.Id">Sửa</a>

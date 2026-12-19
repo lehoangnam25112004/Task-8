@@ -1,0 +1,18 @@
+@inject Microsoft.AspNetCore.Identity.SignInManager<ConstructionProjectManagement.Models.ApplicationUser> IdentitySignInManager
+@{
+    var current = ViewContext.RouteData.Values["page"]?.ToString() ?? "";
+    var external = (await IdentitySignInManager.GetExternalAuthenticationSchemesAsync()).Any();
+}
+<nav aria-label="Quản lý tài khoản">
+    <ul class="nav nav-pills flex-column gap-2">
+        @foreach (var item in new[] { ("Index", "Hồ sơ"), ("Email", "Thư điện tử"), ("ChangePassword", "Mật khẩu"), ("TwoFactorAuthentication", "Xác thực hai bước"), ("PersonalData", "Dữ liệu cá nhân") })
+        {
+            var active = current.EndsWith("/" + item.Item1, StringComparison.Ordinal);
+            <li class="nav-item"><a asp-page="@("./" + item.Item1)" class="nav-link @(active ? "active" : "")" aria-current="@(active ? "page" : null)">@item.Item2</a></li>
+        }
+        @if (external)
+        {
+            <li class="nav-item"><a asp-page="./ExternalLogins" class="nav-link @(current.EndsWith("/ExternalLogins", StringComparison.Ordinal) ? "active" : "")">Dịch vụ đăng nhập liên kết</a></li>
+        }
+    </ul>
+</nav>

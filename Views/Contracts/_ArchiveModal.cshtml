@@ -1,0 +1,24 @@
+@model ConstructionProjectManagement.Models.Contract
+
+<div class="modal fade" id="contract-archive-modal" tabindex="-1" aria-labelledby="contract-archive-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form asp-action="Archive" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <div class="modal-header"><h2 class="modal-title h5" id="contract-archive-title">Lưu trữ hợp đồng</h2></div>
+                <div class="modal-body">
+                    <p>Xác nhận lưu trữ hợp đồng @Model.ContractNumber?</p>
+                    <label class="form-label" for="contract-archive-reason">Lý do lưu trữ (không bắt buộc)</label>
+                    <textarea class="form-control" id="contract-archive-reason" name="reason" maxlength="500" rows="3"></textarea>
+                </div>
+                <div class="modal-footer">
+                    <div class="d-flex flex-wrap justify-content-end gap-2 w-100">
+                        <button class="btn btn-danger text-white text-nowrap w-auto flex-shrink-0 px-3 py-2" style="min-width: 140px;" type="submit">Lưu trữ</button>
+                        <button class="btn btn-secondary text-white text-nowrap w-auto flex-shrink-0 px-3 py-2" style="min-width: 140px;" type="button" data-bs-dismiss="modal">Hủy</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

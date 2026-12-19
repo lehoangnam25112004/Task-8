@@ -81,17 +81,32 @@ public sealed class NavigationUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
         }
         await page.GetByRole(AriaRole.Link, new() { Name = "Thống kê", Exact = true }).ClickAsync();
         Assert.Contains("/Documents/Statistics", page.Url);
+        var back = page.GetByRole(AriaRole.Link, new() { Name = "Quay lại", Exact = true });
+        Assert.Equal("/Documents", await back.GetAttributeAsync("href"));
+        Assert.Contains("btn-secondary", await back.GetAttributeAsync("class"));
+        Assert.Equal(0, await page.GetByRole(AriaRole.Link, new() { Name = "← Quản lý tài liệu", Exact = true }).CountAsync());
         Assert.Contains("btn-primary", await page.GetByRole(AriaRole.Link, new() { Name = "Xuất Excel", Exact = true }).GetAttributeAsync("class"));
         Assert.Contains("btn-danger", await page.GetByRole(AriaRole.Link, new() { Name = "Xuất PDF", Exact = true }).GetAttributeAsync("class"));
         await page.Locator("#statistics-status input[type=search]").FillAsync("not-found");
         await page.Locator("#statistics-status input[type=search]").PressAsync("Enter");
-        Assert.Contains("Không tìm thấy dữ liệu phù hợp.", await page.Locator("#statistics-status tbody").InnerTextAsync());
+        await Assertions.Expect(page.Locator("#statistics-status tbody")).ToContainTextAsync("Không tìm thấy dữ liệu phù hợp.");
         foreach (var width in new[] { 375, 1024, 1440 })
         {
             await page.SetViewportSizeAsync(width, 900);
+            var headerButtons = await page.GetByRole(AriaRole.Link, new() { Name = "Quay lại", Exact = true })
+                .EvaluateAsync<bool>(@"button => {
+                    const buttons = [...button.parentElement.querySelectorAll('a')];
+                    const boxes = buttons.map(item => item.getBoundingClientRect());
+                    return buttons.length === 3 && buttons.every(item => item.classList.contains('text-white') &&
+                        item.classList.contains('text-nowrap') && item.classList.contains('w-auto')) &&
+                        boxes.every(box => Math.abs(box.top - boxes[0].top) <= 1);
+                }");
+            Assert.True(headerButtons);
             foreach (var id in new[] { "statistics-status", "statistics-category", "statistics-month", "statistics-project" })
             {
+                await page.Locator($"[data-bs-target='#{id}']").ClickAsync();
                 var card = page.Locator("#" + id);
+                await Assertions.Expect(card).ToBeVisibleAsync();
                 var input = await card.Locator("input[type=search]").BoundingBoxAsync();
                 var button = await card.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).BoundingBoxAsync();
                 Assert.NotNull(input);
@@ -99,10 +114,20 @@ public sealed class NavigationUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
                 Assert.InRange(Math.Abs(input.Y - button.Y), 0, 2);
                 Assert.True(button.X + button.Width <= width);
                 Assert.Equal("nowrap", await card.Locator("th").Last.EvaluateAsync<string>("el => getComputedStyle(el).whiteSpace"));
+                Assert.True(await card.Locator("table").EvaluateAsync<bool>(@"table => {
+                    const headers = [...table.querySelectorAll('th')];
+                    const total = table.getBoundingClientRect().width;
+                    return getComputedStyle(table).tableLayout === 'fixed' &&
+                        headers.every((cell, index) => Math.abs(cell.getBoundingClientRect().width / total -
+                            [0.5, 0.25, 0.25][index]) < 0.01) &&
+                        headers.every((cell, index) => getComputedStyle(cell).textAlign === (index === 0 ? 'left' : 'right')) &&
+                        getComputedStyle(headers[0]).overflowWrap === 'anywhere';
+                }"));
             }
         }
-        Assert.True(await page.Locator("#statistics-project").EvaluateAsync<bool>(
-            "el => el.parentElement.parentElement.classList.contains('row') && el.parentElement.classList.contains('col-12')"));
+        Assert.Equal(4, await page.Locator("#document-statistics-tabs [role=tab]").CountAsync());
+        await page.ReloadAsync();
+        await Assertions.Expect(page.Locator("#statistics-project")).ToBeVisibleAsync();
     }
 
     [Fact]
@@ -149,6 +174,36 @@ public sealed class NavigationUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
         Assert.Contains("btn-primary", await page.GetByRole(AriaRole.Link, new() { Name = "Sửa / phiên bản mới", Exact = true }).GetAttributeAsync("class"));
         Assert.Contains("btn-danger", await page.GetByRole(AriaRole.Button, new() { Name = "Lưu trữ", Exact = true }).GetAttributeAsync("class"));
         Assert.True(await page.Locator("#document-info").IsVisibleAsync());
+        Assert.Equal(0, await page.Locator("main").GetByRole(AriaRole.Link, new() { Name = "Hợp đồng", Exact = true }).CountAsync());
+        Assert.Equal(0, await page.Locator("main").GetByRole(AriaRole.Link, new() { Name = "Tài liệu", Exact = true }).CountAsync());
+        var actions = page.Locator(".document-detail-actions");
+        Assert.Equal(0, await actions.Locator("input:not([type=hidden])").CountAsync());
+        Assert.Equal(0, await actions.Locator("[class*='btn-outline-'], .text-dark").CountAsync());
+        Assert.True(await actions.Locator(".btn").EvaluateAllAsync<bool>(
+            "buttons => buttons.every(button => button.classList.contains('text-white') && getComputedStyle(button).whiteSpace === 'nowrap')"));
+        var modal = page.Locator("#document-archive-modal");
+        Assert.False(await modal.IsVisibleAsync());
+        await actions.GetByRole(AriaRole.Button, new() { Name = "Lưu trữ", Exact = true }).ClickAsync();
+        await Assertions.Expect(modal).ToBeVisibleAsync();
+        Assert.Equal("/Documents/Archive", await modal.Locator("form").GetAttributeAsync("action"));
+        Assert.False(string.IsNullOrWhiteSpace(await modal.Locator("input[name=__RequestVerificationToken]").InputValueAsync()));
+        Assert.Equal(documentId.ToString(), await modal.Locator("input[name=id]").InputValueAsync());
+        Assert.Equal("500", await modal.Locator("input[name=reason]").GetAttributeAsync("maxlength"));
+        Assert.NotNull(await modal.Locator("input[name=reason]").GetAttributeAsync("required"));
+        Assert.Equal("return confirm('Lưu trữ tài liệu này?')", await modal.Locator("form").GetAttributeAsync("onsubmit"));
+        foreach (var width in new[] { 1280, 1024, 768 })
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            var sizes = await modal.Locator(".modal-footer button").EvaluateAllAsync<double[][]>(
+                "buttons => buttons.map(button => [button.getBoundingClientRect().width, button.getBoundingClientRect().height])");
+            Assert.Equal(sizes[0][0], sizes[1][0], 1);
+            Assert.Equal(sizes[0][1], sizes[1][1], 1);
+            Assert.True(sizes[0][0] >= 120);
+            Assert.True(await modal.Locator(".modal-footer button").EvaluateAllAsync<bool>(
+                "buttons => buttons.every(button => button.scrollWidth <= button.clientWidth)"));
+        }
+        await modal.GetByRole(AriaRole.Button, new() { Name = "Hủy", Exact = true }).ClickAsync();
+        await Assertions.Expect(modal).ToBeHiddenAsync();
     }
 
     [Fact]
@@ -212,6 +267,232 @@ public sealed class NavigationUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
         {
             File.Delete(path);
         }
+    }
+
+    [Theory]
+    [InlineData(RoleNames.Admin, false)]
+    [InlineData(RoleNames.ProjectManager, true)]
+    public async Task ContractDetails_ModalsAndTabActionPreservePermissions(string role, bool canManage)
+    {
+        int contractId;
+        await using (var db = fixture.OpenDb())
+        {
+            var manager = await db.Users.SingleAsync(user => user.Email == fixture.Emails[RoleNames.ProjectManager]);
+            var contract = new Contract
+            {
+                ContractNumber = "UI-CONTRACT-LAYOUT-" + Guid.NewGuid().ToString("N")[..8],
+                CreatedById = manager.Id,
+#pragma warning disable CS0618
+                ProjectId = fixture.ActiveId,
+#pragma warning restore CS0618
+                ContractProjects = [new ContractProject { ProjectId = fixture.ActiveId }]
+            };
+            db.Contracts.Add(contract);
+            await db.SaveChangesAsync();
+            contractId = contract.Id;
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, role);
+        var errors = new List<string>();
+        page.PageError += (_, error) => errors.Add(error);
+        Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Contracts/Details/{contractId}"))!.Status);
+        Assert.Equal(0, await page.Locator("main [class*='btn-outline-'], main .nav-pills").CountAsync());
+        Assert.Equal(0, await page.Locator("main").GetByRole(AriaRole.Link, new() { Name = "Hợp đồng", Exact = true }).CountAsync());
+        Assert.Equal(0, await page.Locator("main").GetByRole(AriaRole.Link, new() { Name = "Tài liệu", Exact = true }).CountAsync());
+        var create = page.Locator("#contract-create-amendment");
+        Assert.False(await create.IsVisibleAsync());
+        var archive = page.GetByRole(AriaRole.Button, new() { Name = "Lưu trữ", Exact = true });
+        Assert.Equal(canManage ? 1 : 0, await archive.CountAsync());
+        await page.Locator("#contract-detail-tabs [data-bs-target='#amendments']").ClickAsync();
+        if (canManage)
+        {
+            await Assertions.Expect(create).ToBeVisibleAsync();
+            await create.ClickAsync();
+            var modal = page.Locator("#contract-amendment-modal");
+            await Assertions.Expect(modal).ToBeVisibleAsync();
+            Assert.Equal("/Contracts/CreateAmendment", await modal.Locator("form").GetAttributeAsync("action"));
+            Assert.False(string.IsNullOrWhiteSpace(await modal.Locator("input[name='__RequestVerificationToken']").InputValueAsync()));
+            var buttons = modal.Locator(".modal-footer button");
+            var sizes = await buttons.EvaluateAllAsync<double[]>("buttons => buttons.map(button => button.getBoundingClientRect().width)");
+            Assert.Equal(sizes[0], sizes[1], 1);
+            Assert.True(await buttons.EvaluateAllAsync<bool>("buttons => buttons.every(button => button.scrollWidth <= button.clientWidth)"));
+            await modal.GetByRole(AriaRole.Button, new() { Name = "Hủy" }).ClickAsync();
+            await Assertions.Expect(modal).ToBeHiddenAsync();
+            await page.Locator("#contract-detail-tabs [data-bs-target='#documents']").ClickAsync();
+            await Assertions.Expect(create).ToBeHiddenAsync();
+            await archive.First.ClickAsync();
+            var archiveModal = page.Locator("#contract-archive-modal");
+            await Assertions.Expect(archiveModal).ToBeVisibleAsync();
+            Assert.Equal("/Contracts/Archive", await archiveModal.Locator("form").GetAttributeAsync("action"));
+            Assert.False(string.IsNullOrWhiteSpace(await archiveModal.Locator("input[name='__RequestVerificationToken']").InputValueAsync()));
+            Assert.Equal("500", await archiveModal.Locator("[name=reason]").GetAttributeAsync("maxlength"));
+            await archiveModal.GetByRole(AriaRole.Button, new() { Name = "Hủy" }).ClickAsync();
+            await Assertions.Expect(archiveModal).ToBeHiddenAsync();
+            await page.GotoAsync($"{fixture.BaseUrl}/Contracts/Details/{contractId}#amendments");
+            await Assertions.Expect(create).ToBeVisibleAsync();
+        }
+        else
+        {
+            Assert.Equal(0, await create.CountAsync());
+            Assert.Equal(0, await page.Locator("#contract-amendment-modal, #contract-archive-modal").CountAsync());
+        }
+        Assert.Empty(errors);
+    }
+
+    [Theory]
+    [InlineData(RoleNames.Admin, true)]
+    [InlineData(RoleNames.Worker, false)]
+    public async Task ProjectDetails_MembersTabPreservesManagementPermission(string role, bool canManage)
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, role);
+        Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/Projects/Details/{fixture.ActiveId}"))!.Status);
+
+        var members = page.Locator("#project-members");
+        Assert.Equal(0, await page.Locator("#project-info").GetByText("Thành viên dự án").CountAsync());
+        Assert.False(await members.IsVisibleAsync());
+        Assert.Equal(0, await page.Locator("h1 + div").GetByRole(AriaRole.Link, new() { Name = "Thành viên", Exact = true }).CountAsync());
+
+        await page.Locator("#project-members-button").ClickAsync();
+        Assert.True(await members.IsVisibleAsync());
+        Assert.True(await members.GetByText("Thành viên dự án").IsVisibleAsync());
+        Assert.True(await members.Locator(".list-group-item").CountAsync() > 0);
+        var manageLink = members.GetByRole(AriaRole.Link, new() { Name = "Quản lý thành viên", Exact = true });
+        Assert.Equal(canManage ? 1 : 0, await manageLink.CountAsync());
+        if (canManage)
+            Assert.Equal($"/ProjectMembers?projectId={fixture.ActiveId}", await manageLink.GetAttributeAsync("href"));
+
+        await page.Locator("#project-info-button").ClickAsync();
+        Assert.True(await page.Locator("#project-info").IsVisibleAsync());
+        Assert.False(await members.IsVisibleAsync());
+    }
+
+    [Fact]
+    public async Task ProjectDetails_MemberFiltersSearchRolesAndResetWithoutRequests()
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.Admin);
+        await page.GotoAsync($"{fixture.BaseUrl}/Projects/Details/{fixture.ActiveId}");
+        await page.Locator("#project-members-button").ClickAsync();
+        var panel = page.Locator("#project-members");
+        var rows = panel.Locator("[data-project-member]");
+        var total = await rows.CountAsync();
+        Assert.True(total > 0);
+        var search = panel.Locator("#project-member-search");
+        var roles = panel.Locator("#project-member-role");
+        var requests = new List<string>();
+        page.Request += (_, request) => requests.Add(request.Url);
+
+        foreach (var field in new[] { "name", "email", "code" })
+        {
+            var value = await rows.First.GetAttributeAsync($"data-member-{field}");
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            await search.FillAsync(value.ToUpperInvariant());
+            Assert.True(await rows.First.IsVisibleAsync());
+            Assert.False(await panel.Locator("#project-member-empty").IsVisibleAsync());
+        }
+        await search.FillAsync("");
+        var options = await roles.Locator("option").EvaluateAllAsync<string[]>("options => options.map(option => option.value)");
+        foreach (var option in options.Where(value => value.Length > 0))
+        {
+            await roles.SelectOptionAsync(option);
+            var expected = await rows.EvaluateAllAsync<int>(@"(rows, value) => rows.filter(row => {
+                const roles = JSON.parse(row.dataset.memberRoles);
+                return value === 'unassigned' ? roles.length === 0 : roles.includes(value.slice(5));
+            }).length", option);
+            Assert.Equal(expected, await panel.Locator("[data-project-member]:visible").CountAsync());
+            Assert.Equal(expected == 0, await panel.Locator("#project-member-empty").IsVisibleAsync());
+        }
+        await search.FillAsync("no-member-matches-this-query");
+        Assert.Equal(0, await panel.Locator("[data-project-member]:visible").CountAsync());
+        Assert.True(await panel.GetByText("Không tìm thấy thành viên phù hợp.", new() { Exact = true }).IsVisibleAsync());
+        await panel.Locator("#project-member-reset").ClickAsync();
+        Assert.Equal("", await search.InputValueAsync());
+        Assert.Equal("", await roles.InputValueAsync());
+        Assert.Equal(total, await panel.Locator("[data-project-member]:visible").CountAsync());
+        Assert.False(await panel.Locator("#project-member-empty").IsVisibleAsync());
+        Assert.Empty(requests);
+    }
+
+    [Fact]
+    public async Task ProjectMembers_ModalAndTableFiltersPreserveForms()
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.Admin);
+        Assert.Equal(200, (await page.GotoAsync($"{fixture.BaseUrl}/ProjectMembers?projectId={fixture.ActiveId}"))!.Status);
+        var back = page.GetByRole(AriaRole.Link, new() { Name = "Quay lại", Exact = true });
+        Assert.Equal($"/Projects/Details/{fixture.ActiveId}", await back.GetAttributeAsync("href"));
+        Assert.Equal(0, await page.Locator("main [class*='btn-outline-']").CountAsync());
+        var modal = page.Locator("#project-member-assignment-modal");
+        Assert.False(await modal.IsVisibleAsync());
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu phân công", Exact = true }).First.ClickAsync();
+        await Assertions.Expect(modal).ToBeVisibleAsync();
+        Assert.Equal("/ProjectMembers/Add", await modal.Locator("form").GetAttributeAsync("action"));
+        Assert.False(string.IsNullOrWhiteSpace(await modal.Locator("input[name='__RequestVerificationToken']").InputValueAsync()));
+        var save = await modal.GetByRole(AriaRole.Button, new() { Name = "Lưu phân công", Exact = true }).BoundingBoxAsync();
+        var cancel = modal.GetByRole(AriaRole.Button, new() { Name = "Hủy", Exact = true });
+        var cancelBox = await cancel.BoundingBoxAsync();
+        Assert.Equal(save!.Width, cancelBox!.Width, 1);
+        foreach (var width in new[] { 1280, 375, 320 })
+        {
+            await page.SetViewportSizeAsync(width, 800);
+            var buttons = modal.Locator(".modal-footer button");
+            var sizes = await buttons.EvaluateAllAsync<double[][]>(
+                "buttons => buttons.map(button => [button.getBoundingClientRect().width, button.getBoundingClientRect().height])");
+            Assert.Equal(sizes[0][0], sizes[1][0], 1);
+            Assert.Equal(sizes[0][1], sizes[1][1], 1);
+            Assert.True(await buttons.EvaluateAllAsync<bool>(
+                "buttons => buttons.every(button => getComputedStyle(button).whiteSpace === 'nowrap' && button.scrollWidth <= button.clientWidth)"));
+        }
+        await page.SetViewportSizeAsync(1280, 800);
+        await cancel.ClickAsync();
+        await Assertions.Expect(modal).ToBeHiddenAsync();
+
+        var panel = page.Locator("#project-members");
+        var rows = panel.Locator("[data-project-member]");
+        var total = await rows.CountAsync();
+        Assert.True(total > 0);
+        Assert.True(await rows.Locator("form[action='/ProjectMembers/EndMembership'] button").EvaluateAllAsync<bool>(
+            "buttons => buttons.length > 0 && buttons.every(button => getComputedStyle(button).whiteSpace === 'nowrap' && button.scrollWidth <= button.clientWidth)"));
+        foreach (var form in await rows.Locator("form").AllAsync())
+            Assert.False(string.IsNullOrWhiteSpace(await form.Locator("input[name='__RequestVerificationToken']").InputValueAsync()));
+        var requests = new List<string>();
+        page.Request += (_, request) => requests.Add(request.Url);
+        var search = panel.Locator("#project-member-search");
+        var statuses = panel.Locator("#project-member-status");
+        var roles = panel.Locator("#project-member-role");
+        foreach (var field in new[] { "code", "name", "email" })
+        {
+            var value = await rows.First.GetAttributeAsync($"data-member-{field}");
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            await search.FillAsync(value.ToUpperInvariant());
+            Assert.True(await rows.First.IsVisibleAsync());
+        }
+        await search.FillAsync("");
+        var roleOptions = await roles.Locator("option").EvaluateAllAsync<string[]>("options => options.map(option => option.value)");
+        foreach (var status in new[] { "", "active", "ended" })
+        {
+            await statuses.SelectOptionAsync(status);
+            foreach (var role in roleOptions)
+            {
+                await roles.SelectOptionAsync(role);
+                var expected = await rows.EvaluateAllAsync<int>(@"(rows, filter) => rows.filter(row => {
+                    const roles = JSON.parse(row.dataset.memberRoles);
+                    return (!filter.status || row.dataset.memberStatus === filter.status) &&
+                        (!filter.role || (filter.role === 'unassigned' ? roles.length === 0 : roles.includes(filter.role.slice(5))));
+                }).length", new { status, role });
+                Assert.Equal(expected, await panel.Locator("[data-project-member]:visible").CountAsync());
+                Assert.Equal(expected == 0, await panel.Locator("#project-member-empty").IsVisibleAsync());
+            }
+        }
+        await search.FillAsync("no-member-matches-this-query");
+        Assert.True(await panel.Locator("#project-member-empty").IsVisibleAsync());
+        await panel.Locator("#project-member-reset").ClickAsync();
+        Assert.Equal(total, await panel.Locator("[data-project-member]:visible").CountAsync());
+        Assert.Equal("", await statuses.InputValueAsync());
+        Assert.Equal("", await roles.InputValueAsync());
+        Assert.Equal("", await search.InputValueAsync());
+        Assert.Empty(requests);
     }
 
     [Theory]

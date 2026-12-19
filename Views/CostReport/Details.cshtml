@@ -88,7 +88,7 @@
         <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Ngày thực hiện</th><th>Thiết bị</th><th>Loại bảo trì</th><th>Chi phí tham chiếu</th></tr></thead><tbody>
         @if (maintenance.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
         @foreach (var entry in maintenance.Items)
-        { <tr><td data-label="Ngày thực hiện">@entry.PerformedAt.ToString("dd/MM/yyyy")</td><td data-label="Thiết bị" class="text-break">@entry.EquipmentCode @entry.EquipmentName</td><td data-label="Loại bảo trì" class="text-break">@entry.MaintenanceType</td><td data-label="Chi phí tham chiếu">@entry.Cost.ToString("N2")</td></tr> }
+        { <tr><td data-label="Ngày thực hiện">@entry.PerformedAt.ToString("dd/MM/yyyy")</td><td data-label="Thiết bị" class="text-break">@entry.EquipmentCode @entry.EquipmentName</td><td data-label="Loại bảo trì" class="text-break">@UiDisplay.Category(entry.MaintenanceType)</td><td data-label="Chi phí tham chiếu">@entry.Cost.ToString("N2")</td></tr> }
         </tbody></table>
         <div class="cost-pagination"><partial name="_TablePagination" model="maintenance.Pagination" /></div>
     </section>
@@ -98,7 +98,7 @@
         <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Ngày</th><th>Danh mục</th><th>Mô tả</th><th>Trạng thái</th><th>Số tiền</th></tr></thead><tbody>
         @if (expenses.Items.Count == 0) { <tr><td colspan="5" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }
         @foreach (var expense in expenses.Items)
-        { <tr><td data-label="Ngày">@expense.ExpenseDate.ToString("dd/MM/yyyy")</td><td data-label="Danh mục" class="text-break">@expense.Category</td><td data-label="Mô tả" class="text-break">@expense.Description</td><td data-label="Trạng thái">@if (expense.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Legacy</span> }</td><td data-label="Số tiền">@expense.Amount.ToString("N2")</td></tr> }
+        { <tr><td data-label="Ngày">@expense.ExpenseDate.ToString("dd/MM/yyyy")</td><td data-label="Danh mục" class="text-break">@expense.Category</td><td data-label="Mô tả" class="text-break">@expense.Description</td><td data-label="Trạng thái">@if (expense.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Bản ghi cũ</span> }</td><td data-label="Số tiền">@expense.Amount.ToString("N2")</td></tr> }
         </tbody></table>
         <div class="cost-pagination"><partial name="_TablePagination" model="expenses.Pagination" /></div>
     </section>

@@ -1,0 +1,6 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.ResetAuthenticatorModel
+@{ ViewData["Title"] = "Đặt lại ứng dụng xác thực"; }
+<partial name="/Areas/Identity/Pages/_StatusMessage.cshtml" model="Model.StatusMessage" />
+<p class="text-danger">Thao tác này đặt lại khóa xác thực và tắt xác thực hai bước cho đến khi bạn cấu hình lại ứng dụng. Các mã khôi phục hiện tại sẽ không còn sử dụng được.</p>
+<form method="post"><button type="submit" class="btn btn-danger text-white text-nowrap w-auto">Đặt lại khóa xác thực</button></form>

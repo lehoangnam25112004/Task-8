@@ -40,11 +40,11 @@ public sealed class ProjectEditViewModel
     [Display(Name = "Trạng thái")]
     public ProjectStatus Status { get; set; } = ProjectStatus.Draft;
 
-    [Display(Name = "Project Manager")]
+    [Display(Name = "Quản lý dự án")]
     public string? ProjectManagerId { get; set; }
 
     [StringLength(500)]
-    [Display(Name = "Lý do bổ nhiệm/thay đổi Project Manager")]
+    [Display(Name = "Lý do bổ nhiệm/thay đổi quản lý dự án")]
     public string? ProjectManagerChangeReason { get; set; }
 }
 

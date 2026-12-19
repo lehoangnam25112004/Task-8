@@ -1,6 +1,7 @@
 using System.Globalization;
 using ClosedXML.Excel;
 using ConstructionProjectManagement.ViewModels;
+using ConstructionProjectManagement.Models;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -104,7 +105,7 @@ public sealed class ProgressSnapshotExportService
         task.PlannedEnd.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         task.ActualStart?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "",
         task.ActualEnd?.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) ?? "",
-        task.Status.ToString(), task.PercentComplete.ToString(CultureInfo.InvariantCulture)
+        task.Status.DisplayName(), task.PercentComplete.ToString(CultureInfo.InvariantCulture)
     ];
 
     internal static string SafeText(string value)

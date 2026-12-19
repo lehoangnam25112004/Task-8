@@ -59,11 +59,11 @@ internal sealed class HandoverGate(ApplicationDbContext db, ProjectCostService c
         var inspectionIds = db.InspectionRequests.Where(x => x.ProjectId == projectId &&
             (wholeProject || taskIds.Contains(x.TaskId))).Select(x => x.Id);
         if (await db.InspectionRequests.AnyAsync(x => inspectionIds.Contains(x.Id) && x.Result == InspectionResult.Pending, ct))
-            return "Phạm vi còn kiểm tra Pending, kể cả lần kiểm tra lịch sử.";
+            return "Phạm vi còn kiểm tra chờ xử lý, kể cả lần kiểm tra lịch sử.";
         if (await db.PunchListItems.AnyAsync(x => x.Status != PunchListStatus.Verified &&
             (x.IncidentId.HasValue && incidentIds.Contains(x.IncidentId.Value) ||
              x.InspectionRequestId.HasValue && inspectionIds.Contains(x.InspectionRequestId.Value)), ct))
-            return "Phạm vi còn tồn tại khắc phục chưa được Verified.";
+            return "Phạm vi còn tồn tại khắc phục chưa được xác minh.";
         return null;
     }
 
@@ -73,7 +73,7 @@ internal sealed class HandoverGate(ApplicationDbContext db, ProjectCostService c
         var duplicate = await DuplicateAsync(item, scope, ct);
         if (duplicate is not null) return duplicate;
         if (scope.Tasks.Any(x => x.Status is not (TaskStatus.Completed or TaskStatus.Cancelled)))
-            return "Tất cả công việc trong phạm vi phải Completed hoặc Cancelled.";
+            return "Tất cả công việc trong phạm vi phải hoàn thành hoặc đã hủy.";
         var qualityError = await OpenQualityAsync(db, item.ProjectId, scope.Tasks.Select(x => x.Id).ToArray(), !item.WorkItemId.HasValue, ct);
         if (qualityError is not null) return qualityError;
         var approvedLinks = new List<HandoverDocumentLink>();
@@ -81,28 +81,28 @@ internal sealed class HandoverGate(ApplicationDbContext db, ProjectCostService c
         {
             var version = await costs.VisibleVersionAsync(link.DocumentVersionId, item.ProjectId, receiver, ct);
             if (version is null || version.DocumentId != link.ProjectDocumentId)
-                return "Hồ sơ phải còn Approved, cùng dự án và bên nhận có quyền xem tại thời điểm tiếp nhận.";
+                return "Hồ sơ phải còn được phê duyệt, cùng dự án và bên nhận có quyền xem tại thời điểm tiếp nhận.";
             approvedLinks.Add(link);
         }
         if (!scope.Tasks.Any(x => x.Status == TaskStatus.Completed) &&
             !approvedLinks.Any(x => x.DocumentRole == "ScopeCancellationMinute"))
-            return "Phạm vi không có sản phẩm hoàn thành phải có ScopeCancellationMinute Approved.";
+            return "Phạm vi không có sản phẩm hoàn thành phải có biên bản hủy phạm vi đã phê duyệt.";
         if (item.Checklist.Count == 0 || item.Checklist.Any(x => x.IsMandatory &&
             (x.CheckStatus == ChecklistCheckStatus.Pending || !ProjectCostService.HasReason(x.EvidenceNote))))
-            return "Chưa hoàn tất checklist bắt buộc hoặc thiếu minh chứng/lý do NotApplicable.";
+            return "Chưa hoàn tất danh sách kiểm tra bắt buộc hoặc thiếu minh chứng/lý do không áp dụng.";
         foreach (var check in item.Checklist.Where(x => x.IsMandatory && x.CheckStatus == ChecklistCheckStatus.Passed &&
                      !string.IsNullOrWhiteSpace(x.RequiredDocumentRole)))
             if (!approvedLinks.Any(x => x.DocumentRole == check.RequiredDocumentRole))
-                return $"Thiếu tài liệu Approved cho mục checklist: {check.ItemTitle}.";
+                return $"Thiếu tài liệu đã phê duyệt cho mục kiểm tra: {check.ItemTitle}.";
         foreach (var task in scope.Tasks.Where(x => x.RequiresInspection && x.Status != TaskStatus.Cancelled))
         {
             var latest = await db.InspectionRequests.AsNoTracking().Where(x => x.TaskId == task.Id && x.ProjectId == item.ProjectId)
                 .OrderByDescending(x => x.RequestedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(ct);
             if (latest is null || latest.Result != InspectionResult.Passed || !latest.AcceptedAt.HasValue ||
                 latest.AcceptedById == null || !latest.AcceptanceDocumentVersionId.HasValue)
-                return "Công việc cần kiểm tra chưa có latest Passed và nghiệm thu chính thức TASK-11.";
+                return "Công việc cần kiểm tra chưa có kết quả đạt ở lần kiểm tra mới nhất và nghiệm thu chính thức.";
             var version = await costs.VisibleVersionAsync(latest.AcceptanceDocumentVersionId.Value, item.ProjectId, receiver, ct);
-            if (version is null) return "Biên bản nghiệm thu TASK-11 không còn Approved hoặc bên nhận không có quyền xem.";
+            if (version is null) return "Biên bản nghiệm thu không còn được phê duyệt hoặc bên nhận không có quyền xem.";
         }
         return null;
     }

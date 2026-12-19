@@ -1,0 +1,6 @@
+@page
+@model Microsoft.AspNetCore.Identity.UI.V5.Pages.Account.Manage.Internal.GenerateRecoveryCodesModel
+@{ ViewData["Title"] = "Tạo mã khôi phục mới"; }
+<partial name="/Areas/Identity/Pages/_StatusMessage.cshtml" model="Model.StatusMessage" />
+<p>Các mã khôi phục giúp đăng nhập khi bạn không thể sử dụng ứng dụng xác thực. Tạo bộ mã mới sẽ thay thế các mã cũ.</p>
+<form method="post"><button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Tạo mã khôi phục</button></form>
