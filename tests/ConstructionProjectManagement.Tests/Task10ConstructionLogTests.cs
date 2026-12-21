@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ConstructionProjectManagement.Data;
+using ConstructionProjectManagement.Helpers;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.ViewModels;
@@ -18,6 +19,30 @@ public sealed class Task10ConstructionLogTests(
     Task10ConstructionLogTests.Task10DatabaseFixture fixture) :
     IClassFixture<Task10ConstructionLogTests.Task10DatabaseFixture>
 {
+    [Theory]
+    [InlineData("AttachmentUnlinked", "{\"Attachments\":[{\"Id\":42,\"StorageName\":\"secret-hash\"}],\"LegacyStorageName\":null}",
+        "Tệp minh chứng: Đã gỡ liên kết 1 tệp đính kèm; tệp gốc vẫn được giữ lại.")]
+    [InlineData("AttachmentUnlinked", "{\"Attachments\":[{},{}],\"LegacyStorageName\":\"secret-hash\"}",
+        "Tệp minh chứng: Đã gỡ liên kết 3 tệp đính kèm; tệp gốc vẫn được giữ lại.")]
+    [InlineData("AttachmentUnlinked", "{\"Attachments\":[],\"LegacyStorageName\":\"\"}", "Không có thông tin bổ sung.")]
+    [InlineData("AttachmentUnlinked", "{\"Attachments\":[null],\"LegacyStorageName\":null}", "Không có thông tin bổ sung.")]
+    [InlineData("AttachmentUnlinked", "{\"Attachments\":[{}],\"LegacyStorageName\":{}}", "Không có thông tin bổ sung.")]
+    [InlineData("AttachmentUnlinked", "{invalid secret-hash", "Không có thông tin bổ sung.")]
+    [InlineData("Created", "{\"Attachments\":[{\"Id\":42}]}", "Không có thông tin bổ sung.")]
+    [InlineData("Updated", "{\"Before\":{\"Status\":0},\"After\":{\"Status\":1,\"ProjectId\":42}}",
+        "Trạng thái chuyển từ Nháp sang Chờ kiểm tra.")]
+    [InlineData("Created", "{\"Before\":null,\"After\":{\"Status\":\"Locked\"}}", "Trạng thái sau thao tác: Đã khóa.")]
+    [InlineData("Updated", "{\"After\":{\"Status\":999}}", "Không có thông tin bổ sung.")]
+    [InlineData("Updated", null, "Không có thông tin bổ sung.")]
+    public void AuditSnapshot_ProducesSafeBusinessSummary(string action, string? json, string expected)
+    {
+        var history = new ConstructionLogHistory { Action = action, SnapshotJson = json };
+        var summary = ConstructionLogAuditDisplay.DescribeSnapshot(history);
+        Assert.Equal(expected, summary);
+        Assert.DoesNotContain("secret-hash", summary);
+        Assert.DoesNotContain("ProjectId", summary);
+    }
+
     [Fact]
     public void DetailTables_FilterAndPageEachCollectionIndependently()
     {
@@ -71,6 +96,52 @@ public sealed class Task10ConstructionLogTests(
         Assert.False(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out _));
         context.Request.QueryString = new QueryString("?evidenceType=invalid");
         Assert.False(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out _));
+    }
+
+    [Fact]
+    public void DetailTables_FilterWbsTeamRoleEquipmentCategoryAndAuditActorBeforePaging()
+    {
+        var log = new ConstructionLog { CreatedById = "actor-a" };
+        var wbs = new WorkItem { Id = 11, WbsCode = "WBS-A", Name = "Hạng mục A" };
+        var otherWbs = new WorkItem { Id = 12, WbsCode = "WBS-B", Name = "Hạng mục B" };
+        var team = new ConstructionTeam { Id = 21, Name = "Đội A" };
+        var otherTeam = new ConstructionTeam { Id = 22, Name = "Đội B" };
+        var equipment = new Equipment { EquipmentCode = "EQ-A", Name = "Máy A", Category = "Crane" };
+        var otherEquipment = new Equipment { EquipmentCode = "EQ-B", Name = "Máy B", Category = "Truck" };
+        for (var index = 0; index < 23; index++)
+        {
+            log.Activities.Add(new() { ActivityDescription = "MATCH", ExecutionStatus = "InProgress", WorkItemId = 11, WorkItem = wbs });
+            log.Workforces.Add(new() { RoleOrTrade = "Welder", ConstructionTeamId = 21, ConstructionTeam = team });
+            log.Equipments.Add(new() { Equipment = equipment, ConditionStatus = "Good" });
+            log.Histories.Add(new() { Id = index + 1, ActorId = "actor-a", ActorNameSnapshot = "Người A",
+                SummaryVietnamese = "MATCH", Action = "Created" });
+        }
+        log.Activities.Add(new() { ActivityDescription = "MATCH", ExecutionStatus = "InProgress", WorkItemId = 12, WorkItem = otherWbs });
+        log.Workforces.Add(new() { RoleOrTrade = "Welder", ConstructionTeamId = 22, ConstructionTeam = otherTeam });
+        log.Workforces.Add(new() { RoleOrTrade = "Foreman", ConstructionTeamId = 21, ConstructionTeam = team });
+        log.Equipments.Add(new() { Equipment = otherEquipment, ConditionStatus = "Good" });
+        log.Histories.Add(new() { ActorId = "actor-b", ActorNameSnapshot = "Người B", SummaryVietnamese = "MATCH", Action = "Created" });
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?activityStatus=InProgress&activityWbs=11&activityPage=2" +
+            "&workforceKind=team&workforceTeam=21&workforceRole=Welder&workforcePage=2" +
+            "&equipmentCondition=Good&equipmentCategory=Crane&equipmentPage=2" +
+            "&auditAction=Created&auditActor=actor-a&auditPage=2");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out var tables));
+        Assert.All(new[] { tables.Activities.Pagination, tables.Workforces.Pagination, tables.Equipment.Pagination,
+            tables.Audit.Pagination }, page =>
+            { Assert.Equal(23, page.TotalCount); Assert.Equal(2, page.Page); Assert.Equal(3, page.LastItem - page.FirstItem + 1); });
+        Assert.Contains(tables.Activities.Pagination.Filters.Single(filter => filter.Name == "activityWbs").Options,
+            option => option.Value == "11" && option.Label.Contains("WBS-A"));
+        Assert.Contains(tables.Workforces.Pagination.Filters.Single(filter => filter.Name == "workforceTeam").Options,
+            option => option.Value == "21" && option.Label == "Đội A");
+        Assert.Contains(tables.Audit.Pagination.Filters.Single(filter => filter.Name == "auditActor").Options,
+            option => option.Value == "actor-a" && option.Label == "Người A");
+        context.Request.QueryString = new QueryString("?activityWbs=unknown&workforceRole=missing&equipmentCategory=missing&auditActor=missing");
+        Assert.True(ConstructionLogDetailsTables.TryCreate(log, context.Request.Query, out tables));
+        Assert.Empty(tables.Activities.Items);
+        Assert.Empty(tables.Workforces.Items);
+        Assert.Empty(tables.Equipment.Items);
+        Assert.Empty(tables.Audit.Items);
     }
 
     [Theory]
@@ -349,6 +420,98 @@ public sealed class Task10ConstructionLogTests(
         Assert.True(result.Succeeded, result.Error);
         Assert.Equal(before, (await db.Materials.SingleAsync(item => item.Id == material.Id)).CurrentStock);
         Assert.Equal(transactionCount, await db.MaterialTransactions.CountAsync());
+    }
+
+    [Fact]
+    public async Task EditingMaterial_PreservesOriginalTransactionAndRejectsTampering()
+    {
+        await using var db = fixture.CreateDb();
+        var (project, _) = await AddProjectAsync(db, "MATERIAL-LINK");
+        var (actor, principal) = await AddActorAsync(db, RoleNames.SiteManager, project);
+        var log = await AddLogAsync(db, project, actor.Id);
+        var otherLog = await AddLogAsync(db, project, actor.Id);
+        var material = new Material
+        {
+            MaterialCode = "M-" + Guid.NewGuid().ToString("N")[..8], Name = "Vật tư", Unit = "kg"
+        };
+        db.Materials.Add(material);
+        await db.SaveChangesAsync();
+        var transactions = Enumerable.Range(0, 2).Select(_ => new MaterialTransaction
+        {
+            MaterialId = material.Id, ProjectId = project.Id, Quantity = 10,
+            QuantityBefore = 0, QuantityAfter = 10, Type = MaterialTransactionType.Receipt,
+            PerformedById = actor.Id
+        }).ToArray();
+        db.MaterialTransactions.AddRange(transactions);
+        await db.SaveChangesAsync();
+        var original = new ConstructionLogMaterial
+        {
+            ConstructionLogId = log.Id, MaterialId = material.Id, MaterialTransactionId = transactions[0].Id,
+            MaterialNameSnapshot = material.Name, QuantityUsed = 1, Unit = material.Unit
+        };
+        var foreign = new ConstructionLogMaterial
+        {
+            ConstructionLogId = otherLog.Id, MaterialId = material.Id,
+            MaterialNameSnapshot = material.Name, QuantityUsed = 1, Unit = material.Unit
+        };
+        db.ConstructionLogMaterials.AddRange(original, foreign);
+        await db.SaveChangesAsync();
+        var model = Draft(project.Id, log.Id, log.RowVersion);
+        var row = new ConstructionLogMaterialInputViewModel
+        {
+            Id = original.Id, MaterialId = material.Id, MaterialNameSnapshot = material.Name,
+            QuantityUsed = 2, Unit = material.Unit
+        };
+        model.Materials.Add(row);
+        var service = Service(db);
+
+        row.MaterialTransactionId = transactions[1].Id;
+        Assert.False((await service.SaveDraftAsync(principal, model)).Succeeded);
+        row.MaterialTransactionId = null;
+        row.Id = foreign.Id;
+        Assert.False((await service.SaveDraftAsync(principal, model)).Succeeded);
+        row.Id = original.Id;
+        model.Materials.Add(new ConstructionLogMaterialInputViewModel { Id = original.Id });
+        Assert.False((await service.SaveDraftAsync(principal, model)).Succeeded);
+        model.Materials.RemoveAt(1);
+        row.MaterialId = null;
+        Assert.False((await service.SaveDraftAsync(principal, model)).Succeeded);
+        row.MaterialId = material.Id;
+
+        var saved = await service.SaveDraftAsync(principal, model);
+        Assert.True(saved.Succeeded, saved.Error);
+        db.ChangeTracker.Clear();
+        var result = Assert.Single(await db.ConstructionLogMaterials.AsNoTracking()
+            .Where(item => item.ConstructionLogId == log.Id).ToListAsync());
+        Assert.Equal(transactions[0].Id, result.MaterialTransactionId);
+        Assert.Equal(2, result.QuantityUsed);
+    }
+
+    [Fact]
+    public async Task WorkerOnly_CannotModifyMaterialRowsThroughPost()
+    {
+        await using var db = fixture.CreateDb();
+        var (project, _) = await AddProjectAsync(db, "WORKER-MATERIAL");
+        var (worker, principal) = await AddActorAsync(db, RoleNames.Worker, project);
+        var log = await AddLogAsync(db, project, worker.Id);
+        db.ConstructionLogMaterials.Add(new ConstructionLogMaterial
+        {
+            ConstructionLogId = log.Id, MaterialNameSnapshot = "Vật tư gốc", QuantityUsed = 1, Unit = "kg"
+        });
+        await db.SaveChangesAsync();
+        var model = Draft(project.Id, log.Id, log.RowVersion);
+        model.Materials.Add(new ConstructionLogMaterialInputViewModel
+        {
+            MaterialNameSnapshot = "Vật tư giả", QuantityUsed = 5, Unit = "kg"
+        });
+
+        var result = await Service(db).SaveDraftAsync(principal, model);
+        Assert.True(result.Succeeded, result.Error);
+        db.ChangeTracker.Clear();
+        var material = Assert.Single(await db.ConstructionLogMaterials.AsNoTracking()
+            .Where(item => item.ConstructionLogId == log.Id).ToListAsync());
+        Assert.Equal("Vật tư gốc", material.MaterialNameSnapshot);
+        Assert.Equal(1, material.QuantityUsed);
     }
 
     [Fact]

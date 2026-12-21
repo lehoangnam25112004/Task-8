@@ -337,6 +337,13 @@ public sealed class Task08MaterialTests : IAsyncLifetime
         Assert.Equal("old-stamp", materialAfterUpgrade.ConcurrencyStamp);
     }
 
+    [Theory]
+    [InlineData(1, "PYC-0001")]
+    [InlineData(4, "PYC-0004")]
+    [InlineData(10000, "PYC-10000")]
+    public void RequestCodes_FormatIdsWithoutTruncation(int id, string expected) =>
+        Assert.Equal(expected, MaterialRequestPresentation.FormatRequestCode(id));
+
     [Fact]
     public async Task HistoryFilters_CombineWithinAuthorizedProjectScope()
     {
@@ -406,6 +413,8 @@ public sealed class Task08MaterialTests : IAsyncLifetime
             MaterialAuditPresentation.Summarize("OpeningReceipt", """{"OldValue":{"Stock":0},"NewValue":{"Stock":12.125}}"""));
         Assert.Equal("Trạng thái: Chờ duyệt → Bị từ chối. Lý do: Sai số lượng.",
             MaterialAuditPresentation.Summarize("RejectRequest", """{"OldValue":{"Status":0},"NewValue":{"Status":2,"RejectionReason":"Sai số lượng"}}"""));
+        Assert.Equal("Trạng thái: Chờ duyệt → Bị từ chối. Lý do: Sai số lượng.",
+            MaterialAuditPresentation.Summarize("RejectRequest", """{"OldValue":{"Status":0},"NewValue":{"Status":2,"RejectionReason":"Sai số lượng."}}"""));
         Assert.Equal("Trạng thái: Đã duyệt → Đã xuất. Vật tư đã xuất: #3: 1.25, #4: 2 và 1 dòng khác. Người nhận: Tổ A. Ghi chú: Đã bàn giao.",
             MaterialAuditPresentation.Summarize("IssueRequest", """{"OldValue":{"Status":1},"NewValue":{"Status":3,"Lines":[{"MaterialId":3,"QuantityIssued":1.25},{"MaterialId":4,"QuantityIssued":2},{"MaterialId":5,"QuantityIssued":3}],"ReceiverName":"Tổ A","HandoverNote":"Đã bàn giao"}}"""));
         Assert.Equal("Vật tư yêu cầu: #7: 0.125. Ghi chú: Gấp.",
@@ -732,6 +741,12 @@ public sealed class Task08MaterialTests : IAsyncLifetime
         Assert.Equal("PX-01", completed.DocumentReference);
         Assert.Equal(Admin, completed.IssuedById);
         Assert.NotNull(completed.IssuedAt);
+        var issueAudit = await db.MaterialAuditLogs.AsNoTracking().SingleAsync(item =>
+            item.EntityType == "MaterialRequest" && item.EntityId == next.Id && item.Action == "IssueRequest");
+        Assert.Equal(project, issueAudit.ProjectId);
+        Assert.Equal(Admin, issueAudit.PerformedByUserId);
+        Assert.Equal(new[] { material, secondMaterial }.OrderBy(id => id),
+            MaterialAuditPresentation.ReferencedMaterialIds(issueAudit.Action, issueAudit.Detail).OrderBy(id => id));
         Assert.False((await service.IssueRequestAsync(next.Id, Admin, new() { ConcurrencyStamp = completed.ConcurrencyStamp })).Succeeded);
         Assert.Equal(2, await db.MaterialTransactions.CountAsync(item => item.Type == MaterialTransactionType.Issue));
     }

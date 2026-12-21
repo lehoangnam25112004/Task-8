@@ -175,12 +175,26 @@ public class QualityController(
         if (rfi is null) return NotFound();
         if (!access.CanRespond(rfi)) return Forbid();
         ViewBag.Rfi = rfi;
-        if (!ModelState.IsValid) return View(model);
+        var inlineUrl = "";
+        var inline = Request.Headers["X-Requested-With"] == "XMLHttpRequest" &&
+            TryDetailReturnUrl(QualityRecordKind.Rfi, id, Request.Query["returnUrl"].ToString(), out inlineUrl);
+        if (!ModelState.IsValid)
+        {
+            if (inline)
+            {
+                var errors = ModelState.Values.SelectMany(entry => entry.Errors)
+                    .Select(error => string.IsNullOrWhiteSpace(error.ErrorMessage)
+                        ? "Dữ liệu phản hồi không hợp lệ." : error.ErrorMessage).ToArray();
+                return BadRequest(new { errors });
+            }
+            return View(model);
+        }
         var userId = userManager.GetUserId(User);
         if (userId is null) return Challenge();
         var result = await qualityService.RespondRfiAsync(id, model, userId, access.Roles, cancellationToken);
         TempData[result.Succeeded ? "SuccessMessage" : "ErrorMessage"] =
             result.Succeeded ? "Đã ghi nhận phản hồi RFI." : result.Error!;
+        if (inline) return Json(new { redirectUrl = inlineUrl });
         if (TryDetailReturnUrl(QualityRecordKind.Rfi, id, Request.Query["returnUrl"].ToString(), out var detailUrl))
             return LocalRedirect(detailUrl);
         return RedirectToAction(nameof(Index));
@@ -308,20 +322,43 @@ public class QualityController(
         {
             var responseFilter = Filter("responseAccepted", "trạng thái",
                 [new("yes", "Đã chấp nhận"), new("no", "Chưa chấp nhận")]);
+            var responseActor = TableFilter.FromValues("responseActor", "người phản hồi",
+                Request.Query["responseActor"].ToString(), model.Rfi.Responses.Select(item => item.ActorDisplayName));
+            var responseSort = new TableFilter("responseSort", "sắp xếp", Request.Query["responseSort"].ToString(),
+                [new("", "Mới nhất"), new("oldest", "Cũ nhất")]);
+            if (responseSort.Value is not ("" or "oldest"))
+                return BadRequest("Thứ tự phản hồi không hợp lệ.");
             var historyFilter = Filter("rfiHistoryStatus", "trạng thái", Enum.GetValues<RfiStatus>()
                 .Select(status => new TableFilterOption(status.ToString(), status.DisplayName())));
-            if (!PagedTableViewModel<RfiResponse>.TryFromQuery(model.Rfi.Responses
-                    .Where(item => string.IsNullOrEmpty(responseFilter.Value) ||
-                        (item.IsAccepted ? "yes" : "no") == responseFilter.Value)
-                    .OrderByDescending(item => item.RevisionNo),
+            var historyActor = TableFilter.FromValues("rfiHistoryActor", "người thực hiện",
+                Request.Query["rfiHistoryActor"].ToString(), model.Rfi.History.Select(item => item.ActorDisplayName));
+            static string RfiEventLabel(string value) => value switch
+            {
+                "Created" => "Gửi yêu cầu",
+                "Responded" => "Phát hành phản hồi",
+                "DocumentLinked" => "Liên kết minh chứng",
+                _ => UiDisplay.Actions.ContainsKey(value) ? UiDisplay.Action(value) : value
+            };
+            var historyEvent = TableFilter.FromValues("rfiHistoryEvent", "loại sự kiện",
+                Request.Query["rfiHistoryEvent"].ToString(), model.Rfi.History.Select(item => item.ActionType), RfiEventLabel);
+            var filteredResponses = model.Rfi.Responses.Where(item =>
+                (string.IsNullOrEmpty(responseFilter.Value) || (item.IsAccepted ? "yes" : "no") == responseFilter.Value) &&
+                (string.IsNullOrEmpty(responseActor.Value) || item.ActorDisplayName == responseActor.Value));
+            var sortedResponses = responseSort.Value == "oldest"
+                ? filteredResponses.OrderBy(item => item.RevisionNo)
+                : filteredResponses.OrderByDescending(item => item.RevisionNo);
+            if (!PagedTableViewModel<RfiResponse>.TryFromQuery(sortedResponses,
                     Request.Query, "response", "quality-detail-history",
                     item => [item.RevisionNo.ToString(), item.ActorDisplayName, item.ResponseText,
-                        item.RespondedAt?.ToString("dd/MM/yyyy")], out var responses, [responseFilter]) ||
+                        item.RespondedAt?.ToString("dd/MM/yyyy")], out var responses, [responseFilter, responseActor, responseSort]) ||
                 !PagedTableViewModel<RfiHistory>.TryFromQuery(model.Rfi.History
-                    .Where(item => string.IsNullOrEmpty(historyFilter.Value) || item.ToStatus.ToString() == historyFilter.Value)
+                    .Where(item => (string.IsNullOrEmpty(historyFilter.Value) || item.ToStatus.ToString() == historyFilter.Value) &&
+                        (string.IsNullOrEmpty(historyActor.Value) || item.ActorDisplayName == historyActor.Value) &&
+                        (string.IsNullOrEmpty(historyEvent.Value) || item.ActionType == historyEvent.Value))
                     .OrderByDescending(item => item.ChangedAt).ThenByDescending(item => item.Id),
                     Request.Query, "rfiHistory", "quality-detail-history",
-                    item => [item.ActorDisplayName, item.Note, item.FromStatus.DisplayName(), item.ToStatus.DisplayName()], out var history, [historyFilter]))
+                    item => [item.ActorDisplayName, item.Note, item.FromStatus.DisplayName(), item.ToStatus.DisplayName()], out var history,
+                    [historyFilter, historyActor, historyEvent]))
                 return BadRequest("Trang không hợp lệ.");
             ViewData["RfiResponsesPage"] = responses;
             ViewData["RfiHistoryPage"] = history;

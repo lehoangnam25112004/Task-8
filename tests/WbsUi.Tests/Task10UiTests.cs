@@ -182,10 +182,11 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         if (expected)
         {
             var print = page.GetByRole(AriaRole.Button, new() { Name = "In / Xuất PDF" });
-            Assert.Contains("btn-primary", await print.GetAttributeAsync("class"));
-            Assert.Contains("btn-secondary", await print.Locator("xpath=preceding-sibling::*[1]").GetAttributeAsync("class"));
-            Assert.Equal("Quay lại", await print.Locator("xpath=preceding-sibling::*[1]").InnerTextAsync());
+            Assert.Contains("btn-danger", await print.GetAttributeAsync("class"));
             Assert.Contains("construction-log-header-actions", await print.Locator("xpath=..").GetAttributeAsync("class"));
+            var back = print.Locator("xpath=../*[last()]");
+            Assert.Contains("btn-secondary", await back.GetAttributeAsync("class"));
+            Assert.Equal("Quay lại", await back.InnerTextAsync());
         }
     }
 
@@ -432,12 +433,20 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
             await page.GetByRole(AriaRole.Tab, new() { Name = name, Exact = true }).ClickAsync();
             var panel = page.Locator($"#{id}");
             var bar = panel.Locator(".table-search-bar");
+            var selectCount = id == "log-workforces" ? 3 :
+                id is "log-activities" or "log-equipment" or "log-evidence" or "log-audit" ? 2 : 1;
+            Assert.Equal(selectCount, await bar.Locator("select").CountAsync());
             Assert.True(await bar.EvaluateAsync<bool>(@"bar => {
                 const controls = [...bar.querySelectorAll('input[type=search], select, button[type=submit]')];
                 const search = bar.querySelector('input[type=search]');
                 const submit = bar.querySelector('button[type=submit]');
                 const filters = [...bar.querySelectorAll('select')];
-                if (controls.length !== (bar.closest('#log-evidence') ? 4 : 3)) return false;
+                if (bar.classList.contains('quality-search-bar')) {
+                    const row = bar.querySelector('.quality-search-filters').getBoundingClientRect();
+                    return filters.every(filter => filter.getBoundingClientRect().bottom <= search.getBoundingClientRect().top &&
+                        Math.abs(filter.getBoundingClientRect().top - filters[0].getBoundingClientRect().top) < 1) &&
+                        row.bottom <= search.getBoundingClientRect().top;
+                }
                 if (bar.classList.contains('table-search-bar-multifilter'))
                     return bar.querySelector('.table-search-actions').contains(search) &&
                         filters.every(filter => !!(filter.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -505,8 +514,140 @@ public sealed class Task10UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
         Assert.Equal(26, await page.Locator("#log-evidence tbody tr:visible").CountAsync());
         Assert.Equal("rgb(0, 0, 0)", await page.Locator("#log-evidence tbody tr:visible .btn").First
             .EvaluateAsync<string>("button => getComputedStyle(button).color"));
-        Assert.Equal(26, await page.Locator("#log-audit .list-group-item:visible").CountAsync());
-        Assert.Contains("MATCH", await page.Locator("#log-audit .d-print-block pre:visible").InnerTextAsync());
+        Assert.Equal(26, await page.Locator("#log-audit tbody tr:visible").CountAsync());
+        Assert.Contains("Không có thông tin bổ sung.", await page.Locator("#log-audit .d-print-block:visible").InnerTextAsync());
+    }
+
+    [Fact]
+    public async Task AuditDetails_ShowBusinessSummariesWithoutRawSnapshotsOnScreenOrPrint()
+    {
+        var log = await SeedLogAsync(fixture.ActiveId, "Site Manager", ConstructionLogStatus.RevisionRequired);
+        const string privateMarker = "INTERNAL-HASH-876543219";
+        await using (var db = fixture.OpenDb())
+        {
+            var user = await db.Users.SingleAsync(item => item.Email == fixture.Emails["Site Manager"]);
+            db.ConstructionLogHistories.AddRange(
+                new ConstructionLogHistory { ConstructionLogId = log.Id, ActorId = user.Id, ActorNameSnapshot = "Người thực hiện",
+                    Action = "AttachmentUnlinked", SummaryVietnamese = "Đã gỡ minh chứng",
+                    SnapshotJson = "{\"Attachments\":[{\"Id\":876543219,\"StorageName\":\"" + privateMarker +
+                        "\"}],\"LegacyStorageName\":\"OLD-" + privateMarker + "\"}" },
+                new ConstructionLogHistory { ConstructionLogId = log.Id, ActorId = user.Id, ActorNameSnapshot = "Người thực hiện",
+                    Action = "Updated", SummaryVietnamese = "Đã cập nhật",
+                    SnapshotJson = "{\"Before\":{\"Status\":0},\"After\":{\"Status\":1,\"ProjectId\":876543219}}" },
+                new ConstructionLogHistory { ConstructionLogId = log.Id, ActorId = user.Id, ActorNameSnapshot = "Người thực hiện",
+                    Action = "Updated", SummaryVietnamese = "Dữ liệu không hợp lệ",
+                    SnapshotJson = "{invalid " + privateMarker });
+            await db.SaveChangesAsync();
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Site Manager");
+        await page.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Details/{log.Id}#log-audit");
+        var audit = page.Locator("#log-audit");
+        foreach (var (summary, expected) in new[]
+                 {
+                     ("Đã gỡ minh chứng", "Tệp minh chứng: Đã gỡ liên kết 2 tệp đính kèm; tệp gốc vẫn được giữ lại."),
+                     ("Đã cập nhật", "Trạng thái chuyển từ Nháp sang Chờ kiểm tra."),
+                     ("Dữ liệu không hợp lệ", "Không có thông tin bổ sung.")
+                 })
+        {
+            var row = audit.Locator("tbody tr").Filter(new() { HasText = summary });
+            await row.Locator("details summary").ClickAsync();
+            Assert.Equal("Xem chi tiết", await row.Locator("details summary").InnerTextAsync());
+            Assert.Contains(expected, await row.Locator("details").InnerTextAsync());
+        }
+        var html = await page.ContentAsync();
+        Assert.DoesNotContain(privateMarker, html);
+        Assert.DoesNotContain("876543219", html);
+        Assert.DoesNotContain("StorageName", html);
+        Assert.DoesNotContain("ProjectId", await audit.InnerTextAsync());
+        await page.EmulateMediaAsync(new() { Media = Media.Print });
+        Assert.Contains("Tệp minh chứng: Đã gỡ liên kết 2 tệp", await audit.InnerTextAsync());
+        Assert.Equal(0, await audit.Locator("pre").CountAsync());
+        Assert.DoesNotContain(privateMarker, await audit.InnerTextAsync());
+    }
+
+    [Fact]
+    public async Task DetailTabs_NewFiltersApplyTogetherAndPreserveOtherTabs()
+    {
+        var log = await SeedLogAsync(fixture.ActiveId, "Site Manager", ConstructionLogStatus.Draft);
+        var marker = Guid.NewGuid().ToString("N")[..8];
+        int firstTeamId, secondTeamId;
+        string firstActorId, secondActorId;
+        await using (var db = fixture.OpenDb())
+        {
+            var firstActor = await db.Users.SingleAsync(user => user.Email == fixture.Emails["Site Manager"]);
+            var secondActor = await db.Users.SingleAsync(user => user.Email == fixture.Emails["Project Manager"]);
+            firstActorId = firstActor.Id;
+            secondActorId = secondActor.Id;
+            var firstTeam = new ConstructionTeam { Name = $"Team-A-{marker}", NormalizedName = $"TEAM-A-{marker}", ProjectId = fixture.ActiveId };
+            var secondTeam = new ConstructionTeam { Name = $"Team-B-{marker}", NormalizedName = $"TEAM-B-{marker}", ProjectId = fixture.ActiveId };
+            var firstEquipment = new Equipment { EquipmentCode = $"EQ-A-{marker}", Name = "Machine A", Category = "Crane" };
+            var secondEquipment = new Equipment { EquipmentCode = $"EQ-B-{marker}", Name = "Machine B", Category = "Truck" };
+            db.AddRange(firstTeam, secondTeam, firstEquipment, secondEquipment);
+            await db.SaveChangesAsync();
+            firstTeamId = firstTeam.Id;
+            secondTeamId = secondTeam.Id;
+            db.AddRange(
+                new ConstructionLogActivity { ConstructionLogId = log.Id, ActivityDescription = "Activity A", WorkItemId = fixture.ItemId, ExecutionStatus = "InProgress" },
+                new ConstructionLogActivity { ConstructionLogId = log.Id, ActivityDescription = "Activity B", WorkItemId = fixture.ChildId, ExecutionStatus = "InProgress" },
+                new ConstructionLogWorkforce { ConstructionLogId = log.Id, ConstructionTeamId = firstTeamId, RoleOrTrade = "Welder" },
+                new ConstructionLogWorkforce { ConstructionLogId = log.Id, ConstructionTeamId = secondTeamId, RoleOrTrade = "Foreman" },
+                new ConstructionLogEquipment { ConstructionLogId = log.Id, EquipmentId = firstEquipment.Id, ConditionStatus = "Good" },
+                new ConstructionLogEquipment { ConstructionLogId = log.Id, EquipmentId = secondEquipment.Id, ConditionStatus = "Good" },
+                new ConstructionLogHistory { ConstructionLogId = log.Id, ActorId = firstActorId, ActorNameSnapshot = "Actor A",
+                    Action = "Created", SummaryVietnamese = "Audit A", Reason = "Reason A", SnapshotJson = "{\"value\":\"A\"}" },
+                new ConstructionLogHistory { ConstructionLogId = log.Id, ActorId = secondActorId, ActorNameSnapshot = "Actor B",
+                    Action = "Created", SummaryVietnamese = "Audit B" });
+            await db.SaveChangesAsync();
+        }
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Site Manager");
+        var query = $"?activityStatus=InProgress&activityWbs={fixture.ItemId}" +
+            $"&workforceKind=team&workforceTeam={firstTeamId}&workforceRole=Welder" +
+            $"&equipmentCondition=Good&equipmentCategory=Crane&auditAction=Created&auditActor={firstActorId}";
+        await page.GotoAsync($"{fixture.BaseUrl}/ConstructionLogs/Details/{log.Id}{query}#log-activities");
+        var activities = page.Locator("#log-activities");
+        Assert.Contains("Activity A", await activities.Locator("tbody tr:visible").InnerTextAsync());
+        await activities.Locator("select[name=activityWbs]").SelectOptionAsync(fixture.ChildId.ToString());
+        await activities.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains($"activityWbs={fixture.ChildId}") && url.EndsWith("#log-activities"));
+        Assert.Contains("Activity B", await activities.Locator("tbody tr:visible").InnerTextAsync());
+
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Nhân lực & tổ đội" }).ClickAsync();
+        var workforce = page.Locator("#log-workforces");
+        Assert.Contains($"Team-A-{marker}", await workforce.Locator("tbody tr:visible").InnerTextAsync());
+        await workforce.Locator("select[name=workforceTeam]").SelectOptionAsync(secondTeamId.ToString());
+        await workforce.Locator("select[name=workforceRole]").SelectOptionAsync("Foreman");
+        await workforce.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains($"workforceTeam={secondTeamId}") && url.EndsWith("#log-workforces"));
+        Assert.Contains($"Team-B-{marker}", await workforce.Locator("tbody tr:visible").InnerTextAsync());
+        Assert.Contains($"activityWbs={fixture.ChildId}", page.Url);
+
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Thiết bị thi công" }).ClickAsync();
+        var equipment = page.Locator("#log-equipment");
+        Assert.Contains("Machine A", await equipment.Locator("tbody tr:visible").InnerTextAsync());
+        await equipment.Locator("select[name=equipmentCategory]").SelectOptionAsync("Truck");
+        await equipment.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("equipmentCategory=Truck") && url.EndsWith("#log-equipment"));
+        Assert.Contains("Machine B", await equipment.Locator("tbody tr:visible").InnerTextAsync());
+
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Lịch sử kiểm toán" }).ClickAsync();
+        var audit = page.Locator("#log-audit");
+        Assert.Equal(new[] { "Thời gian", "Thao tác", "Nội dung / Lý do", "Người thực hiện" },
+            await audit.Locator("thead th").AllInnerTextsAsync());
+        Assert.Contains("Tạo bản nháp", await audit.Locator("tbody tr:visible").InnerTextAsync());
+        Assert.Contains("Reason A", await audit.Locator("tbody tr:visible").InnerTextAsync());
+        Assert.Contains("Actor A", await audit.Locator("tbody tr:visible").InnerTextAsync());
+        await audit.Locator("select[name=auditActor]").SelectOptionAsync(secondActorId);
+        await audit.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains($"auditActor={secondActorId}") && url.EndsWith("#log-audit"));
+        Assert.Contains("Audit B", await audit.Locator("tbody tr:visible").InnerTextAsync());
+        Assert.Contains("equipmentCategory=Truck", page.Url);
+        await audit.Locator(".table-search-reset").ClickAsync();
+        await page.WaitForURLAsync(url => !url.Contains("auditActor=") && url.EndsWith("#log-audit"));
+        Assert.Contains("equipmentCategory=Truck", page.Url);
+        await page.ReloadAsync();
+        Assert.True(await audit.IsVisibleAsync());
     }
 
     [Fact]

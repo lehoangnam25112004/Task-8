@@ -1,29 +1,58 @@
 @model ConstructionProjectManagement.ViewModels.QualityDetailsViewModel
 @{ var evidence = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.QualityDocumentLink>)ViewData["EvidencePage"]!; }
-<h2 class="h5 mt-4">Tài liệu / minh chứng</h2>
-<p class="text-muted">Chỉ hiển thị tài liệu bạn được phép xem. Xem/tải tệp theo quyền module Tài liệu.</p>
-<partial name="_TableSearchBar" model="evidence.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
-<ul id="quality-evidence" class="text-break">
-@if (evidence.Items.Count == 0) { <li>Không tìm thấy dữ liệu phù hợp.</li> }
-@foreach(var link in evidence.Items)
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-4 mb-3">
+    <div>
+        <h2 class="h5 mb-1">Tài liệu / minh chứng</h2>
+        <p class="text-muted mb-0">Chỉ hiển thị tài liệu bạn được phép xem. Xem/tải tệp theo quyền module Tài liệu.</p>
+    </div>
+</div>
+@if (Model.CanAttachDocuments)
 {
-    <li><a asp-controller="Documents" asp-action="Details" asp-route-id="@link.ProjectDocumentId">@link.ProjectDocument.DocumentCode - @link.ProjectDocument.Title</a> · Phiên bản @link.DocumentVersion.VersionNumber
-        <a asp-controller="Documents" asp-action="Preview" asp-route-id="@link.ProjectDocumentId" asp-route-version="@link.DocumentVersion.VersionNumber">Xem</a> /
-        <a asp-controller="Documents" asp-action="Download" asp-route-id="@link.ProjectDocumentId" asp-route-version="@link.DocumentVersion.VersionNumber">Tải</a> @link.Note
-    </li>
-}
-</ul>
-@if(Model.CanAttachDocuments)
-{
-    <form asp-action="LinkDocument" method="post" class="card card-body">
+    <form id="quality-evidence-form" asp-action="LinkDocument" method="post" class="card card-body mb-3" hidden>
         <partial name="_RecordToken" model="Model" />
         <label for="DocumentVersionId" class="form-label">Liên kết phiên bản tài liệu cùng dự án</label>
         <select id="DocumentVersionId" name="DocumentVersionId" class="form-select mb-2" required>
             <option value="">-- Chọn tài liệu --</option>
-            @foreach(var version in Model.AvailableVersions){<option value="@version.Id">@version.Document.DocumentCode - @version.Document.Title / v@version.VersionNumber (@version.ApprovalStatus.DisplayName())</option>}
+            @foreach (var version in Model.AvailableVersions)
+            {
+                <option value="@version.Id">@version.Document.DocumentCode - @version.Document.Title / v@version.VersionNumber (@version.ApprovalStatus.DisplayName())</option>
+            }
         </select>
-        <input name="Note" maxlength="1000" class="form-control mb-2" placeholder="Ghi chú liên kết" />
-        <partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Liên kết minh chứng" }' />
+        <label for="quality-evidence-note" class="form-label">Ghi chú liên kết</label>
+        <input id="quality-evidence-note" name="Note" maxlength="1000" class="form-control mb-2" placeholder="Ghi chú liên kết" />
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Liên kết minh chứng</button>
+            <button type="button" class="btn btn-secondary text-white text-nowrap w-auto" data-quality-evidence-cancel>Hủy</button>
+        </div>
     </form>
 }
+<partial name="_TableSearchBar" model="evidence.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
+<div id="quality-evidence" class="table-responsive">
+    <table class="table table-hover align-middle mb-0 quality-detail-table">
+        <thead><tr><th>Mã / Tài liệu</th><th>Ghi chú</th><th>Phiên bản</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+        <tbody>
+        @if (evidence.Items.Count == 0)
+        {
+            <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr>
+        }
+        @foreach (var link in evidence.Items)
+        {
+            <tr>
+                <td data-label="Mã / Tài liệu" class="text-break">
+                    <a asp-controller="Documents" asp-action="Details" asp-route-id="@link.ProjectDocumentId" class="text-lowercase text-body text-decoration-none fw-normal">@link.ProjectDocument.DocumentCode - @link.ProjectDocument.Title</a>
+                </td>
+                <td data-label="Ghi chú"><div class="text-truncate" style="max-width: 12rem" title="@link.Note">@link.Note</div></td>
+                <td data-label="Phiên bản">Phiên bản @link.DocumentVersion.VersionNumber</td>
+                <td data-label="Trạng thái">@link.DocumentVersion.ApprovalStatus.DisplayName()</td>
+                <td data-label="Thao tác">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <a asp-controller="Documents" asp-action="Preview" asp-route-id="@link.ProjectDocumentId" asp-route-version="@link.DocumentVersion.VersionNumber" class="btn btn-sm btn-secondary text-white text-nowrap w-auto">Xem</a>
+                        <a asp-controller="Documents" asp-action="Download" asp-route-id="@link.ProjectDocumentId" asp-route-version="@link.DocumentVersion.VersionNumber" class="btn btn-sm btn-primary text-white text-nowrap w-auto">Tải</a>
+                    </div>
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
 <partial name="_TablePagination" model="evidence.Pagination" />

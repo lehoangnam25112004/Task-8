@@ -1,13 +1,28 @@
 @model ConstructionProjectManagement.ViewModels.QualityDetailsViewModel
 @using ConstructionProjectManagement.Models
 @using ConstructionProjectManagement.Helpers
-@{ ViewData["Title"] = "Chi tiết hồ sơ Quality"; var detailUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}"; ViewData["QualityCancelUrl"] = detailUrl + "#quality-detail-overview"; }
+@{ ViewData["Title"] = "Chi tiết hồ sơ Quality"; ViewData["HideModuleTabs"] = true; var detailUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}"; ViewData["QualityCancelUrl"] = detailUrl + "#quality-detail-overview"; }
 <script src="~/js/quality-details.js" asp-append-version="true"></script>
 <style>
     html[data-quality-detail-initial] [data-quality-detail-panel] { display: none !important; }
     footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
 </style>
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><h1 class="h3">Chi tiết hồ sơ Quality</h1><partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto no-print" }' /></div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h1 class="h3">Chi tiết hồ sơ Quality</h1>
+    <div class="d-flex align-items-center gap-2">
+        @if (Model.CanManagePunch)
+        {
+            <button type="button" class="btn btn-success text-white text-nowrap w-auto" data-quality-punch-toggle
+                    aria-controls="quality-punch-form" aria-expanded="false" hidden>Thêm đầu việc</button>
+        }
+        @if (Model.CanAttachDocuments)
+        {
+            <button type="button" class="btn btn-primary text-white text-nowrap w-auto" data-quality-evidence-toggle
+                    aria-controls="quality-evidence-form" aria-expanded="false" hidden>Liên kết minh chứng</button>
+        }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto no-print" }' />
+    </div>
+</div>
 @if(TempData["ErrorMessage"] is string error){<div class="alert alert-danger">@error</div>}
 @if(TempData["SuccessMessage"] is string success){<div class="alert alert-success">@success</div>}
 <partial name="_DetailTabs" model="Model" />
@@ -82,11 +97,33 @@
     }
     </div></div></section>
     <section id="quality-detail-overview" data-quality-detail-panel hidden role="tabpanel" aria-labelledby="quality-detail-overview-tab" tabindex="0">
-    @if(Model.Access.CanRespond(rfi)){<a asp-action="RespondRfi" asp-route-id="@rfi.Id" asp-route-returnUrl="@ViewData["QualityCancelUrl"]" data-quality-detail-return class="btn btn-primary text-white w-auto">Phản hồi phiên bản mới</a>}
+    <ul class="nav nav-tabs mb-3" role="tablist" aria-label="Các mục xử lý RFI">
+        <li class="nav-item" role="presentation"><button id="quality-rfi-assign-tab" type="button" class="nav-link active" role="tab" aria-controls="quality-rfi-assign-panel" aria-selected="true" data-quality-rfi-action-tab="quality-detail-rfi-assign">Phân công phản hồi</button></li>
+        <li class="nav-item" role="presentation"><button id="quality-rfi-reply-tab" type="button" class="nav-link" role="tab" aria-controls="quality-rfi-reply-panel" aria-selected="false" tabindex="-1" data-quality-rfi-action-tab="quality-detail-rfi-reply">Phản hồi phiên bản mới</button></li>
+    </ul>
+    <section id="quality-rfi-assign-panel" data-quality-rfi-action-panel="quality-detail-rfi-assign" role="tabpanel" aria-labelledby="quality-rfi-assign-tab" tabindex="0">
     @if(Model.Access.CanManage(rfi.ProjectId) && rfi.Status != RfiStatus.Closed)
     {
-        <form asp-action="UpdateRfi" method="post" class="card card-body mt-2"><partial name="_RecordToken" model="Model" /><input type="hidden" name="Action" value="Assign" /><label class="form-label">Giao người trả lời</label><select name="AssignedToId" class="form-select mb-2" required>@foreach(var user in Model.Users){<option value="@user.Id" selected="@(user.Id == rfi.AssignedToId)">@(user.FullName ?? user.UserName)</option>}</select><label class="form-label">Hạn (UTC+07)</label><input name="DueAt" type="datetime-local" value="@QualityTime.Input(rfi.DueAt)" class="form-control mb-2" required /><input name="Note" maxlength="4000" class="form-control mb-2" placeholder="Ghi chú" /><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Phân công phản hồi" }' /></form>
+        <form asp-action="UpdateRfi" method="post" class="card card-body mt-2"><partial name="_RecordToken" model="Model" /><input type="hidden" name="Action" value="Assign" /><label class="form-label">Giao người trả lời</label><select name="AssignedToId" class="form-select mb-2" required>@foreach(var user in Model.Users){<option value="@user.Id" selected="@(user.Id == rfi.AssignedToId)">@(user.FullName ?? user.UserName)</option>}</select><label class="form-label">Hạn (UTC+07)</label><input name="DueAt" type="datetime-local" value="@QualityTime.Input(rfi.DueAt)" class="form-control mb-2" required /><input name="Note" maxlength="4000" class="form-control mb-2" placeholder="Ghi chú" /><div class="d-flex flex-nowrap align-items-center gap-2"><button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Phân công phản hồi</button><a href="@ViewData["QualityCancelUrl"]" class="btn btn-secondary text-white text-nowrap w-auto">Hủy</a></div></form>
     }
+    else { <p class="text-muted">Không thể phân công phản hồi cho hồ sơ này.</p> }
+    </section>
+    <section id="quality-rfi-reply-panel" data-quality-rfi-action-panel="quality-detail-rfi-reply" hidden role="tabpanel" aria-labelledby="quality-rfi-reply-tab" tabindex="0">
+    @if(Model.Access.CanRespond(rfi))
+    {
+        <form asp-action="RespondRfi" asp-route-id="@rfi.Id" asp-route-returnUrl="@(detailUrl + "#quality-detail-rfi-reply")" method="post" class="card card-body mt-2" data-quality-rfi-response-form>
+            <input type="hidden" name="RowVersion" value="@rfi.RowVersion" />
+            <div class="alert alert-danger" role="alert" data-quality-rfi-response-errors hidden></div>
+            <label for="Response" class="form-label">Phản hồi (phát hành phiên bản mới)</label>
+            <textarea id="Response" name="Response" maxlength="4000" class="form-control mb-3" required></textarea>
+            <div class="d-flex flex-nowrap align-items-center gap-2">
+                <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Lưu phản hồi</button>
+                <a href="@(detailUrl + "#quality-detail-rfi-reply")" class="btn btn-secondary text-white text-nowrap w-auto">Hủy</a>
+            </div>
+        </form>
+    }
+    else { <p class="text-muted">Không thể phản hồi cho hồ sơ này.</p> }
+    </section>
     @if(Model.Access.CanCloseRfi(rfi) && rfi.Status == RfiStatus.Answered)
     {
         <form asp-action="UpdateRfi" method="post" class="card card-body mt-2"><partial name="_RecordToken" model="Model" /><input type="hidden" name="ResponseId" value="@rfi.Responses.OrderByDescending(item => item.RevisionNo).FirstOrDefault()?.Id" /><textarea name="Note" maxlength="4000" class="form-control mb-2" placeholder="Nội dung làm rõ / lý do ngoại lệ"></textarea><div class="d-flex flex-wrap gap-2"><div class="d-flex flex-nowrap gap-2"><button name="Action" value="Close" class="btn btn-success text-white w-auto">Chấp nhận phản hồi mới nhất và đóng</button><a href="@ViewData["QualityCancelUrl"]" class="btn btn-secondary text-white w-auto">Hủy</a></div><div class="d-flex flex-nowrap gap-2"><button name="Action" value="Clarify" class="btn btn-primary text-white w-auto">Yêu cầu làm rõ thêm</button><a href="@ViewData["QualityCancelUrl"]" class="btn btn-secondary text-white w-auto">Hủy</a></div></div></form>
@@ -101,12 +138,22 @@
     <h2 class="h5 mt-4">Các phiên bản phản hồi</h2>
     @{ var responses = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<RfiResponse>)ViewData["RfiResponsesPage"]!; }
     <partial name="_TableSearchBar" model="responses.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
-    <div id="rfi-responses">
-    @if (responses.Items.Count == 0) { <p>Không tìm thấy dữ liệu phù hợp.</p> }
+    <div id="rfi-responses" class="table-responsive">
+    <table class="table table-hover align-middle mb-0 quality-detail-table">
+    <thead><tr><th>Phiên bản</th><th>Người phản hồi</th><th>Thời gian</th><th>Trạng thái</th><th>Nội dung phản hồi</th></tr></thead>
+    <tbody>
+    @if (responses.Items.Count == 0) { <tr><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }
     @foreach(var response in responses.Items)
     {
-        <section class="card card-body mb-2"><h3 class="h6">Phiên bản @response.RevisionNo · @response.ActorDisplayName · @QualityTime.Display(response.RespondedAt) @(response.IsAccepted ? "· Đã chấp nhận" : "") @(response.IsLegacy ? "· Dữ liệu cũ" : "")</h3><p class="text-break" style="white-space: pre-wrap">@response.ResponseText</p></section>
+        <tr>
+            <td data-label="Phiên bản">Phiên bản @response.RevisionNo</td>
+            <td data-label="Người phản hồi" class="text-break">@response.ActorDisplayName</td>
+            <td data-label="Thời gian">@QualityTime.Display(response.RespondedAt)</td>
+            <td data-label="Trạng thái">@(response.IsAccepted ? "Đã chấp nhận" : "Chưa chấp nhận")@(response.IsLegacy ? " · Dữ liệu cũ" : "")</td>
+            <td data-label="Nội dung phản hồi"><div class="text-truncate" style="max-width: 24rem" title="@response.ResponseText">@response.ResponseText</div></td>
+        </tr>
     }
+    </tbody></table>
     </div>
     <partial name="_TablePagination" model="responses.Pagination" />
     </section>
@@ -114,9 +161,21 @@
     <h2 class="h5 mt-4">Lịch sử RFI</h2>
     @{ var rfiHistory = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<RfiHistory>)ViewData["RfiHistoryPage"]!; }
     <partial name="_TableSearchBar" model="rfiHistory.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
-    <div id="rfi-history">
-    @if (rfiHistory.Items.Count == 0) { <p>Không tìm thấy dữ liệu phù hợp.</p> }
-    @foreach(var log in rfiHistory.Items){<p>@QualityTime.Display(log.ChangedAt) · @log.ActorDisplayName · @log.FromStatus.DisplayName() → @log.ToStatus.DisplayName()<br />@log.Note</p>}
+    <div id="rfi-history" class="table-responsive">
+    <table class="table table-hover align-middle mb-0 quality-detail-table">
+    <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Chuyển trạng thái</th><th>Nội dung / Ghi chú</th></tr></thead>
+    <tbody>
+    @if (rfiHistory.Items.Count == 0) { <tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
+    @foreach(var log in rfiHistory.Items)
+    {
+        <tr>
+            <td data-label="Thời gian">@QualityTime.Display(log.ChangedAt)</td>
+            <td data-label="Người thực hiện" class="text-break">@log.ActorDisplayName</td>
+            <td data-label="Chuyển trạng thái">@log.FromStatus.DisplayName() → @log.ToStatus.DisplayName()</td>
+            <td data-label="Nội dung / Ghi chú" class="text-break" style="white-space: pre-wrap">@log.Note</td>
+        </tr>
+    }
+    </tbody></table>
     </div>
     <partial name="_TablePagination" model="rfiHistory.Pagination" />
     </section>
@@ -127,18 +186,20 @@
     <section id="quality-detail-info" data-quality-detail-panel role="tabpanel" aria-labelledby="quality-detail-info-tab" tabindex="0">
     <div class="card"><div class="card-body">
     <h2 class="h4 text-break">Kiểm tra: @inspection.Task.Title</h2>
-    <p>Mã hồ sơ: @(inspection.InspectionCode ?? $"#{inspection.Id}")</p>
-    <p>Dự án: @inspection.Project.ProjectCode</p>
-    <p>Trạng thái: <span class="badge @inspection.Result.StatusBadgeClass()">@inspection.Result.DisplayName()</span></p>
-    <p>Công việc: <a asp-controller="Tasks" asp-action="Details" asp-route-id="@inspection.TaskId" class="text-body text-decoration-none fw-normal">@inspection.Task.Title</a></p>
-    <p>WBS: @inspection.Task.WorkItem?.Name</p>
-    <p>Vị trí / khu vực: @inspection.LocationArea</p>
-    <p>Lịch kiểm tra: @QualityTime.Display(inspection.ScheduledAt)</p>
-    <p>Người yêu cầu: @(inspection.RequestedBy.FullName ?? inspection.RequestedBy.UserName)</p>
-    <p>Thời điểm yêu cầu: @QualityTime.Display(inspection.RequestedAt)</p>
-    <p class="text-break">Nội dung kiểm tra: @inspection.ChecklistSummary</p>
-    <p class="text-break">Kết quả: @inspection.ResultNotes</p>
-    <p class="text-break">Khắc phục: @inspection.CorrectiveAction</p>
+    <dl class="row mb-0">
+        <dt class="col-sm-3">Mã hồ sơ</dt><dd class="col-sm-9 text-break">@(inspection.InspectionCode ?? $"#{inspection.Id}")</dd>
+        <dt class="col-sm-3">Dự án</dt><dd class="col-sm-9 text-break">@inspection.Project.ProjectCode</dd>
+        <dt class="col-sm-3">Trạng thái</dt><dd class="col-sm-9"><span class="badge @inspection.Result.StatusBadgeClass()">@inspection.Result.DisplayName()</span></dd>
+        <dt class="col-sm-3">Công việc</dt><dd class="col-sm-9 text-break"><a asp-controller="Tasks" asp-action="Details" asp-route-id="@inspection.TaskId" class="text-body text-decoration-none fw-normal">@inspection.Task.Title</a></dd>
+        <dt class="col-sm-3">WBS</dt><dd class="col-sm-9 text-break">@inspection.Task.WorkItem?.Name</dd>
+        <dt class="col-sm-3">Vị trí / khu vực</dt><dd class="col-sm-9 text-break">@inspection.LocationArea</dd>
+        <dt class="col-sm-3">Lịch kiểm tra</dt><dd class="col-sm-9">@QualityTime.Display(inspection.ScheduledAt)</dd>
+        <dt class="col-sm-3">Người yêu cầu</dt><dd class="col-sm-9 text-break">@(inspection.RequestedBy.FullName ?? inspection.RequestedBy.UserName)</dd>
+        <dt class="col-sm-3">Thời điểm yêu cầu</dt><dd class="col-sm-9">@QualityTime.Display(inspection.RequestedAt)</dd>
+        <dt class="col-sm-3">Nội dung kiểm tra</dt><dd class="col-sm-9 text-break">@inspection.ChecklistSummary</dd>
+        <dt class="col-sm-3">Kết quả</dt><dd class="col-sm-9 text-break">@inspection.ResultNotes</dd>
+        <dt class="col-sm-3">Khắc phục</dt><dd class="col-sm-9 text-break">@inspection.CorrectiveAction</dd>
+    </dl>
     </div></div></section>
     <section id="quality-detail-overview" data-quality-detail-panel hidden role="tabpanel" aria-labelledby="quality-detail-overview-tab" tabindex="0">
     @if(!Model.IsLatest){<div class="alert alert-info">Yêu cầu cũ: kết quả không thay đổi trạng thái hoặc tiến độ hiện hành của công việc.</div>}
@@ -146,14 +207,30 @@
     {
         <form asp-action="RecordInspection" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><select name="Result" class="form-select mb-2"><option value="Passed">Đạt</option><option value="Failed">Không đạt</option></select><input name="Notes" maxlength="4000" class="form-control mb-2" placeholder="Kết quả kiểm tra" /><input name="CorrectiveAction" maxlength="4000" class="form-control mb-2" placeholder="Khắc phục nếu không đạt" /><input name="NewPercentComplete" type="number" min="0" max="99.99" step="any" class="form-control mb-2" placeholder="% mới dưới 100 nếu không đạt" /><input name="DelayReason" maxlength="500" class="form-control mb-2" placeholder="Lý do chậm nếu quá hạn" /><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Lưu kết quả kiểm tra" }' /></form>
     }
-    <h2 class="h5 mt-4">Nghiệm thu chính thức</h2><p>Người được giao: @(inspection.AssignedAcceptanceTo?.FullName ?? inspection.AssignedAcceptanceTo?.UserName) · Người xác nhận: @(inspection.AcceptedBy?.FullName ?? inspection.AcceptedBy?.UserName) · @QualityTime.Display(inspection.AcceptedAt)</p><p>@inspection.AcceptanceNote</p>
+    <h2 class="h5 mt-4">Nghiệm thu chính thức</h2>
+    <div class="card mb-2"><div class="card-body"><dl class="row mb-0">
+        <dt class="col-sm-3">Người được giao</dt><dd class="col-sm-9 text-break">@(inspection.AssignedAcceptanceTo?.FullName ?? inspection.AssignedAcceptanceTo?.UserName)</dd>
+        <dt class="col-sm-3">Người xác nhận</dt><dd class="col-sm-9 text-break">@(inspection.AcceptedBy?.FullName ?? inspection.AcceptedBy?.UserName)</dd>
+        <dt class="col-sm-3">Thời điểm xác nhận</dt><dd class="col-sm-9">@QualityTime.Display(inspection.AcceptedAt)</dd>
+        <dt class="col-sm-3">Ghi chú nghiệm thu</dt><dd class="col-sm-9 text-break">@inspection.AcceptanceNote</dd>
+    </dl></div></div>
     @if(Model.Access.CanManage(inspection.ProjectId) && !inspection.AcceptedAt.HasValue)
     {
         <form asp-action="AssignAcceptance" method="post" class="card card-body mb-2"><partial name="_RecordToken" model="Model" /><label class="form-label">Giao / chuyển giao người nghiệm thu độc lập</label><select name="AssignedAcceptanceToId" class="form-select mb-2" required>@foreach(var user in Model.Users.Where(user => user.Id != inspection.RequestedById)){<option value="@user.Id" selected="@(user.Id == inspection.AssignedAcceptanceToId)">@(user.FullName ?? user.UserName)</option>}</select><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Giao người nghiệm thu" }' /></form>
     }
     @if(Model.Access.CanPrint(inspection) && inspection.Result == InspectionResult.Passed && Model.IsLatest)
     {
-        @if(inspection.AcceptedAt.HasValue){<a asp-action="Print" asp-route-id="@inspection.Id" class="btn btn-primary text-white text-nowrap w-auto" target="_blank" rel="noopener">In / Xuất PDF biên bản A4</a>}
+        @if(inspection.AcceptedAt.HasValue)
+        {
+            @if(inspection.AcceptanceDocumentVersionId.HasValue && Model.Documents.Any(link => link.DocumentVersionId == inspection.AcceptanceDocumentVersionId))
+            {
+                <a asp-action="Print" asp-route-id="@inspection.Id" class="btn btn-primary text-white text-nowrap w-auto" target="_blank" rel="noopener">In / Xuất PDF biên bản A4</a>
+            }
+            else
+            {
+                <p class="text-muted">Không thể in: biên bản chưa được liên kết hoặc bạn không có quyền xem tài liệu.</p>
+            }
+        }
         else if(Model.Access.CanAccept(inspection))
         {
             <form asp-action="AcceptInspection" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><label class="form-label">Biên bản đã phê duyệt và liên kết</label><select name="DocumentVersionId" class="form-select mb-2" required><option value="">-- Chọn biên bản --</option>@foreach(var link in Model.Documents.Where(item => item.DocumentVersion.ApprovalStatus == DocumentApprovalStatus.Approved)){<option value="@link.DocumentVersionId">@link.ProjectDocument.DocumentCode / v@link.DocumentVersion.VersionNumber</option>}</select><textarea name="Note" maxlength="4000" class="form-control mb-2" placeholder="Nội dung nghiệm thu / lý do ngoại lệ với quản trị viên"></textarea><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Xác nhận nghiệm thu chính thức", ["QualityActionColor"] = "success" }' /></form>
@@ -164,7 +241,7 @@
     <h2 class="h5 mt-4">Lịch sử kiểm tra / nghiệm thu</h2>
     @{ var inspectionHistory = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<InspectionHistory>)ViewData["InspectionHistoryPage"]!; }
     <partial name="_TableSearchBar" model="inspectionHistory.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
-    <div id="inspection-history" class="table-responsive"><table class="table table-sm quality-detail-table"><thead><tr><th>Thời điểm</th><th>Người thực hiện</th><th>Kết quả</th><th>Nội dung</th></tr></thead><tbody>@if(inspectionHistory.Items.Count == 0){<tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr>}@foreach(var log in inspectionHistory.Items){<tr><td data-label="Thời điểm">@QualityTime.Display(log.InspectedAt)</td><td data-label="Người thực hiện">@(log.ActorDisplayName ?? log.InspectedBy.FullName ?? log.InspectedBy.UserName ?? log.InspectedById)</td><td data-label="Kết quả">@log.FromResult?.DisplayName() → @(log.ToResult ?? log.Result).DisplayName()</td><td data-label="Nội dung" class="text-break">@(log.SummaryVietnamese ?? log.Notes)<small class="d-block">@log.CorrectiveActionSnapshot</small></td></tr>}</tbody></table></div>
+    <div id="inspection-history" class="table-responsive"><table class="table table-sm quality-detail-table"><thead><tr><th>Thời điểm</th><th>Người thực hiện</th><th>Kết quả</th><th>Nội dung</th></tr></thead><tbody>@if(inspectionHistory.Items.Count == 0){<tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr>}@foreach(var log in inspectionHistory.Items){<tr><td data-label="Thời điểm">@QualityTime.Display(log.InspectedAt)</td><td data-label="Người thực hiện">@(log.ActorDisplayName ?? log.InspectedBy.FullName ?? log.InspectedBy.UserName ?? log.InspectedById)</td><td data-label="Kết quả">@(log.FromResult.HasValue ? $"{log.FromResult.Value.DisplayName()} → {(log.ToResult ?? log.Result).DisplayName()}" : (log.ToResult ?? log.Result).DisplayName())</td><td data-label="Nội dung" class="text-break">@(log.SummaryVietnamese ?? log.Notes)<small class="d-block">@log.CorrectiveActionSnapshot</small></td></tr>}</tbody></table></div>
     <partial name="_TablePagination" model="inspectionHistory.Pagination" />
     </section>
 }

@@ -160,7 +160,8 @@ public sealed record MaterialIndexPageViewModel(
                 (requestStatus == "" || row.Request.Status.ToString() == requestStatus) &&
                 (requestProject == "" || row.Request.ProjectId == projectId)),
             query["requestKeyword"].ToString(), requestPage,
-            row => [row.Request.Id.ToString(), "#" + row.Request.Id, row.Request.Project.ProjectCode, row.Request.Project.Name,
+            row => [row.Request.Id.ToString(), "#" + row.Request.Id, MaterialRequestPresentation.FormatRequestCode(row.Request.Id),
+                row.Request.Project.ProjectCode, row.Request.Project.Name,
                 MaterialAuditPresentation.ActorName(row.Request.RequestedBy.FullName, row.Request.RequestedBy.UserName,
                     row.Request.RequestedBy.Email, row.Request.RequestedById),
                 string.Join(" ", row.Request.Items.Select(item => $"{item.Material.MaterialCode} {item.Material.Name} {item.QuantityRequested}")),
@@ -182,6 +183,8 @@ public sealed record MaterialIndexPageViewModel(
 
 public static class MaterialRequestPresentation
 {
+    public static string FormatRequestCode(int id) => $"PYC-{id:D4}";
+
     public static string StatusLabel(MaterialRequestStatus status) => status switch
     {
         MaterialRequestStatus.Pending => "Chờ duyệt",
@@ -201,6 +204,8 @@ public sealed class MaterialHistoryViewModel
     public required IReadOnlyList<MaterialTransaction> Transactions { get; init; }
     public required IReadOnlyList<MaterialAuditLog> AuditLogs { get; init; }
     public IReadOnlyDictionary<string, string> AuditActorNames { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<int, string> AuditMaterialNames { get; init; } = new Dictionary<int, string>();
+    public IReadOnlyDictionary<int, string> AuditRequestMaterialNames { get; init; } = new Dictionary<int, string>();
 }
 
 public sealed record MaterialHistoryPageViewModel(MaterialHistoryViewModel History,
@@ -238,12 +243,12 @@ public sealed record MaterialHistoryPageViewModel(MaterialHistoryViewModel Histo
         if (action.Length > 0 && !actions.Any(option => option.Value == action))
             actions.Add(new(action, action));
         var transactionFilters = new[] {
+            new TableFilter("transactionProject", "Dự án", project, [new("", "Tất cả dự án"), .. projects]),
             new TableFilter("transactionType", "Loại giao dịch", type,
                 [new("", "Tất cả loại giao dịch"), .. types.Select(value => new TableFilterOption(value.ToString(), TransactionLabel(value)))]),
             new TableFilter("transactionAdjustment", "Loại điều chỉnh", adjustmentKind,
                 [new("", "Tất cả điều chỉnh"), .. Enum.GetValues<MaterialAdjustmentKind>().Select(value =>
-                    new TableFilterOption(value.ToString(), AdjustmentLabel(value)))]),
-            new TableFilter("transactionProject", "Dự án", project, [new("", "Tất cả dự án"), .. projects]) };
+                    new TableFilterOption(value.ToString(), AdjustmentLabel(value)))]) };
         var auditFilters = new[] {
             new TableFilter("auditEntity", "Đối tượng kiểm toán", entity, [new("", "Tất cả đối tượng"), .. entities]),
             new TableFilter("auditAction", "Thao tác kiểm toán", action, [new("", "Tất cả thao tác"), .. actions]) };
@@ -252,7 +257,9 @@ public sealed record MaterialHistoryPageViewModel(MaterialHistoryViewModel Histo
                     (adjustmentKind == "" || row.AdjustmentKind?.ToString() == adjustmentKind) &&
                     (project == "" || row.ProjectId == projectId)), query,
                 "transaction", "material-history-transactions", row => [row.Project.ProjectCode, row.Project.Name,
-                    row.MaterialRequestId?.ToString(), row.Material.MaterialCode, row.Material.Name,
+                    row.MaterialRequestId?.ToString(),
+                    row.MaterialRequestId is int requestId ? MaterialRequestPresentation.FormatRequestCode(requestId) : null,
+                    row.Material.MaterialCode, row.Material.Name,
                     TransactionLabel(row), row.Notes, row.Quantity.ToString(), row.QuantityBefore?.ToString() ?? "Chưa có dữ liệu lịch sử",
                     row.QuantityAfter?.ToString() ?? "Chưa có dữ liệu lịch sử",
                     MaterialAuditPresentation.ActorName(row.PerformedBy.FullName, row.PerformedBy.UserName, row.PerformedBy.Email, row.PerformedById),
@@ -260,6 +267,9 @@ public sealed record MaterialHistoryPageViewModel(MaterialHistoryViewModel Histo
             !PagedTableViewModel<MaterialAuditLog>.TryFromQuery(history.AuditLogs.Where(row =>
                     (entity == "" || row.EntityType == entity) && (action == "" || row.Action == action)), query,
                 "audit", "material-history-audit", row => [MaterialAuditPresentation.EntityLabel(row.EntityType),
+                    row.EntityType == "Material" && history.AuditMaterialNames.TryGetValue(row.EntityId, out var materialName) ? materialName : null,
+                    history.AuditRequestMaterialNames.TryGetValue(row.Id, out var requestMaterialNames) ? requestMaterialNames : null,
+                    row.EntityType == "MaterialRequest" ? MaterialRequestPresentation.FormatRequestCode(row.EntityId) : null,
                     row.EntityType, row.EntityId.ToString(), MaterialAuditPresentation.ActionLabel(row.Action), row.Action,
                     history.AuditActorNames.TryGetValue(row.PerformedByUserId, out var actor) ? actor : row.PerformedByUserId,
                     row.PerformedByUserId, row.PerformedAt.ToString(), MaterialAuditPresentation.FormatDetail(row.Detail, out _),

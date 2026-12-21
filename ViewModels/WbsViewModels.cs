@@ -20,6 +20,12 @@ public sealed class WbsIndexViewModel
 
     public bool IncludeArchived { get; init; }
 
+    public string? Search { get; init; }
+
+    public WbsItemStatus? ItemStatus { get; init; }
+
+    public int? Level { get; init; }
+
     public bool CanManageStructure { get; init; }
 
     public bool CanUpdateStatus { get; init; }

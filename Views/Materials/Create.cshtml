@@ -1,6 +1,7 @@
 @model ConstructionProjectManagement.ViewModels.MaterialEditViewModel
 @{
     ViewData["Title"] = "Thêm vật tư";
+    ViewData["HideModuleTabs"] = true;
     var returnUrl = Context.Request.Query["returnUrl"].ToString();
     var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Materials");
 }

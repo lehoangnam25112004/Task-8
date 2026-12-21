@@ -9,6 +9,120 @@ namespace WbsUi.Tests;
 public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
+    public async Task EditAssignees_DropdownPreservesSelectionsThroughValidationAndSave()
+    {
+        int taskId;
+        string managerId;
+        string workerId;
+        const string managerName = "[DEMO] A Quản lý dự án";
+        const string workerName = "[DEMO] Nhân viên thi công có tên rất dài để kiểm tra hiển thị trên màn hình nhỏ";
+        await using (var db = fixture.OpenDb())
+        {
+            var managerUser = await db.Users.SingleAsync(user => user.Email == fixture.Emails["Project Manager"]);
+            var workerUser = await db.Users.SingleAsync(user => user.Email == fixture.Emails["Worker"]);
+            managerId = managerUser.Id;
+            workerId = workerUser.Id;
+            managerUser.FullName = managerName;
+            workerUser.FullName = workerName;
+            var task = new TaskEntity
+            {
+                ProjectId = fixture.ActiveId,
+                Title = $"ASSIGNEES-{Guid.NewGuid():N}",
+                PlannedStartDate = DateTime.UtcNow.Date,
+                PlannedEndDate = DateTime.UtcNow.Date.AddDays(10),
+                Assignments = [new TaskAssignment { UserId = managerId }]
+            };
+            db.Tasks.Add(task);
+            await db.SaveChangesAsync();
+            taskId = task.Id;
+        }
+
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, "Project Manager");
+        await page.SetViewportSizeAsync(375, 900);
+        await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Edit/{taskId}");
+        var details = page.GetByRole(AriaRole.Link, new() { Name = "Xem phụ thuộc, lịch sử và trao đổi" });
+        Assert.EndsWith($"/Tasks/Details/{taskId}", await details.GetAttributeAsync("href"));
+        Assert.Contains("btn-secondary", await details.GetAttributeAsync("class"));
+        Assert.True(await page.Locator("#AssigneeIds").IsHiddenAsync());
+        var dropdown = page.Locator("#assigneeDropdown");
+        var toggle = dropdown.GetByRole(AriaRole.Button);
+        var summary = page.Locator("#assigneeSummary");
+        Assert.Equal(managerName, await summary.InnerTextAsync());
+        Assert.Equal(managerName, await toggle.GetAttributeAsync("title"));
+        var initialHeight = (await toggle.BoundingBoxAsync())!.Height;
+        await toggle.ClickAsync();
+        var manager = dropdown.GetByLabel(fixture.Emails["Project Manager"]);
+        var worker = dropdown.GetByLabel(fixture.Emails["Worker"]);
+        Assert.True(await manager.IsCheckedAsync());
+        await worker.CheckAsync();
+        Assert.Equal($"{managerName}, {workerName}", await summary.InnerTextAsync());
+        Assert.Equal($"{managerName}, {workerName}", await toggle.GetAttributeAsync("title"));
+        Assert.Equal(initialHeight, (await toggle.BoundingBoxAsync())!.Height);
+        Assert.True(await summary.EvaluateAsync<bool>("element => element.scrollWidth > element.clientWidth && getComputedStyle(element).textOverflow === 'ellipsis'"));
+        Assert.True(await worker.IsVisibleAsync());
+
+        await page.Locator("#PercentComplete").FillAsync("0");
+        await page.Locator("#ActualStartDate").FillAsync("2026-10-15");
+        await page.Locator("#ActualEndDate").FillAsync("2026-10-12");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
+        var validationText = await page.Locator("main").InnerTextAsync();
+        Assert.True(validationText.Contains("Ngày kết thúc thực tế không được trước"), validationText);
+        await dropdown.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        Assert.Equal($"{managerName}, {workerName}", await summary.InnerTextAsync());
+        await toggle.ClickAsync();
+        Assert.True(await manager.IsCheckedAsync());
+        Assert.True(await worker.IsCheckedAsync());
+        await toggle.ClickAsync();
+        await page.Locator("#PercentComplete").FillAsync("0");
+        await page.Locator("#ActualEndDate").FillAsync("2026-10-16");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync($"**/Tasks/Details/{taskId}");
+        await using (var db = fixture.OpenDb())
+        {
+            var assignees = await db.TaskAssignments.Where(item => item.TaskId == taskId)
+                .Select(item => item.UserId).ToArrayAsync();
+            Assert.Equal(new[] { managerId, workerId }.OrderBy(id => id), assignees.OrderBy(id => id));
+        }
+
+        await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Edit/{taskId}");
+        Assert.Equal($"{managerName}, {workerName}", await summary.InnerTextAsync());
+        await toggle.ClickAsync();
+        await manager.UncheckAsync();
+        await toggle.ClickAsync();
+        await page.Locator("#PercentComplete").FillAsync("0");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync($"**/Tasks/Details/{taskId}");
+        await using (var db = fixture.OpenDb())
+        {
+            Assert.Equal(new[] { workerId }, await db.TaskAssignments.Where(item => item.TaskId == taskId)
+                .Select(item => item.UserId).ToArrayAsync());
+        }
+
+        await page.GotoAsync($"{fixture.BaseUrl}/Tasks/Edit/{taskId}");
+        Assert.Equal(workerName, await summary.InnerTextAsync());
+        Assert.Equal(workerName, await toggle.GetAttributeAsync("title"));
+        await toggle.ClickAsync();
+        Assert.True(await worker.IsCheckedAsync());
+        await worker.UncheckAsync();
+        Assert.Equal("Chọn người phụ trách", await summary.InnerTextAsync());
+        Assert.Null(await toggle.GetAttributeAsync("title"));
+        Assert.Equal(initialHeight, (await toggle.BoundingBoxAsync())!.Height);
+        await toggle.ClickAsync();
+        await page.Locator("#PercentComplete").FillAsync("0");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true }).ClickAsync();
+        await page.WaitForURLAsync($"**/Tasks/Details/{taskId}");
+        await using var verify = fixture.OpenDb();
+        Assert.False(await verify.TaskAssignments.AnyAsync(item => item.TaskId == taskId));
+
+        await using var noScriptContext = await fixture.Browser.NewContextAsync(new() { JavaScriptEnabled = false });
+        var noScriptPage = await fixture.LoginAsync(noScriptContext, "Project Manager");
+        await noScriptPage.GotoAsync($"{fixture.BaseUrl}/Tasks/Edit/{taskId}");
+        Assert.True(await noScriptPage.Locator("#AssigneeIds").IsVisibleAsync());
+        Assert.True(await noScriptPage.Locator("#assigneeDropdown").IsHiddenAsync());
+    }
+
+    [Fact]
     public async Task TaskForm_ActualDatePickersPersistOnCreateAndEdit()
     {
         var title = $"ACTUAL-DATES-{Guid.NewGuid():N}";
@@ -224,6 +338,7 @@ public sealed class Task05UiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFix
                 {
                     Assert.DoesNotContain("TASK05-INCIDENT", html);
                     Assert.Contains($"{marker}-RFI", html);
+                    await page.Locator("[data-quality-tab=quality-rfi]").ClickAsync();
                     Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "Tạo RFI", Exact = true }).CountAsync());
                     Assert.DoesNotContain("/Quality/RecordInspection", html);
                 }

@@ -299,6 +299,7 @@
         {
             var row = i < Model.Materials.Count ? Model.Materials[i] : new ConstructionLogMaterialInputViewModel();
             <div class="border rounded p-3" data-row>
+                <input type="hidden" name="Materials[@i].Id" value="@row.Id" />
                 <div class="d-flex justify-content-between mb-2"><strong>Vật tư</strong><button type="button" class="btn btn-sm btn-danger text-white text-nowrap w-auto" data-remove-row>Xóa</button></div>
                 <div class="row g-2">
                     <div class="col-md-5"><label class="form-label">Vật tư</label><select name="Materials[@i].MaterialId" class="form-select" data-material data-project-filter><option value="">-- Ghi vật tư tự do --</option>@foreach (var item in materials) { <option value="@item.Id" data-project="@item.ProjectId" data-unit="@item.Unit" selected="@(row.MaterialId == item.Id)">@item.Label</option> }</select></div>

@@ -620,14 +620,6 @@ html[data-quality-initial-panel="quality-inspection"] [data-quality-panel]:not(#
 }
 
 .material-audit-summary {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    overflow: hidden;
-    overflow-wrap: anywhere;
-}
-
-.material-audit-raw {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }

@@ -3,6 +3,19 @@
 @using ConstructionProjectManagement.Helpers
 @{ var punches = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<PunchListItem>)ViewData["PunchPage"]!; }
 <h2 class="h5 mt-4">Đầu việc khắc phục / Punch List</h2>
+@if (Model.CanManagePunch)
+{
+    <form id="quality-punch-form" asp-action="SavePunchItem" method="post" class="card card-body mb-3" hidden>
+        <partial name="_RecordToken" model="Model" />
+        <input type="hidden" name="Status" value="Open" />
+        <label for="quality-punch-description" class="form-label">Đầu việc khắc phục mới</label>
+        <textarea id="quality-punch-description" name="Description" maxlength="4000" class="form-control mb-2" required></textarea>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="submit" class="btn btn-success text-white text-nowrap w-auto">Thêm đầu việc</button>
+            <button type="button" class="btn btn-secondary text-white text-nowrap w-auto" data-quality-punch-cancel>Hủy</button>
+        </div>
+    </form>
+}
 <partial name="_TableSearchBar" model="punches.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
 <div id="punch-list" class="table-responsive"><table class="table table-sm align-middle quality-detail-table"><thead><tr><th>Đầu việc</th><th>Người nhận / hạn</th><th>Trạng thái / lịch sử</th><th>Thao tác</th></tr></thead><tbody>
 @if (punches.Items.Count == 0) { <tr><td colspan="4">Không tìm thấy dữ liệu phù hợp.</td></tr> }
@@ -30,8 +43,4 @@
         </td></tr>
 }
 </tbody></table></div>
-@if(Model.CanManagePunch)
-{
-    <form asp-action="SavePunchItem" method="post" class="card card-body"><partial name="_RecordToken" model="Model" /><input type="hidden" name="Status" value="Open" /><label class="form-label">Đầu việc khắc phục mới</label><textarea name="Description" maxlength="4000" class="form-control mb-2" required></textarea><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Thêm đầu việc", ["QualityActionColor"] = "success" }' /></form>
-}
 <partial name="_TablePagination" model="punches.Pagination" />

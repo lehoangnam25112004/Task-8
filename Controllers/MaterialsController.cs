@@ -153,11 +153,6 @@ public class MaterialsController(ApplicationDbContext db, IMaterialService mater
     {
         var model = await materials.GetRequestAsync(id, ActorId, cancellationToken);
         if (model is null) return NotFound();
-        if (!PagedTableViewModel<MaterialRequestItem>.TryFromQuery(model.Row.Request.Items, Request.Query, "item", "material-items",
-                item => [item.Material.MaterialCode, item.Material.Name, item.Material.Unit,
-                    item.QuantityRequested.ToString(), item.QuantityIssued.ToString()], out var items))
-            return BadRequest("Trang không hợp lệ.");
-        ViewData["ItemsPage"] = items;
         return View(model);
     }
 

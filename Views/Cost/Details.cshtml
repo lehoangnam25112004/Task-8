@@ -2,6 +2,7 @@
 @using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Chi tiết chi phí";
+    ViewData["HideModuleTabs"] = true;
     var histories = (PagedTableViewModel<ExpenseHistoryReadViewModel>)ViewBag.History;
     var detailUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
     var formReturnUrl = detailUrl + "#cost-detail";
@@ -10,12 +11,15 @@
 <style>
     footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
     html[data-detail-other-initial] [data-detail-default] { display: none; }
+    html[data-detail-other-initial] [data-cost-correction],
+    body:has(#cost-detail[hidden]) [data-cost-correction] { display: none; }
 </style>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0 text-break">Chi tiết chi phí @Model.DisplayExpenseCode</h1>
     <div class="d-flex flex-wrap align-items-center gap-2">
-        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" class="btn btn-primary text-white w-auto" data-detail-return>Sửa</a> }
-        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" class="btn btn-primary text-white text-nowrap w-auto" data-detail-return>Sửa</a> }
+        @if (Model.CanCreateCorrection) { <a asp-action="Correction" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" class="btn btn-success text-white text-nowrap w-auto" data-detail-return data-cost-correction>Lập điều chỉnh</a> }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto" }' />
     </div>
 </div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
@@ -25,16 +29,19 @@
     <li class="nav-item" role="presentation"><button id="expense-history-tab" type="button" class="nav-link" role="tab" aria-controls="expense-history" aria-selected="false" tabindex="-1" data-detail-tab="expense-history">Lịch sử</button></li>
 </ul>
 <section id="cost-detail" role="tabpanel" aria-labelledby="cost-detail-tab" data-detail-panel data-detail-default>
-<div id="cost-detail-info">
-    <p class="text-break">Mã chi phí: @Model.DisplayExpenseCode</p>
-    <p class="text-break">Dự án: @Model.DisplayProject</p>
-    <p>Trạng thái: @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Dữ liệu cũ - chỉ đọc</span> }</p>
-    <p>Ngày phát sinh: @Model.ExpenseDate.ToString("dd/MM/yyyy")</p>
-    <p>Danh mục: @Model.Category</p>
-    <p class="text-break">Mô tả: @Model.Description</p>
-    @if (Model.Amount.HasValue) { <p>Số tiền: @Model.Amount.Value.ToString("N2") @Model.CurrencyCode</p> }
+<div id="cost-detail-info" class="card mb-3">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Mã chi phí</dt><dd class="col-sm-9 text-break">@Model.DisplayExpenseCode</dd>
+            <dt class="col-sm-3">Dự án</dt><dd class="col-sm-9 text-break">@Model.DisplayProject</dd>
+            <dt class="col-sm-3">Trạng thái</dt><dd class="col-sm-9">@if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Dữ liệu cũ - chỉ đọc</span> }</dd>
+            <dt class="col-sm-3">Ngày phát sinh</dt><dd class="col-sm-9">@Model.ExpenseDate.ToString("dd/MM/yyyy")</dd>
+            <dt class="col-sm-3">Danh mục</dt><dd class="col-sm-9 text-break">@Model.Category</dd>
+            <dt class="col-sm-3">Mô tả</dt><dd class="col-sm-9 text-break">@Model.Description</dd>
+            @if (Model.Amount.HasValue) { <dt class="col-sm-3">Số tiền</dt><dd class="col-sm-9">@Model.Amount.Value.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) @Model.CurrencyCode</dd> }
+        </dl>
+    </div>
 </div>
-@if (Model.CanCreateCorrection) { <a asp-action="Correction" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" class="btn btn-success text-white w-auto mb-2" data-detail-return>Lập điều chỉnh</a> }
 @foreach (var operation in new[] { "Submit", "Delete", "Confirm", "Reject" })
 {
     if ((operation is "Submit" or "Delete" && Model.CanSubmit) || (operation is "Confirm" or "Reject" && Model.CanConfirm))

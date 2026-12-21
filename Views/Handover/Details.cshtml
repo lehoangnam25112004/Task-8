@@ -44,7 +44,6 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <div class="d-flex flex-wrap align-items-center gap-2">
         <h1 class="h3 mb-0 text-break" title="@Model.HandoverCode">Bàn giao @Model.DisplayHandoverCode</h1>
-        @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Dữ liệu cũ - chỉ đọc</span> }
     </div>
     <div class="d-flex flex-wrap justify-content-end align-items-end gap-2 ms-auto handover-detail-actions">
         @if (Model.CanSupplement) { <a asp-action="Supplement" asp-route-id="@Model.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#general")" data-detail-return class="btn btn-success text-white w-auto">Lập biên bản bổ sung</a> }
@@ -67,20 +66,30 @@
     <li class="nav-item" role="presentation"><button id="documents-tab" class="nav-link" type="button" role="tab" aria-controls="documents" aria-selected="false" tabindex="-1" data-detail-tab="documents">Hồ sơ &amp; Nghiệm thu</button></li>
     <li class="nav-item" role="presentation"><button id="history-tab" class="nav-link" type="button" role="tab" aria-controls="history" aria-selected="false" tabindex="-1" data-detail-tab="history">Lịch sử</button></li>
 </ul>
-<section id="general" class="card mb-3" role="tabpanel" aria-labelledby="general-tab" data-detail-panel data-detail-default>
-    <div class="card-body">
-        <h2 class="h5 mb-3">Thông tin chung</h2>
-        <dl class="row g-3 mb-0">
-            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Tiêu đề</dt><dd class="mb-0 text-break">@Model.Title</dd></div>
-            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Loại bàn giao</dt><dd class="mb-0">@Model.HandoverType.DisplayName()</dd></div>
-            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Người nhận</dt><dd class="mb-0 text-break">@Model.ReceivedByName</dd></div>
-            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Dự án</dt><dd class="mb-0 text-break">@Model.DisplayProject</dd></div>
-            <div class="col-12 col-md-6"><dt class="text-muted fw-normal">Ngày bàn giao</dt><dd class="mb-0">@Model.HandoverDate.ToString("dd/MM/yyyy")</dd></div>
-        </dl>
-        @if (Model.Status is null or HandoverStatus.Accepted)
-        {
-            <p class="text-secondary small mt-3 mb-0">Phiếu đã khóa chỉ đọc — dùng Lập biên bản bổ sung nếu cần điều chỉnh.@if (Model.IsLegacy) { <span> Phiếu cũ không hỗ trợ lập bổ sung.</span> }</p>
-        }
+<section id="general" class="mb-3" role="tabpanel" aria-labelledby="general-tab" data-detail-panel data-detail-default>
+    <div class="card">
+        <div class="card-header fw-semibold">Thông tin chung</div>
+        <div class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-3">Tiêu đề</dt><dd class="col-sm-9 text-break">@Model.Title</dd>
+                <dt class="col-sm-3">Loại bàn giao</dt><dd class="col-sm-9">@Model.HandoverType.DisplayName()</dd>
+                <dt class="col-sm-3">Người nhận</dt><dd class="col-sm-9 text-break">@Model.ReceivedByName</dd>
+                <dt class="col-sm-3">Dự án</dt><dd class="col-sm-9 text-break">@Model.DisplayProject</dd>
+                <dt class="col-sm-3">Ngày bàn giao</dt><dd class="col-sm-9">@Model.HandoverDate.ToString("dd/MM/yyyy")</dd>
+                <dt class="col-sm-3">Trạng thái</dt>
+                <dd class="col-sm-9">
+                    @if (Model.Status is { } status) { <span class="badge @status.StatusBadgeClass()">@status.DisplayName()</span> } else { <span class="badge text-bg-secondary">Dữ liệu cũ - chỉ đọc</span> }
+                </dd>
+                @if (!string.IsNullOrWhiteSpace(Model.Notes))
+                {
+                    <dt class="col-sm-3">Ghi chú chung</dt><dd class="col-sm-9 text-break">@Model.Notes</dd>
+                }
+            </dl>
+            @if (Model.Status is null or HandoverStatus.Accepted)
+            {
+                <p class="text-secondary small mt-3 mb-0">Phiếu đã khóa chỉ đọc — dùng Lập biên bản bổ sung nếu cần điều chỉnh.@if (Model.IsLegacy) { <span> Phiếu cũ không hỗ trợ lập bổ sung.</span> }</p>
+            }
+        </div>
     </div>
 </section>
 <section id="scope" class="card mb-3" role="tabpanel" aria-labelledby="scope-tab" data-detail-panel hidden>
@@ -90,18 +99,18 @@
             Filter("wbs", "Liên kết WBS", [new("yes", "Có WBS / Công việc"), new("no", "Chưa gắn WBS")]),
             Filter("quantity", "Số lượng", [new("yes", "Có số lượng"), new("no", "Không có số lượng")])
         }' view-data='new ViewDataDictionary(ViewData) { ["FilterPanel"] = "scope" }' />
-        <table class="table cost-card-table align-middle mb-0"><thead><tr><th>Mô tả hạng mục</th><th>WBS / Công việc</th><th>Số lượng</th></tr></thead><tbody>
-        <tr data-filter-no-data hidden="@(Model.Items.Count != 0 || Model.AssignedTasks.Count != 0)"><td colspan="3" class="text-muted">Không có phạm vi được hiển thị.</td></tr>
-        <tr data-filter-empty hidden><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr>
+        <table class="table cost-card-table align-middle mb-0"><thead><tr><th>Mô tả hạng mục</th><th>WBS / Công việc</th><th>Số lượng</th><th>Ghi chú</th></tr></thead><tbody>
+        <tr data-filter-no-data hidden="@(Model.Items.Count != 0 || Model.AssignedTasks.Count != 0)"><td colspan="4" class="text-muted">Không có phạm vi được hiển thị.</td></tr>
+        <tr data-filter-empty hidden><td colspan="4" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr>
         @foreach (var item in Model.Items)
         {
             <tr data-filter-entry data-filter-wbs="@(item.WorkItemId.HasValue || item.TaskId.HasValue ? "yes" : "no")" data-filter-quantity="@(item.DeliveredQuantity.HasValue ? "yes" : "no")"><td data-label="Mô tả hạng mục" class="text-break">@item.ItemDescription</td><td data-label="WBS / Công việc" class="text-break">
                 @if (item.WorkItemId is { } workItemId) { <span>WBS #@workItemId </span> }
                 @if (item.TaskId is { } taskId) { <span>@(Model.AssignedTasks.FirstOrDefault(task => task.Id == taskId)?.Title ?? $"Công việc #{taskId}")</span> }
                 @if (!item.WorkItemId.HasValue && !item.TaskId.HasValue) { <span>—</span> }
-            </td><td data-label="Số lượng">@(item.DeliveredQuantity?.ToString("N2") ?? "—") @item.Unit</td></tr>
+            </td><td data-label="Số lượng">@(item.DeliveredQuantity?.ToString("N2") ?? "—") @item.Unit</td><td data-label="Ghi chú" class="text-break">@(string.IsNullOrWhiteSpace(item.Notes) ? "—" : item.Notes)</td></tr>
         }
-        @foreach (var task in Model.AssignedTasks) { <tr data-filter-entry data-filter-wbs="yes" data-filter-quantity="no"><td data-label="Mô tả hạng mục">Công việc được giao</td><td data-label="WBS / Công việc" class="text-break">@task.Title</td><td data-label="Số lượng">—</td></tr> }
+        @foreach (var task in Model.AssignedTasks) { <tr data-filter-entry data-filter-wbs="yes" data-filter-quantity="no"><td data-label="Mô tả hạng mục">Công việc được giao</td><td data-label="WBS / Công việc" class="text-break">@task.Title</td><td data-label="Số lượng">—</td><td data-label="Ghi chú">—</td></tr> }
         </tbody></table>
     </div>
 </section>
@@ -144,28 +153,78 @@
             Filter("kind", "Loại mục", [new("document", "Hồ sơ tài liệu"), new("inspection", "Biên bản nghiệm thu")]),
             Filter("role", "Vai trò tài liệu", Model.Documents.Select(x => x.Role).Distinct().OrderBy(x => RoleLabel(x)).Select(x => new TableFilterOption(x, RoleLabel(x))))
         }' view-data='new ViewDataDictionary(ViewData) { ["FilterPanel"] = "documents" }' />
-        <p class="small text-muted">Danh sách chỉ bao gồm tài liệu được phép xem; thông tin nghiệm thu liên kết chưa có trong danh sách này.</p>
-        <table class="table cost-card-table align-middle"><thead><tr><th>Vai trò tài liệu</th><th>Tên tài liệu</th><th>Phiên bản</th></tr></thead><tbody>
-        <tr data-filter-no-data hidden="@(Model.Documents.Count != 0)"><td colspan="3" class="text-muted">Không có hồ sơ được hiển thị.</td></tr>
-        <tr data-filter-empty hidden><td colspan="3" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr>
-        @foreach (var document in Model.Documents) { <tr data-filter-entry data-filter-kind="document" data-filter-role="@document.Role"><td data-label="Vai trò tài liệu">@RoleLabel(document.Role)</td><td data-label="Tên tài liệu" class="text-break">@(string.IsNullOrWhiteSpace(document.Title) ? $"Tài liệu #{document.DocumentId}" : document.Title)</td><td data-label="Phiên bản">@(document.VersionNumber?.ToString() ?? $"ID {document.VersionId}")</td></tr> }
+        <p class="small text-muted">Danh sách chỉ bao gồm tài liệu và nghiệm thu bạn được phép xem.</p>
+        <div class="table-responsive">
+        <table class="table cost-card-table align-middle"><thead><tr><th>Loại / Vai trò</th><th>Tài liệu / Nghiệm thu</th><th>Phiên bản / Ngày xác nhận</th><th>Thao tác</th></tr></thead><tbody>
+        <tr data-filter-no-data hidden="@(Model.Documents.Count != 0 || Model.Inspections.Count != 0)"><td colspan="4" class="text-muted">Không có hồ sơ được hiển thị.</td></tr>
+        <tr data-filter-empty hidden><td colspan="4" class="text-muted">Không tìm thấy dữ liệu phù hợp với bộ lọc.</td></tr>
+        @foreach (var document in Model.Documents)
+        {
+            <tr data-filter-entry data-filter-kind="document" data-filter-role="@document.Role">
+                <td data-label="Loại / Vai trò">@RoleLabel(document.Role)</td>
+                <td data-label="Tài liệu / Nghiệm thu" class="text-break">@(string.IsNullOrWhiteSpace(document.Title) ? $"Tài liệu #{document.DocumentId}" : document.Title)</td>
+                <td data-label="Phiên bản / Ngày xác nhận">@(document.VersionNumber?.ToString() ?? $"ID {document.VersionId}")</td>
+                <td data-label="Thao tác">
+                    @if (document.VersionNumber.HasValue)
+                    {
+                        <a asp-controller="Documents" asp-action="Download" asp-route-id="@document.DocumentId" asp-route-version="@document.VersionNumber" class="btn btn-primary btn-sm text-white text-nowrap w-auto">Tải</a>
+                    }
+                </td>
+            </tr>
+        }
+        @foreach (var inspection in Model.Inspections)
+        {
+            <tr data-filter-entry data-filter-kind="inspection" data-filter-role="">
+                <td data-label="Loại / Vai trò">Nghiệm thu</td>
+                <td data-label="Tài liệu / Nghiệm thu" class="text-break">@(string.IsNullOrWhiteSpace(inspection.Code) ? $"Nghiệm thu #{inspection.Id}" : inspection.Code) — @inspection.TaskTitle</td>
+                <td data-label="Phiên bản / Ngày xác nhận">@QualityTime.Display(inspection.AcceptedAt)</td>
+                <td data-label="Thao tác"><a asp-controller="Quality" asp-action="Details" asp-route-kind="Inspection" asp-route-id="@inspection.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#documents")" class="btn btn-primary btn-sm text-white text-nowrap w-auto">Chi tiết</a></td>
+            </tr>
+        }
         </tbody></table>
+        </div>
         @if (Model.CanAttach)
         {
             <h3 class="h6 mt-4">Liên kết hồ sơ đã phê duyệt</h3>
             <form asp-action="LinkDocument" asp-route-id="@Model.Id" asp-fragment="documents" method="post" data-handover-form data-detail-form class="row g-2 align-items-end">
                 <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
-                <div class="col-12 col-md-4 col-lg-3"><label for="versionId" class="form-label">ID phiên bản tài liệu</label><input id="versionId" name="versionId" type="number" min="1" required class="form-control" /></div>
+                <div class="col-12 col-md-4 col-lg-3">
+                    <label for="versionId" class="form-label">Phiên bản tài liệu</label>
+                    <select id="versionId" name="versionId" class="form-select" required disabled="@(Model.AvailableDocuments.Count == 0)">
+                        @if (Model.AvailableDocuments.Count == 0) { <option value="">-- Không có mục khả dụng --</option> }
+                        else
+                        {
+                            <option value="">-- Chọn phiên bản tài liệu --</option>
+                            @foreach (var document in Model.AvailableDocuments)
+                            {
+                                <option value="@document.Id">@document.Code — @document.Title (v@(document.VersionNumber) - @document.FileName)</option>
+                            }
+                        }
+                    </select>
+                </div>
                 <div class="col-12 col-md-4 col-lg-3"><label for="documentRole" class="form-label">Vai trò</label><select id="documentRole" name="role" class="form-select">@foreach (var role in Task12Rules.DocumentRoles) { <option value="@role">@RoleLabel(role)</option> }</select></div>
                 <div class="col-12 col-md-4 col-lg-3"><label for="documentReason" class="form-label">Lý do ngoại lệ của quản trị viên</label><input id="documentReason" name="Reason" maxlength="1000" class="form-control" /></div>
-                <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto">Liên kết</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
+                <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto" disabled="@(Model.AvailableDocuments.Count == 0)">Liên kết</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
             </form>
             <h3 class="h6 mt-4">Liên kết nghiệm thu</h3>
             <form asp-action="LinkInspection" asp-route-id="@Model.Id" asp-fragment="documents" method="post" data-handover-form data-detail-form class="row g-2 align-items-end">
                 <input name="RowVersion" value="@Model.RowVersion" type="hidden" />
-                <div class="col-12 col-md-4 col-lg-3"><label for="inspectionId" class="form-label">ID nghiệm thu</label><input id="inspectionId" name="inspectionId" type="number" min="1" required class="form-control" /></div>
+                <div class="col-12 col-md-4 col-lg-3">
+                    <label for="inspectionId" class="form-label">Nghiệm thu</label>
+                    <select id="inspectionId" name="inspectionId" class="form-select" required disabled="@(Model.AvailableInspections.Count == 0)">
+                        @if (Model.AvailableInspections.Count == 0) { <option value="">-- Không có mục khả dụng --</option> }
+                        else
+                        {
+                            <option value="">-- Chọn nghiệm thu --</option>
+                            @foreach (var inspection in Model.AvailableInspections)
+                            {
+                                <option value="@inspection.Id">@(string.IsNullOrWhiteSpace(inspection.Code) ? $"Nghiệm thu #{inspection.Id}" : inspection.Code) — @inspection.TaskTitle (@QualityTime.Display(inspection.AcceptedAt))</option>
+                            }
+                        }
+                    </select>
+                </div>
                 <div class="col-12 col-md-4 col-lg-3"><label for="inspectionReason" class="form-label">Lý do ngoại lệ của quản trị viên</label><input id="inspectionReason" name="Reason" maxlength="1000" class="form-control" /></div>
-                <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto">Liên kết nghiệm thu</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
+                <div class="col-auto d-flex flex-wrap gap-2"><button class="btn btn-primary text-white w-auto" disabled="@(Model.AvailableInspections.Count == 0)">Liên kết nghiệm thu</button><button type="reset" class="btn btn-secondary text-white w-auto">Hủy</button></div>
             </form>
         }
     </div>

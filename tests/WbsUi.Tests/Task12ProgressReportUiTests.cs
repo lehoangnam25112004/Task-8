@@ -1,3 +1,4 @@
+using ClosedXML.Excel;
 using ConstructionProjectManagement.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -63,6 +64,7 @@ public sealed class Task12ProgressReportUiTests(WbsUiFixture fixture) : IClassFi
         await date.FillAsync("2026-03-04");
         await page.Locator("#cancelled-tasks button[type=submit]").ClickAsync();
         await page.WaitForURLAsync(url => url.Contains("EndDate=2026-03-04") && url.EndsWith("#cancelled-tasks"));
+        Assert.Contains("endDate=2026-03-04", await page.GetByRole(AriaRole.Link, new() { Name = "Xuất XLSX" }).GetAttributeAsync("href"), StringComparison.OrdinalIgnoreCase);
         var search = page.Locator("#table-search-cancelledPage");
         await search.FillAsync(marker);
         await search.PressAsync("Enter");
@@ -235,11 +237,45 @@ public sealed class Task12ProgressReportUiTests(WbsUiFixture fixture) : IClassFi
                 Assert.Equal(role != RoleNames.MaterialsStaff, html.Contains(assignedName));
                 Assert.Equal(role != RoleNames.Worker, html.Contains(materialName));
                 Assert.Equal(role is not (RoleNames.Worker or RoleNames.MaterialsStaff), html.Contains(generalName));
+                Assert.Equal(role != RoleNames.Worker, html.Contains("Xuất XLSX"));
+                Assert.Equal(role != RoleNames.Worker, html.Contains("Xuất PDF"));
+            }
+            foreach (var format in new[] { "xlsx", "pdf" })
+            {
+                var download = await context.APIRequest.GetAsync(
+                    $"{fixture.BaseUrl}/ProgressReport/Download?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&format={format}",
+                    new() { MaxRedirects = 0 });
+                Assert.Equal(role is RoleNames.ClientRepresentative or RoleNames.Worker ? 404 : 200, download.Status);
+                if (download.Status != 200) continue;
+                Assert.Contains("tien-do-hien-hanh-", download.Headers["content-disposition"]);
+                var body = await download.BodyAsync();
+                if (format == "pdf") Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(body, 0, 5));
+                else
+                {
+                    using var workbook = new XLWorkbook(new MemoryStream(body));
+                    var titles = workbook.Worksheet("Tien do").Column(3).CellsUsed().Select(cell => cell.GetString()).ToArray();
+                    Assert.Equal(role != RoleNames.MaterialsStaff, titles.Contains(assignedName));
+                    Assert.Contains(materialName, titles);
+                    Assert.Equal(role != RoleNames.MaterialsStaff, titles.Contains(generalName));
+                }
             }
             var outside = await context.APIRequest.GetAsync(
                 $"{fixture.BaseUrl}/ProgressReport?ProjectId={fixture.OutsideId}&StartDate=2026-03-01&EndDate=2026-03-03",
                 new() { MaxRedirects = 0 });
             Assert.Equal(role == RoleNames.Admin ? 200 : role == RoleNames.ClientRepresentative ? 302 : 404, outside.Status);
+            var outsideDownload = await context.APIRequest.GetAsync(
+                $"{fixture.BaseUrl}/ProgressReport/Download?ProjectId={fixture.OutsideId}&StartDate=2026-03-01&EndDate=2026-03-03&format=xlsx",
+                new() { MaxRedirects = 0 });
+            Assert.Equal(role == RoleNames.Admin ? 200 : 404, outsideDownload.Status);
+            if (role == RoleNames.ProjectManager)
+            {
+                var invalid = await context.APIRequest.GetAsync(
+                    $"{fixture.BaseUrl}/ProgressReport/Download?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&format=csv");
+                Assert.Equal(400, invalid.Status);
+                var invalidPeriod = await context.APIRequest.GetAsync(
+                    $"{fixture.BaseUrl}/ProgressReport/Download?ProjectId={fixture.ActiveId}&StartDate=2026-03-03&EndDate=2026-03-01&format=xlsx");
+                Assert.Equal(400, invalidPeriod.Status);
+            }
         }
         await using var hybridContext = await fixture.Browser.NewContextAsync();
         await fixture.LoginAsync(hybridContext, "Mismatch");

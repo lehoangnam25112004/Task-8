@@ -19,6 +19,12 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
         return await GetCoreAsync(id, access, userId, ct);
     }
 
+    public async Task<(HandoverReadViewModel? Data, string? Error)> GetDetailsAsync(int id, string userId, CancellationToken ct = default)
+    {
+        var access = await Task12Access.LoadAsync(db, userId, ct);
+        return await GetCoreAsync(id, access, userId, ct, includeLinkOptions: true);
+    }
+
     internal async Task<(HandoverReadViewModel? Data, string? Error)> GetForReportAsync(
         int id, Task12Access access, CancellationToken ct)
     {
@@ -27,7 +33,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
     }
 
     private async Task<(HandoverReadViewModel? Data, string? Error)> GetCoreAsync(
-        int id, Task12Access? access, string userId, CancellationToken ct)
+        int id, Task12Access? access, string userId, CancellationToken ct, bool includeLinkOptions = false)
     {
         var entry = await LoadAsync(id, ct);
         if (entry is null || access is null || !await CanViewAsync(entry, access, ct))
@@ -55,6 +61,37 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
                         Title = link.ProjectDocument.Title, VersionNumber = version.VersionNumber
                     });
             }
+        var linkedInspectionIds = entry.Inspections.Select(link => link.InspectionRequestId).ToArray();
+        var inspections = linkedInspectionIds.Length == 0 ? [] :
+            await QualityAccess.ForScope(access.Scope).Inspections(db.InspectionRequests.AsNoTracking())
+                .Where(item => linkedInspectionIds.Contains(item.Id) && item.ProjectId == entry.ProjectId &&
+                    taskIds.Contains(item.TaskId) && item.Result == InspectionResult.Passed && item.AcceptedAt.HasValue)
+                .OrderBy(item => item.InspectionCode).ThenBy(item => item.Id)
+                .Select(item => new HandoverInspectionReference(item.Id, item.InspectionCode, item.Task.Title, item.AcceptedAt))
+                .ToListAsync(ct);
+        var canAttach = mutable && CanAttach(entry, access);
+        var availableDocuments = new List<HandoverDocumentOption>();
+        var availableInspections = new List<HandoverInspectionReference>();
+        if (includeLinkOptions && canAttach)
+        {
+            var linkedVersionIds = entry.Documents.Select(link => link.DocumentVersionId).ToArray();
+            var candidates = await db.DocumentVersions.AsNoTracking()
+                .Where(version => version.Document.ProjectId == entry.ProjectId &&
+                    version.ApprovalStatus == DocumentApprovalStatus.Approved && !linkedVersionIds.Contains(version.Id))
+                .OrderBy(version => version.Document.DocumentCode).ThenBy(version => version.VersionNumber)
+                .Select(version => new HandoverDocumentOption(version.Id, version.DocumentId,
+                    version.Document.DocumentCode, version.Document.Title, version.VersionNumber, version.OriginalFileName))
+                .ToListAsync(ct);
+            foreach (var group in candidates.GroupBy(item => item.DocumentId))
+                if (await costs.VisibleVersionAsync(group.First().Id, entry.ProjectId, access, ct) is not null)
+                    availableDocuments.AddRange(group);
+            availableInspections = await QualityAccess.ForScope(access.Scope).Inspections(db.InspectionRequests.AsNoTracking())
+                .Where(item => item.ProjectId == entry.ProjectId && taskIds.Contains(item.TaskId) &&
+                    item.Result == InspectionResult.Passed && item.AcceptedAt.HasValue && !linkedInspectionIds.Contains(item.Id))
+                .OrderBy(item => item.InspectionCode).ThenBy(item => item.Id)
+                .Select(item => new HandoverInspectionReference(item.Id, item.InspectionCode, item.Task.Title, item.AcceptedAt))
+                .ToListAsync(ct);
+        }
         return (new HandoverReadViewModel
         {
             Id = entry.Id, ProjectId = entry.ProjectId, ProjectCode = entry.Project.ProjectCode,
@@ -66,7 +103,7 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
             SupplementOfHandoverId = entry.SupplementOfHandoverId, RowVersion = entry.RowVersion,
             CanEdit = editable && CanEdit(entry, access),
             CanSubmit = editable && entry.Status == HandoverStatus.Draft && CanEdit(entry, access) && access.CanCreateHandover(entry.HandoverType),
-            CanAccept = access.CanAccept(entry), CanAttach = mutable && CanAttach(entry, access),
+            CanAccept = access.CanAccept(entry), CanAttach = canAttach,
             CanPrint = (entry.Status == HandoverStatus.Accepted || entry.Status is null && entry.IsConfirmed) && full,
             CanSupplement = access.CanWrite(entry.ProjectId) && entry.Status == HandoverStatus.Accepted &&
                 !entry.SupplementOfHandoverId.HasValue && access.CanCreateHandover(entry.HandoverType),
@@ -81,6 +118,9 @@ public sealed class ProjectHandoverService(ApplicationDbContext db, ProjectCostS
                     x.IsMandatory, x.CheckStatus, x.EvidenceNote, x.RequiredDocumentRole, mutable && access.CanCheck(x.Domain))).ToList(),
             AssignedTasks = scope.Tasks.Where(x => assigned.Contains(x.Id)).Select(x => new Task12TaskReference(x.Id, x.Title)).ToList(),
             Documents = documents,
+            Inspections = inspections,
+            AvailableDocuments = availableDocuments,
+            AvailableInspections = availableInspections,
             History = full ? entry.History.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(x =>
                 new HandoverHistoryReadViewModel(x.ActionType, x.FromStatus, x.ToStatus, x.ActorNameSnapshot, x.CreatedAt, x.Reason)).ToList() : []
         }, null);

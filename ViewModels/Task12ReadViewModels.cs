@@ -85,6 +85,8 @@ public sealed record Task12DocumentReference(int DocumentId, int VersionId, stri
     public int? VersionNumber { get; init; }
 }
 public sealed record Task12TaskReference(int Id, string Title);
+public sealed record HandoverInspectionReference(int Id, string? Code, string TaskTitle, DateTime? AcceptedAt);
+public sealed record HandoverDocumentOption(int Id, int DocumentId, string Code, string Title, int VersionNumber, string FileName);
 public sealed record HandoverHistoryReadViewModel(string Action, string? FromStatus, string? ToStatus,
     string ActorName, DateTime CreatedAt, string? Reason);
 public sealed record HandoverChecklistReadViewModel(int Id, string Title, ChecklistDomain Domain, bool IsMandatory,
@@ -122,5 +124,8 @@ public sealed class HandoverReadViewModel
     public List<HandoverChecklistReadViewModel> Checklist { get; init; } = [];
     public List<Task12TaskReference> AssignedTasks { get; init; } = [];
     public List<Task12DocumentReference> Documents { get; init; } = [];
+    public List<HandoverInspectionReference> Inspections { get; init; } = [];
+    public List<HandoverDocumentOption> AvailableDocuments { get; init; } = [];
+    public List<HandoverInspectionReference> AvailableInspections { get; init; } = [];
     public List<HandoverHistoryReadViewModel> History { get; init; } = [];
 }

@@ -2,6 +2,7 @@
 @using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Báo cáo chi phí dự án";
+    ViewData["HideModuleTabs"] = true;
     var report = ViewBag.Report as CostReportViewModel;
 }
 @if (report is not null)
@@ -18,8 +19,15 @@
     html[data-detail-other-initial] [data-detail-default] { display: none; }
 </style>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h3">Chi tiết báo cáo chi phí dự án</h1>
-    <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+    <h1 class="h3 mb-0 text-break" style="flex: 1 1 12rem; min-width: 0">Chi tiết báo cáo chi phí dự án</h1>
+    <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 ms-auto">
+        @if (report is not null)
+        {
+            <a asp-action="DownloadMaintenance" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="xlsx" class="btn btn-success text-white text-nowrap w-auto" data-detail-show-for="cost-maintenance-panel" hidden>Xuất bảo trì XLSX</a>
+            <a asp-action="DownloadMaintenance" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="pdf" class="btn btn-danger text-white text-nowrap w-auto" data-detail-show-for="cost-maintenance-panel" hidden>Xuất bảo trì PDF</a>
+        }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto" }' />
+    </div>
 </div>
 <div asp-validation-summary="All" class="text-danger"></div>
 @if (report is not null)
@@ -37,21 +45,25 @@
     </ul>
     <section id="cost-summary-panel" role="tabpanel" aria-labelledby="cost-summary-tab" data-detail-fragment="cost-summary" data-detail-panel data-detail-default>
     <h2 class="h5">Thông tin tổng hợp</h2>
-    <div id="cost-report-summary">
-        <p class="text-break">Dự án: @report.ProjectCode</p>
-        <p>Kỳ báo cáo (UTC+07): @Model.StartDate.ToString("dd/MM/yyyy") đến hết @Model.EndDate.ToString("dd/MM/yyyy")</p>
-        <p>Tiền tệ: @report.CurrencyCode</p>
-        <p>Trạng thái hiện tại tại thời điểm truy xuất UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss"); không tái dựng trạng thái cuối kỳ.</p>
-        <p>Chi phí ghi nhận trong kỳ: @report.RecordedInPeriod.ToString("N2")</p>
-        <p>Chi phí xác nhận trong kỳ: @report.ConfirmedInPeriod.ToString("N2")</p>
-        <p>Chi phí xác nhận lũy kế đến hết kỳ: @report.ConfirmedToCutoff.ToString("N2")</p>
-        @if (report.Baseline.HasValue)
-        {
-            <p>Dự toán phiên bản @report.BaselineVersion: @report.Baseline.Value.ToString("N2")</p>
-            <p>Chênh lệch: @report.Variance?.ToString("N2")</p>
-            <p>Tỷ lệ: @(report.VariancePercent?.ToString("N2") ?? "Không xác định")</p>
-        }
-        else { <p>Chưa có dự toán được phê duyệt tại cutoff; chênh lệch không xác định.</p> }
+    <div id="cost-report-summary" class="card">
+        <div class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-3">Dự án</dt><dd class="col-sm-9 text-break">@report.ProjectCode</dd>
+                <dt class="col-sm-3">Kỳ báo cáo (UTC+07)</dt><dd class="col-sm-9">@Model.StartDate.ToString("dd/MM/yyyy") đến hết @Model.EndDate.ToString("dd/MM/yyyy")</dd>
+                <dt class="col-sm-3">Tiền tệ</dt><dd class="col-sm-9">@report.CurrencyCode</dd>
+                <dt class="col-sm-3">Trạng thái hiện tại</dt><dd class="col-sm-9">tại thời điểm truy xuất UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss"); không tái dựng trạng thái cuối kỳ.</dd>
+                <dt class="col-sm-3">Chi phí ghi nhận trong kỳ</dt><dd class="col-sm-9">@report.RecordedInPeriod.ToString("N2")</dd>
+                <dt class="col-sm-3">Chi phí xác nhận trong kỳ</dt><dd class="col-sm-9">@report.ConfirmedInPeriod.ToString("N2")</dd>
+                <dt class="col-sm-3">Chi phí xác nhận lũy kế đến hết kỳ</dt><dd class="col-sm-9">@report.ConfirmedToCutoff.ToString("N2")</dd>
+                @if (report.Baseline.HasValue)
+                {
+                    <dt class="col-sm-3">Dự toán phiên bản @report.BaselineVersion</dt><dd class="col-sm-9">@report.Baseline.Value.ToString("N2")</dd>
+                    <dt class="col-sm-3">Chênh lệch</dt><dd class="col-sm-9">@report.Variance?.ToString("N2")</dd>
+                    <dt class="col-sm-3">Tỷ lệ</dt><dd class="col-sm-9">@(report.VariancePercent?.ToString("N2") ?? "Không xác định")</dd>
+                }
+                else { <dt class="col-sm-3">Dự toán</dt><dd class="col-sm-9">Chưa có dự toán được phê duyệt tại cutoff; chênh lệch không xác định.</dd> }
+            </dl>
+        </div>
     </div>
     </section>
     <section id="cost-categories-panel" role="tabpanel" aria-labelledby="cost-categories-tab" data-detail-fragment="cost-categories" data-detail-panel hidden>
@@ -77,13 +89,7 @@
         <div class="cost-pagination"><partial name="_TablePagination" model="workItems.Pagination" /></div>
     </section>
     <section id="cost-maintenance-panel" role="tabpanel" aria-labelledby="cost-maintenance-tab" data-detail-fragment="cost-maintenance" data-detail-panel hidden>
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <h2 class="h5 mb-0">Chi phí bảo trì tham chiếu trong kỳ</h2>
-            <div class="d-flex align-items-center gap-2 flex-nowrap ms-auto">
-                <a asp-action="DownloadMaintenance" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="xlsx" class="btn btn-success text-white w-auto text-nowrap">Xuất bảo trì XLSX</a>
-                <a asp-action="DownloadMaintenance" asp-route-projectId="@Model.ProjectId" asp-route-startDate="@Model.StartDate.ToString("yyyy-MM-dd")" asp-route-endDate="@Model.EndDate.ToString("yyyy-MM-dd")" asp-route-format="pdf" class="btn btn-danger text-white w-auto text-nowrap">Xuất bảo trì PDF</a>
-            </div>
-        </div>
+        <h2 class="h5 mb-3">Chi phí bảo trì tham chiếu trong kỳ</h2>
         <partial name="_TableSearchBar" model="maintenance.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true }' />
         <table class="table cost-list-table cost-card-table cost-report-table"><thead><tr><th>Ngày thực hiện</th><th>Thiết bị</th><th>Loại bảo trì</th><th>Chi phí tham chiếu</th></tr></thead><tbody>
         @if (maintenance.Items.Count == 0) { <tr><td colspan="4" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr> }

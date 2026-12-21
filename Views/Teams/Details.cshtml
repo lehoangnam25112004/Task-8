@@ -2,6 +2,7 @@
 @using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Đội thi công";
+    ViewData["HideModuleTabs"] = true;
     var teams = Model.TeamPage;
     var pagination = new TableSearchPaginationViewModel
     {

@@ -36,6 +36,43 @@ public static class MaterialAuditPresentation
         _ => Helpers.UiDisplay.Action(value)
     };
 
+    public static string JoinSentences(IEnumerable<string> parts) =>
+        string.Join(" ", parts.Select(part =>
+        {
+            var sentence = part.TrimEnd();
+            return sentence.EndsWith('.') || sentence.EndsWith('!') || sentence.EndsWith('?') || sentence.EndsWith('…')
+                ? sentence : sentence + ".";
+        }));
+
+    public static IReadOnlyList<int> ReferencedMaterialIds(string action, string? detail)
+    {
+        var linesName = action switch
+        {
+            "CreateRequest" or "UpdateRequest" => "Items",
+            "IssueRequest" => "Lines",
+            _ => null
+        };
+        if (linesName is null || string.IsNullOrWhiteSpace(detail)) return [];
+        try
+        {
+            using var document = JsonDocument.Parse(detail);
+            var lines = Property(Property(document.RootElement, "NewValue"), linesName);
+            if (lines.ValueKind != JsonValueKind.Array) return [];
+            var ids = new List<int>();
+            foreach (var line in lines.EnumerateArray())
+            {
+                var id = Property(line, "MaterialId");
+                if (id.ValueKind == JsonValueKind.Number && id.TryGetInt32(out var value) && value > 0)
+                    ids.Add(value);
+            }
+            return ids.Distinct().ToArray();
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
     public static string Summarize(string action, string detail)
     {
         try
@@ -102,7 +139,7 @@ public static class MaterialAuditPresentation
                     }
                     break;
             }
-            return parts.Count == 0 ? "Không có thông tin tóm tắt; xem nội dung gốc." : string.Join(". ", parts) + ".";
+            return parts.Count == 0 ? "Không có thông tin tóm tắt; xem nội dung gốc." : JoinSentences(parts);
         }
         catch (JsonException)
         {

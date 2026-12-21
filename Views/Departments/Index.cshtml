@@ -1,8 +1,10 @@
 @model ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.Department>
 @{ ViewData["Title"] = "Phòng ban"; }
-<h1 class="h3">Phòng ban</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">Phòng ban</h1>
+    <a asp-action="Create" class="btn btn-success">Tạo phòng ban</a>
+</div>
 <partial name="_HrMessages" />
-<a asp-action="Create" class="btn btn-success mb-3">Tạo phòng ban</a>
 <partial name="_TableSearchBar" model="Model.Pagination" />
 <table id="departments" class="table">
     <thead><tr><th>Mã</th><th>Tên</th><th>Mô tả</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>

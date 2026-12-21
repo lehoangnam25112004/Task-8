@@ -90,6 +90,13 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
         var actors = await db.Users.AsNoTracking().Where(user => actorIds.Contains(user.Id))
             .Select(user => new { user.Id, user.FullName, user.UserName, user.Email })
             .ToListAsync(cancellationToken);
+        var requestMaterials = auditLogs.Where(item => item.EntityType == "MaterialRequest")
+            .ToDictionary(item => item.Id, item => MaterialAuditPresentation.ReferencedMaterialIds(item.Action, item.Detail));
+        var materialIds = auditLogs.Where(item => item.EntityType == "Material").Select(item => item.EntityId)
+            .Concat(requestMaterials.Values.SelectMany(item => item)).Distinct().ToArray();
+        var auditMaterials = await db.Materials.AsNoTracking().Where(item => materialIds.Contains(item.Id))
+            .Select(item => new { item.Id, item.MaterialCode, item.Name }).ToListAsync(cancellationToken);
+        var materialNames = auditMaterials.ToDictionary(item => item.Id, item => $"{item.MaterialCode} — {item.Name}");
         return new MaterialHistoryViewModel
         {
             Transactions = await db.MaterialTransactions.AsNoTracking().Include(item => item.Material)
@@ -97,7 +104,10 @@ public sealed class MaterialService(ApplicationDbContext db) : IMaterialService
                 .Where(item => ids.Contains(item.ProjectId)).OrderByDescending(item => item.Id).ToListAsync(cancellationToken),
             AuditLogs = auditLogs,
             AuditActorNames = actors.ToDictionary(user => user.Id,
-                user => MaterialAuditPresentation.ActorName(user.FullName, user.UserName, user.Email, user.Id))
+                user => MaterialAuditPresentation.ActorName(user.FullName, user.UserName, user.Email, user.Id)),
+            AuditMaterialNames = materialNames,
+            AuditRequestMaterialNames = requestMaterials.ToDictionary(item => item.Key,
+                item => string.Join(", ", item.Value.Where(materialNames.ContainsKey).Select(id => materialNames[id])))
         };
     }
 

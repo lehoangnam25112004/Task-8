@@ -9,6 +9,234 @@ namespace WbsUi.Tests;
 public sealed class NavigationUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
+    public async Task DocumentCreate_FilePickersPreserveDynamicRowsValidationAndUploads()
+    {
+        int categoryId;
+        await using (var db = fixture.OpenDb())
+        {
+            var category = await db.DocumentCategories.SingleOrDefaultAsync(item => item.Code == "Other");
+            if (category is null)
+            {
+                category = new DocumentCategory { Code = "Other", Name = "Khác" };
+                db.DocumentCategories.Add(category);
+                await db.SaveChangesAsync();
+            }
+            categoryId = category.Id;
+        }
+
+        var marker = "DOC-CREATE-" + Guid.NewGuid().ToString("N")[..8];
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.ProjectManager);
+        await page.GotoAsync($"{fixture.BaseUrl}/Documents/Create");
+        var header = page.GetByRole(AriaRole.Heading, new() { Name = "Tạo tài liệu", Exact = true }).Locator("..");
+        Assert.Equal(0, await header.Locator("a, button").CountAsync());
+        Assert.Equal(0, await page.Locator("main").GetByRole(AriaRole.Link, new() { Name = "Hợp đồng", Exact = true }).CountAsync());
+        Assert.Equal(0, await page.Locator("main").GetByRole(AriaRole.Link, new() { Name = "Tài liệu", Exact = true }).CountAsync());
+        Assert.Equal(0, await page.Locator("main [class*='btn-outline-']").CountAsync());
+        Assert.True(await page.Locator("form[action$='/Documents/Create'] input[name='__RequestVerificationToken']").CountAsync() > 0);
+        await page.Locator("#projectId").SelectOptionAsync(fixture.ActiveId.ToString());
+        var rows = page.Locator("#fileRows .document-file-row");
+        var first = rows.Nth(0);
+        await Assertions.Expect(first.Locator("[data-file-picker]")).ToBeVisibleAsync();
+        Assert.Equal("Chưa chọn tệp", await first.Locator("[data-file-status]").InnerTextAsync());
+        Assert.Equal("Files[0].File", await first.Locator("input[type=file]").GetAttributeAsync("name"));
+        await first.Locator("input[name$='.Title']").FillAsync(marker + "-1");
+        await first.Locator("select[name$='.CategoryId']").SelectOptionAsync(categoryId.ToString());
+        var submit = page.GetByRole(AriaRole.Button, new() { Name = "Tạo tài liệu", Exact = true });
+        await submit.ClickAsync();
+        await Assertions.Expect(first.Locator("[data-valmsg-for='Files[0].File']")).ToContainTextAsync("Vui lòng chọn tệp");
+        Assert.Equal($"{fixture.BaseUrl}/Documents/Create", page.Url);
+        Assert.True(await first.Locator("[data-file-button]").EvaluateAsync<bool>("el => document.activeElement === el"));
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => first.Locator("[data-file-button]").ClickAsync());
+        var longName = new string('a', 150) + ".pdf";
+        await chooser.SetFilesAsync(new FilePayload
+        {
+            Name = longName, MimeType = "application/pdf",
+            Buffer = System.Text.Encoding.UTF8.GetBytes("%PDF-1.4\nFirst")
+        });
+        Assert.Equal(longName, await first.Locator("[data-file-status]").InnerTextAsync());
+        Assert.Equal(longName, await first.Locator("[data-file-status]").GetAttributeAsync("title"));
+        await Assertions.Expect(first.Locator("[data-valmsg-for='Files[0].File']")).ToBeEmptyAsync();
+        foreach (var width in new[] { 375, 768, 1366 })
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            Assert.True(await first.Locator("[data-file-picker]").EvaluateAsync<bool>(@"picker => {
+                const button = picker.querySelector('button').getBoundingClientRect();
+                const box = picker.querySelector('.form-control').getBoundingClientRect();
+                const text = picker.querySelector('[data-file-status]');
+                const title = picker.closest('.document-file-row').querySelector('input[type=text]').getBoundingClientRect();
+                return Math.abs(button.top - box.top) < 1 && button.right <= box.left &&
+                    Math.abs(box.height - title.height) < 1 &&
+                    box.right <= innerWidth && text.scrollWidth > text.clientWidth &&
+                    getComputedStyle(text).textOverflow === 'ellipsis';
+            }"));
+        }
+        await page.Locator("#addFileRow").ClickAsync();
+        var second = rows.Nth(1);
+        Assert.Equal("Files[1].File", await second.Locator("input[type=file]").GetAttributeAsync("name"));
+        Assert.Equal("Chưa chọn tệp", await second.Locator("[data-file-status]").InnerTextAsync());
+        await second.Locator("input[name$='.Title']").FillAsync(marker + "-2");
+        await second.Locator("select[name$='.CategoryId']").SelectOptionAsync(categoryId.ToString());
+        await submit.ClickAsync();
+        await Assertions.Expect(second.Locator("[data-valmsg-for='Files[1].File']")).ToContainTextAsync("Vui lòng");
+        Assert.Equal($"{fixture.BaseUrl}/Documents/Create", page.Url);
+        Assert.True(await second.Locator("[data-file-button]").EvaluateAsync<bool>("el => document.activeElement === el"));
+        await second.Locator("input[type=file]").SetInputFilesAsync(new FilePayload
+        {
+            Name = "second.pdf", MimeType = "application/pdf",
+            Buffer = System.Text.Encoding.UTF8.GetBytes("%PDF-1.4\nSecond")
+        });
+        Assert.Equal("second.pdf", await second.Locator("[data-file-status]").InnerTextAsync());
+        await Assertions.Expect(second.Locator("[data-valmsg-for='Files[1].File']")).ToBeEmptyAsync();
+        await page.Locator("#addFileRow").ClickAsync();
+        await rows.Nth(2).GetByRole(AriaRole.Button, new() { Name = "Bỏ tệp" }).ClickAsync();
+        Assert.Equal(2, await rows.CountAsync());
+        Assert.Equal(longName, await first.Locator("[data-file-status]").InnerTextAsync());
+        await submit.ClickAsync();
+        await page.WaitForURLAsync("**/Documents/Details/*");
+        await using var verify = fixture.OpenDb();
+        var documents = await verify.ProjectDocuments.Where(item => item.Title.StartsWith(marker))
+            .OrderBy(item => item.Title).ToListAsync();
+        Assert.Equal(2, documents.Count);
+        Assert.Equal(longName, documents[0].FileName);
+        Assert.Equal("second.pdf", documents[1].FileName);
+    }
+
+    [Fact]
+    public async Task DocumentEdit_TabsPreserveFormsUploadAndLockRelease()
+    {
+        int documentId;
+        var marker = "DOC-EDIT-" + Guid.NewGuid().ToString("N")[..8];
+        await using (var db = fixture.OpenDb())
+        {
+            var user = await db.Users.SingleAsync(item => item.Email == fixture.Emails[RoleNames.ProjectManager]);
+            var category = await db.DocumentCategories.SingleOrDefaultAsync(item => item.Code == "Other")
+                ?? new DocumentCategory { Code = "Other", Name = "Khác" };
+            var document = new ProjectDocument
+            {
+                ProjectId = fixture.ActiveId, DocumentCode = marker, Title = marker, Category = "Other",
+                CategoryEntity = category, FileName = "original.pdf", StoredFileName = "original.pdf",
+                ContentType = "application/pdf", UploadedById = user.Id, CreatedByUserId = user.Id,
+                Versions = [new DocumentVersion
+                {
+                    VersionNumber = 1, IsCurrent = true, OriginalFileName = "original.pdf",
+                    StoredFileName = "original.pdf", RelativeStoragePath = "Documents/original.pdf",
+                    ContentType = "application/pdf", FileExtension = ".pdf",
+                    UploadedById = user.Id, CreatedByUserId = user.Id
+                }]
+            };
+            db.ProjectDocuments.Add(document);
+            await db.SaveChangesAsync();
+            documentId = document.Id;
+        }
+
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.ProjectManager);
+        var editUrl = $"{fixture.BaseUrl}/Documents/Edit/{documentId}";
+        await page.GotoAsync(editUrl);
+        Assert.Equal(0, await page.Locator("main").GetByRole(AriaRole.Link, new() { Name = "Hợp đồng", Exact = true }).CountAsync());
+        Assert.Equal(0, await page.Locator("main").GetByRole(AriaRole.Link, new() { Name = "Tài liệu", Exact = true }).CountAsync());
+        Assert.Equal($"/Documents/Details/{documentId}", await page.GetByRole(AriaRole.Link, new() { Name = "Quay lại", Exact = true }).GetAttributeAsync("href"));
+        Assert.Contains("Khóa chỉnh sửa của bạn có hiệu lực đến", await page.Locator("main").InnerTextAsync());
+        foreach (var form in new[] { "#document-metadata-form", "#document-version-form", "form[action$='/Documents/ReleaseLock']" })
+            Assert.True(await page.Locator(form + " input[name='__RequestVerificationToken']").CountAsync() > 0);
+        Assert.Equal(0, await page.Locator("main [class*='btn-outline-']").CountAsync());
+        var header = page.GetByRole(AriaRole.Heading, new() { Name = "Cập nhật tài liệu", Exact = true }).Locator("..");
+        Assert.Equal(1, await header.Locator("a, button").CountAsync());
+        Assert.Equal("Quay lại", await header.Locator("a, button").InnerTextAsync());
+        var save = page.Locator("#document-metadata-form").GetByRole(AriaRole.Button, new() { Name = "Lưu", Exact = true });
+        Assert.True(await save.IsVisibleAsync());
+        Assert.True(await page.Locator("#document-metadata-form").GetByRole(AriaRole.Link, new() { Name = "Hủy", Exact = true }).IsVisibleAsync());
+        await page.Locator("#Title").FillAsync(marker + " đã sửa");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Tạo phiên bản mới" }).ClickAsync();
+        Assert.EndsWith("#document-version", page.Url);
+        Assert.Equal(1, await header.Locator("a, button").CountAsync());
+        Assert.True(await page.Locator("#document-version").GetByRole(AriaRole.Button, new() { Name = "Tải phiên bản", Exact = true }).IsVisibleAsync());
+        Assert.True(await page.Locator("#document-version").GetByRole(AriaRole.Button, new() { Name = "Hủy sửa và nhả khóa", Exact = true }).IsVisibleAsync());
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Thông tin tài liệu" }).ClickAsync();
+        Assert.Equal(marker + " đã sửa", await page.Locator("#Title").InputValueAsync());
+        await save.ClickAsync();
+        await page.WaitForURLAsync($"**/Documents/Details/{documentId}");
+        await using (var db = fixture.OpenDb())
+        {
+            Assert.Equal(marker + " đã sửa", (await db.ProjectDocuments.SingleAsync(item => item.Id == documentId)).Title);
+            Assert.Equal(1, await db.DocumentVersions.CountAsync(item => item.DocumentId == documentId));
+            Assert.True((await db.DocumentEditLocks.SingleAsync(item => item.DocumentId == documentId)).IsReleased);
+        }
+
+        await page.GotoAsync(editUrl);
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Tạo phiên bản mới" }).ClickAsync();
+        await page.ReloadAsync();
+        await Assertions.Expect(page.Locator("#document-version")).ToBeVisibleAsync();
+        var upload = page.Locator("#document-version").GetByRole(AriaRole.Button, new() { Name = "Tải phiên bản", Exact = true });
+        Assert.True(await upload.IsVisibleAsync());
+        Assert.Equal("Chưa chọn tệp", await page.Locator("#document-file-status").InnerTextAsync());
+        Assert.Null(await page.Locator("#document-file-status").GetAttributeAsync("title"));
+        Assert.True(await page.Locator("#document-file-status").EvaluateAsync<bool>("el => el.classList.contains('text-muted')"));
+        await upload.ClickAsync();
+        Assert.True(await page.Locator("#document-file-error").IsVisibleAsync());
+        Assert.Equal("document-file-button", await page.EvaluateAsync<string>("() => document.activeElement.id"));
+        var longName = new string('a', 150) + ".pdf";
+        var chooser = await page.RunAndWaitForFileChooserAsync(() => page.Locator("#document-file-button").ClickAsync());
+        await chooser.SetFilesAsync(new FilePayload
+        {
+            Name = longName, MimeType = "application/pdf",
+            Buffer = System.Text.Encoding.UTF8.GetBytes("%PDF-1.4\nTest document")
+        });
+        Assert.Equal(longName, await page.Locator("#document-file-status").InnerTextAsync());
+        Assert.Equal(longName, await page.Locator("#document-file-status").GetAttributeAsync("title"));
+        foreach (var width in new[] { 375, 768, 1366 })
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            Assert.True(await page.Locator("#document-file-picker").EvaluateAsync<bool>(@"picker => {
+                const button = picker.querySelector('button').getBoundingClientRect();
+                const box = picker.querySelector('.form-control').getBoundingClientRect();
+                const note = document.querySelector('#versionNote').getBoundingClientRect();
+                const text = picker.querySelector('#document-file-status');
+                return Math.abs(button.top - box.top) < 1 &&
+                    button.right <= box.left && Math.abs(box.height - note.height) < 1 &&
+                    box.right <= innerWidth && text.scrollWidth > text.clientWidth &&
+                    getComputedStyle(text).textOverflow === 'ellipsis';
+            }"));
+        }
+        await page.Locator("#file").SetInputFilesAsync(new FilePayload
+        {
+            Name = "ban-moi.pdf", MimeType = "application/pdf",
+            Buffer = System.Text.Encoding.UTF8.GetBytes("%PDF-1.4\nTest document")
+        });
+        Assert.Equal("ban-moi.pdf", await page.Locator("#document-file-status").InnerTextAsync());
+        Assert.False(await page.Locator("#document-file-error").IsVisibleAsync());
+        await page.Locator("#versionNote").FillAsync("Bổ sung thông tin");
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Thông tin tài liệu" }).ClickAsync();
+        await page.GetByRole(AriaRole.Tab, new() { Name = "Tạo phiên bản mới" }).ClickAsync();
+        Assert.Equal("ban-moi.pdf", await page.Locator("#document-file-status").InnerTextAsync());
+        Assert.Equal("Bổ sung thông tin", await page.Locator("#versionNote").InputValueAsync());
+        await upload.ClickAsync();
+        await page.WaitForURLAsync($"**/Documents/Details/{documentId}");
+        await using (var db = fixture.OpenDb())
+        {
+            var version = await db.DocumentVersions.SingleAsync(item => item.DocumentId == documentId && item.VersionNumber == 2);
+            Assert.Equal("ban-moi.pdf", version.OriginalFileName);
+            Assert.Equal("Bổ sung thông tin", version.ChangeNote);
+            Assert.True((await db.DocumentEditLocks.SingleAsync(item => item.DocumentId == documentId)).IsReleased);
+        }
+
+        await page.GotoAsync(editUrl + "#document-version");
+        await Assertions.Expect(page.Locator("#document-version")).ToBeVisibleAsync();
+        await page.GetByRole(AriaRole.Button, new() { Name = "Hủy sửa và nhả khóa" }).ClickAsync();
+        await page.WaitForURLAsync($"**/Documents/Details/{documentId}");
+        await using (var db = fixture.OpenDb())
+            Assert.True((await db.DocumentEditLocks.SingleAsync(item => item.DocumentId == documentId)).IsReleased);
+
+        await using var workerContext = await fixture.Browser.NewContextAsync();
+        await fixture.LoginAsync(workerContext, RoleNames.Worker);
+        var denied = await workerContext.APIRequest.GetAsync(editUrl, new() { MaxRedirects = 0 });
+        Assert.True(denied.Status is 302 or 403 or 404, $"Unexpected status: {denied.Status}");
+        if (denied.Status == 302)
+            Assert.Contains("AccessDenied", denied.Headers["location"], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task WbsBackLink_PreservesListContextThroughEditsAndArchive()
     {
         await using var context = await fixture.Browser.NewContextAsync();

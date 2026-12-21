@@ -2,7 +2,6 @@
 @using ConstructionProjectManagement.Models
 @using ConstructionProjectManagement.ViewModels
 @{
-    ViewData["Title"] = "Quản lý sự cố";
     var access = Model.Access!;
     var canSeeIncidents = access.IsManager || access.CanCreateIncident || access.Roles.Contains("Client Representative");
     var canSeeRfis = access.IsManager || access.Roles.Contains("Materials Staff") || access.Roles.Contains("Client Representative");
@@ -12,6 +11,10 @@
     viewOptions.Add(new("Inspection", "Nghiệm thu"));
     var selectedView = Model.Search.QualityView?.ToString() ?? viewOptions[0].Value;
     if (!viewOptions.Any(option => option.Value == selectedView)) selectedView = viewOptions[0].Value;
+    var titles = new Dictionary<string, string> {
+        ["Incident"] = "Quản lý sự cố", ["Rfi"] = "Quản lý RFI", ["Inspection"] = "Quản lý nghiệm thu"
+    };
+    ViewData["Title"] = titles[selectedView];
     var currentReturn = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-{selectedView.ToLowerInvariant()}";
     ViewData["QualityCancelUrl"] = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-inspection";
     var projects = new[] { new TableFilterOption("", "Tất cả dự án được phép") }
@@ -39,23 +42,25 @@
             new("InspectionResult", "Kết quả nghiệm thu", Model.Search.InspectionResult?.ToString(), EnumOptions<InspectionResult>("Tất cả kết quả"))] };
 }
 <script src="~/js/quality-index.js" asp-append-version="true"></script>
+<style>footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }</style>
 <nav class="module-tabs d-flex flex-wrap gap-2 mb-3" aria-label="Chuyển mục">
     @foreach (var option in viewOptions)
     {
         <a class="btn btn-primary text-white text-nowrap w-auto"
            href="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#quality-{option.Value.ToLowerInvariant()}")"
            data-quality-tab="quality-@option.Value.ToLowerInvariant()"
+           data-quality-title="@titles[option.Value]"
            aria-current="@(option.Value == selectedView ? "page" : null)">@option.Label</a>
     }
 </nav>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h3">@ViewData["Title"]</h1>
+    <h1 class="h3" data-quality-heading>@ViewData["Title"]</h1>
     @if (Model.WritableProjectIds.Count > 0)
     {
         <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 ms-auto">
-            @if(access.CanCreateIncident){<a asp-action="CreateIncident" asp-route-returnUrl="@currentReturn" data-quality-return class="btn btn-success text-white w-auto">Tạo sự cố</a>}
-            @if(access.CanCreateRfi){<a asp-action="CreateRfi" asp-route-returnUrl="@currentReturn" data-quality-return class="btn btn-success text-white w-auto">Tạo RFI</a>}
-            @if(access.CanCreateInspection){<a asp-action="CreateInspection" asp-route-returnUrl="@currentReturn" data-quality-return class="btn btn-success text-white w-auto">Tạo nghiệm thu</a>}
+            @if(access.CanCreateIncident){<a asp-action="CreateIncident" asp-route-returnUrl="@currentReturn" data-quality-return data-quality-create="quality-incident" hidden="@(selectedView != "Incident")" class="btn btn-success text-white text-nowrap w-auto">Tạo sự cố</a>}
+            @if(access.CanCreateRfi){<a asp-action="CreateRfi" asp-route-returnUrl="@currentReturn" data-quality-return data-quality-create="quality-rfi" hidden="@(selectedView != "Rfi")" class="btn btn-success text-white text-nowrap w-auto">Tạo RFI</a>}
+            @if(access.CanCreateInspection){<a asp-action="CreateInspection" asp-route-returnUrl="@currentReturn" data-quality-return data-quality-create="quality-inspection" hidden="@(selectedView != "Inspection")" class="btn btn-success text-white text-nowrap w-auto">Tạo nghiệm thu</a>}
         </div>
     }
 </div>

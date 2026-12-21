@@ -1,6 +1,7 @@
 @model ConstructionProjectManagement.ViewModels.IncidentCreateViewModel
 @using ConstructionProjectManagement.Models
-@{ ViewData["Title"] = "Tạo sự cố"; var projects = (IReadOnlyCollection<Project>)ViewBag.Projects; var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks; var users = (IReadOnlyCollection<ApplicationUser>)ViewBag.Users; var returnUrl = Context.Request.Query["returnUrl"].ToString(); ViewData["QualityCancelUrl"] = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Quality"); }
+@{ ViewData["Title"] = "Tạo sự cố"; ViewData["HideModuleTabs"] = true; var projects = (IReadOnlyCollection<Project>)ViewBag.Projects; var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks; var users = (IReadOnlyCollection<ApplicationUser>)ViewBag.Users; var returnUrl = Context.Request.Query["returnUrl"].ToString(); ViewData["QualityCancelUrl"] = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Quality"); }
+<style>footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }</style>
 <h1 class="h3 mb-3">Tạo sự cố</h1>
 <form asp-action="CreateIncident" asp-route-returnUrl="@returnUrl" method="post" class="card card-body">
 <div asp-validation-summary="All" class="text-danger"></div>
@@ -17,4 +18,4 @@
 <div class="col-md-3"><label asp-for="AssignedToId" class="form-label">Người xử lý</label><select asp-for="AssignedToId" class="form-select"><option value="">-- Chưa phân công --</option>@foreach(var item in users){<option value="@item.Id">@item.FullName</option>}</select></div>
 <div class="col-12"><label asp-for="Description" class="form-label">Mô tả</label><textarea asp-for="Description" class="form-control"></textarea></div>
 <div class="col-12 form-check"><input asp-for="IsInternal" class="form-check-input" /><label asp-for="IsInternal" class="form-check-label">Hồ sơ nội bộ (không hiển thị cho đại diện khách hàng đơn vai trò)</label></div>
-</div><div class="mt-3"><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Lưu" }' /></div></form>
+</div><div class="mt-3"><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Lưu", ["QualityNoWrap"] = true }' /></div></form>

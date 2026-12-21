@@ -1,18 +1,86 @@
 @model ConstructionProjectManagement.ViewModels.MaterialHistoryPageViewModel
 @using ConstructionProjectManagement.ViewModels
-<p>Giao dịch mới: xuất là số âm, tồn khởi tạo là số dương. Giao dịch cũ giữ nguyên quy ước số lượng lịch sử.</p>
+@using System.Text.Json
+@functions {
+    private static string AuditDetails(string action, string? detail)
+    {
+        const string unavailable = "Không có thông tin bổ sung.";
+        if (string.IsNullOrWhiteSpace(detail)) return unavailable;
+        if (action is "CreateMaterial" or "UpdateMaterial" or "ToggleMaterialActive" or
+            "OpeningReceipt" or "AdjustStock" or "ApproveRequest" or "RejectRequest")
+        {
+            var summary = MaterialAuditPresentation.Summarize(action, detail);
+            return summary is "Không có thông tin tóm tắt; xem nội dung gốc." or
+                "Nội dung cũ không phải JSON; xem nội dung gốc." ? unavailable : summary;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(detail);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return unavailable;
+            var parts = new List<string>();
+            if (action is "CreateRequest" or "UpdateRequest" or "IssueRequest")
+            {
+                if (!root.TryGetProperty("NewValue", out var value) || value.ValueKind != JsonValueKind.Object)
+                    return unavailable;
+                var linesName = action == "IssueRequest" ? "Lines" : "Items";
+                var quantityName = action == "IssueRequest" ? "QuantityIssued" : "QuantityRequested";
+                if (value.TryGetProperty(linesName, out var lines) && lines.ValueKind == JsonValueKind.Array)
+                {
+                    var count = lines.EnumerateArray().Count(line => line.ValueKind == JsonValueKind.Object &&
+                        line.TryGetProperty(quantityName, out var quantity) && quantity.ValueKind == JsonValueKind.Number &&
+                        quantity.TryGetDecimal(out _));
+                    if (count > 0) parts.Add($"Số dòng vật tư {(action == "IssueRequest" ? "đã xuất" : "yêu cầu")}: {count}");
+                }
+                AddText(parts, value, "Notes", "Ghi chú");
+                if (action == "IssueRequest")
+                {
+                    AddText(parts, value, "ReceiverName", "Người nhận");
+                    AddText(parts, value, "HandoverNote", "Ghi chú bàn giao");
+                }
+            }
+            else if (action is "CreateCategory" or "UpdateCategory")
+            {
+                if (action == "UpdateCategory") AddText(parts, root, "Before", "Nhóm trước");
+                AddText(parts, root, "After", action == "UpdateCategory" ? "Nhóm sau" : "Nhóm vật tư");
+                AddText(parts, root, "Description", "Mô tả");
+            }
+            else if (action == "ToggleCategoryActive")
+            {
+                AddText(parts, root, "Name", "Nhóm vật tư");
+                if (root.TryGetProperty("IsActive", out var active) &&
+                    active.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                    parts.Add($"Trạng thái: {(active.GetBoolean() ? "Đang hoạt động" : "Ngừng hoạt động")}");
+            }
+            return parts.Count == 0 ? unavailable : MaterialAuditPresentation.JoinSentences(parts);
+        }
+        catch (JsonException)
+        {
+            return unavailable;
+        }
+    }
+
+    private static void AddText(List<string> parts, JsonElement value, string name, string label)
+    {
+        if (value.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(property.GetString()))
+            parts.Add($"{label}: {property.GetString()}");
+    }
+}
 <ul class="nav nav-tabs mb-3" id="material-history-tabs" role="tablist">
     <li class="nav-item" role="presentation"><button class="nav-link active" id="material-history-transactions-button" data-bs-toggle="tab" data-bs-target="#material-history-transactions" type="button" role="tab" aria-controls="material-history-transactions" aria-selected="true">Giao dịch</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="material-history-audit-button" data-bs-toggle="tab" data-bs-target="#material-history-audit" type="button" role="tab" aria-controls="material-history-audit" aria-selected="false">Nhật ký kiểm toán</button></li>
 </ul>
 <div class="tab-content" id="material-history-content">
 <section class="tab-pane fade show active" id="material-history-transactions" role="tabpanel" aria-labelledby="material-history-transactions-button" tabindex="0" data-material-table data-manual-filter-submit>
+<p>Đối soát giao dịch kho theo dự án và loại giao dịch. Giao dịch mới: xuất là số âm, tồn khởi tạo là số dương; giao dịch cũ giữ nguyên quy ước số lượng lịch sử.</p>
 <partial name="_TableSearchBar" model="Model.Transactions.Pagination" />
 <div class="material-tab-results" role="region" aria-label="Danh sách giao dịch" tabindex="0">
-<div class="table-responsive"><table class="table" id="material-transactions"><thead><tr><th>Dự án</th><th>Phiếu</th><th>Vật tư</th><th>Loại</th><th>Số lượng</th><th>Trước</th><th>Sau</th><th>Lý do / ghi chú</th><th>Người thực hiện</th><th>Thời điểm</th></tr></thead><tbody id="material-transaction-rows">
+<div class="table-responsive"><table class="table" id="material-transactions"><thead><tr><th>Dự án</th><th>Mã phiếu</th><th>Vật tư</th><th>Loại</th><th>Số lượng</th><th>Trước</th><th>Sau</th><th>Lý do / ghi chú</th><th>Người thực hiện</th><th>Thời điểm</th></tr></thead><tbody id="material-transaction-rows">
 @foreach (var item in Model.Transactions.Items)
 {
-    <tr data-search-row><td data-search-cell data-search-extra="@item.Project.Name">@item.Project.ProjectCode</td><td data-search-cell>@item.MaterialRequestId</td><td data-search-cell data-search-extra="@item.Material.Name">@item.Material.MaterialCode</td>
+    <tr data-search-row><td data-search-cell data-search-extra="@item.Project.Name">@item.Project.ProjectCode</td><td data-search-cell data-search-extra="@item.MaterialRequestId">@(item.MaterialRequestId is int requestId ? MaterialRequestPresentation.FormatRequestCode(requestId) : "")</td><td data-search-cell data-search-extra="@item.Material.Name">@item.Material.MaterialCode</td>
         <td data-search-cell>@MaterialHistoryPageViewModel.TransactionLabel(item)</td>
         <td data-search-cell>@item.Quantity</td><td data-search-cell>@(item.QuantityBefore?.ToString() ?? "Chưa có dữ liệu lịch sử")</td>
         <td data-search-cell>@(item.QuantityAfter?.ToString() ?? "Chưa có dữ liệu lịch sử")</td><td data-search-cell>@item.Notes</td><td data-search-cell>@MaterialAuditPresentation.ActorName(item.PerformedBy.FullName, item.PerformedBy.UserName, item.PerformedBy.Email, item.PerformedById)</td><td data-search-cell>@item.CreatedAt</td></tr>
@@ -23,6 +91,7 @@
 <partial name="_TablePagination" model="Model.Transactions.Pagination" />
 </section>
 <section class="tab-pane fade" id="material-history-audit" role="tabpanel" aria-labelledby="material-history-audit-button" tabindex="0" data-material-table data-manual-filter-submit>
+<p>Truy vết thao tác, người thực hiện, thời điểm và thông tin trước/sau trong phạm vi được phân quyền; không phụ thuộc bộ lọc dự án của tab Giao dịch. Mã và tên vật tư được đối chiếu theo danh mục hiện tại.</p>
 <partial name="_TableSearchBar" model="Model.Audit.Pagination" />
 <div class="material-tab-results" role="region" aria-label="Danh sách kiểm toán" tabindex="0">
 <div class="table-responsive"><table class="table" id="material-audit"><thead><tr><th>Đối tượng</th><th>Thao tác</th><th>Người thực hiện</th><th>Thời điểm</th><th>Chi tiết trước/sau</th></tr></thead><tbody id="material-audit-rows">
@@ -30,16 +99,24 @@
 {
     var entityLabel = MaterialAuditPresentation.EntityLabel(item.EntityType);
     var actionLabel = MaterialAuditPresentation.ActionLabel(item.Action);
-    var detail = MaterialAuditPresentation.FormatDetail(item.Detail, out var isJson);
+    var detail = AuditDetails(item.Action, item.Detail);
     var actor = Model.History.AuditActorNames.TryGetValue(item.PerformedByUserId, out var name) ? name : item.PerformedByUserId;
+    var entity = item.EntityType == "Material" && Model.History.AuditMaterialNames.TryGetValue(item.EntityId, out var materialName)
+        ? $"{entityLabel}: {materialName} (#{item.EntityId})"
+        : item.EntityType == "MaterialRequest" ? $"{entityLabel} {MaterialRequestPresentation.FormatRequestCode(item.EntityId)}"
+        : $"{entityLabel} #{item.EntityId}";
+    var requestMaterials = Model.History.AuditRequestMaterialNames.TryGetValue(item.Id, out var requestMaterialNames)
+        ? requestMaterialNames : null;
     <tr data-search-row data-audit-id="@item.Id">
-        <td data-search-cell data-search-extra="@item.EntityType">@entityLabel #@item.EntityId</td>
+        <td data-search-cell data-search-extra="@item.EntityType">
+            @entity
+            @if (!string.IsNullOrWhiteSpace(requestMaterials)) { <div>Vật tư: @requestMaterials</div> }
+        </td>
         <td data-search-cell data-search-extra="@item.Action">@actionLabel</td>
         <td data-search-cell data-search-extra="@item.PerformedByUserId">@actor</td>
         <td data-search-cell>@item.PerformedAt</td>
-        <td data-search-cell data-search-extra="@(detail + " " + item.Detail)" data-audit-raw="@item.Detail" class="material-audit-detail">
-            <div class="material-audit-summary">@MaterialAuditPresentation.Summarize(item.Action, item.Detail)</div>
-            <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#material-audit-modal">@(isJson ? "Xem JSON gốc" : "Xem nội dung gốc (không phải JSON)")</button>
+        <td data-search-cell class="material-audit-detail">
+            <div class="material-audit-summary">@detail</div>
         </td>
     </tr>
 }
@@ -48,10 +125,4 @@
 </div>
 <partial name="_TablePagination" model="Model.Audit.Pagination" />
 </section>
-</div>
-<div class="modal fade" id="material-audit-modal" tabindex="-1" aria-labelledby="material-audit-modal-title" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
-        <div class="modal-header"><h2 class="modal-title fs-5" id="material-audit-modal-title">Nội dung kiểm toán gốc</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button></div>
-        <div class="modal-body"><pre class="material-audit-raw"></pre></div>
-    </div></div>
 </div>

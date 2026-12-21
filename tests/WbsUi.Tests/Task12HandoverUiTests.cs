@@ -5,6 +5,114 @@ using Task = System.Threading.Tasks.Task;
 
 namespace WbsUi.Tests;
 
+public sealed class Task12HandoverOptionsUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
+{
+    [Fact]
+    public async Task LinkSelectorsShowOnlyVisibleEligibleItemsAndSubmitExistingForms()
+    {
+        int handoverId, versionId, linkedVersionId, draftVersionId, otherVersionId, archivedVersionId;
+        int inspectionId, linkedInspectionId, pendingInspectionId, outsideScopeInspectionId;
+        var marker = Guid.NewGuid().ToString("N");
+        await using (var db = fixture.OpenDb())
+        {
+            var manager = await db.Users.SingleAsync(user => user.Email == fixture.Emails[RoleNames.ProjectManager]);
+            ProjectDocument MakeDocument(int projectId, string code, DocumentApprovalStatus status, bool archived = false) => new()
+            {
+                ProjectId = projectId, DocumentCode = code, Title = "Tài liệu chọn", Category = "Other",
+                FileName = "demo.pdf", StoredFileName = "demo.pdf", ContentType = "application/pdf",
+                UploadedById = manager.Id, CreatedByUserId = manager.Id, ApprovalStatus = status, IsArchived = archived,
+                Versions = [new DocumentVersion
+                {
+                    VersionNumber = 2, OriginalFileName = "demo.pdf", StoredFileName = "demo.pdf",
+                    RelativeStoragePath = "Documents/demo.pdf", ContentType = "application/pdf",
+                    UploadedById = manager.Id, CreatedByUserId = manager.Id, ApprovalStatus = status
+                }]
+            };
+            var document = MakeDocument(fixture.ActiveId, "VALID-" + marker, DocumentApprovalStatus.Approved);
+            var linkedDocument = MakeDocument(fixture.ActiveId, "LINKED-" + marker, DocumentApprovalStatus.Approved);
+            var draftDocument = MakeDocument(fixture.ActiveId, "DRAFT-" + marker, DocumentApprovalStatus.Draft);
+            var otherDocument = MakeDocument(fixture.OutsideId, "OTHER-" + marker, DocumentApprovalStatus.Approved);
+            var archivedDocument = MakeDocument(fixture.ActiveId, "ARCHIVED-" + marker, DocumentApprovalStatus.Approved, true);
+            var task = new ConstructionProjectManagement.Models.Task
+            {
+                ProjectId = fixture.ActiveId, WorkItemId = fixture.ChildId, Title = "Công việc được chọn"
+            };
+            var outsideTask = new ConstructionProjectManagement.Models.Task
+            {
+                ProjectId = fixture.ActiveId, WorkItemId = fixture.ItemId, Title = "Công việc ngoài phạm vi"
+            };
+            db.AddRange(document, linkedDocument, draftDocument, otherDocument, archivedDocument, task, outsideTask);
+            await db.SaveChangesAsync();
+            InspectionRequest MakeInspection(string code, ConstructionProjectManagement.Models.Task item, bool accepted) => new()
+            {
+                ProjectId = fixture.ActiveId, TaskId = item.Id, RequestedById = manager.Id,
+                InspectionCode = code, Result = accepted ? InspectionResult.Passed : InspectionResult.Pending,
+                AcceptedAt = accepted ? DateTime.UtcNow : null
+            };
+            var inspection = MakeInspection("NT-VALID-" + marker, task, true);
+            var linkedInspection = MakeInspection("NT-LINKED-" + marker, task, true);
+            var pendingInspection = MakeInspection("NT-PENDING-" + marker, task, false);
+            var outsideInspection = MakeInspection("NT-OUTSIDE-" + marker, outsideTask, true);
+            db.AddRange(inspection, linkedInspection, pendingInspection, outsideInspection);
+            await db.SaveChangesAsync();
+            var handover = new ProjectHandover
+            {
+                ProjectId = fixture.ActiveId, WorkItemId = fixture.ChildId, Title = "Chọn hồ sơ",
+                HandedOverById = manager.Id, ReceivedByName = "Người nhận", Status = HandoverStatus.Draft,
+                Documents = [new HandoverDocumentLink
+                {
+                    ProjectDocumentId = linkedDocument.Id, DocumentVersionId = linkedDocument.Versions.Single().Id,
+                    DocumentRole = "TransferMinute", LinkedById = manager.Id
+                }],
+                Inspections = [new HandoverInspectionLink { InspectionRequestId = linkedInspection.Id, LinkedById = manager.Id }]
+            };
+            db.ProjectHandovers.Add(handover);
+            await db.SaveChangesAsync();
+            handoverId = handover.Id;
+            versionId = document.Versions.Single().Id;
+            linkedVersionId = linkedDocument.Versions.Single().Id;
+            draftVersionId = draftDocument.Versions.Single().Id;
+            otherVersionId = otherDocument.Versions.Single().Id;
+            archivedVersionId = archivedDocument.Versions.Single().Id;
+            inspectionId = inspection.Id;
+            linkedInspectionId = linkedInspection.Id;
+            pendingInspectionId = pendingInspection.Id;
+            outsideScopeInspectionId = outsideInspection.Id;
+        }
+
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.SupervisingEngineer);
+        await page.GotoAsync($"{fixture.BaseUrl}/Handover/Details/{handoverId}#documents");
+        var versions = page.Locator("select[name=versionId]");
+        var inspections = page.Locator("select[name=inspectionId]");
+        Assert.Contains($"VALID-{marker} — Tài liệu chọn (v2 - demo.pdf)", await versions.InnerTextAsync());
+        Assert.Equal(1, await versions.Locator($"option[value='{versionId}']").CountAsync());
+        foreach (var excluded in new[] { linkedVersionId, draftVersionId, otherVersionId, archivedVersionId })
+            Assert.Equal(0, await versions.Locator($"option[value='{excluded}']").CountAsync());
+        Assert.Contains($"NT-VALID-{marker} — Công việc được chọn", await inspections.InnerTextAsync());
+        Assert.Equal(1, await inspections.Locator($"option[value='{inspectionId}']").CountAsync());
+        foreach (var excluded in new[] { linkedInspectionId, pendingInspectionId, outsideScopeInspectionId })
+            Assert.Equal(0, await inspections.Locator($"option[value='{excluded}']").CountAsync());
+
+        await versions.SelectOptionAsync(versionId.ToString());
+        await page.RunAndWaitForResponseAsync(
+            () => page.Locator("form[action*='/Handover/LinkDocument/']").GetByRole(AriaRole.Button, new() { Name = "Liên kết", Exact = true }).ClickAsync(),
+            response => response.Request.Method == "GET" && response.Url.Contains($"/Handover/Details/{handoverId}", StringComparison.Ordinal));
+        Assert.Contains("Đã liên kết hồ sơ", await page.Locator("main").InnerTextAsync());
+        await page.GotoAsync($"{fixture.BaseUrl}/Handover/Details/{handoverId}#documents");
+        Assert.True(await versions.IsDisabledAsync());
+        Assert.Contains("-- Không có mục khả dụng --", await versions.InnerTextAsync());
+        await inspections.SelectOptionAsync(inspectionId.ToString());
+        await page.RunAndWaitForResponseAsync(
+            () => page.Locator("form[action*='/Handover/LinkInspection/']").GetByRole(AriaRole.Button, new() { Name = "Liên kết nghiệm thu" }).ClickAsync(),
+            response => response.Request.Method == "GET" && response.Url.Contains($"/Handover/Details/{handoverId}", StringComparison.Ordinal));
+        Assert.Contains("Đã liên kết nghiệm thu", await page.Locator("main").InnerTextAsync());
+        await page.GotoAsync($"{fixture.BaseUrl}/Handover/Details/{handoverId}#documents");
+        Assert.True(await inspections.IsDisabledAsync());
+        Assert.Contains("-- Không có mục khả dụng --", await inspections.InnerTextAsync());
+    }
+}
+
 public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
@@ -247,7 +355,12 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         Assert.True(await site.Locator(".alert-success").IsVisibleAsync());
         Assert.Equal(returnUrl, await site.GetByRole(AriaRole.Link, new() { Name = "Quay lại" }).GetAttributeAsync("href"));
         await site.GetByRole(AriaRole.Tab, new() { Name = "Hồ sơ & Nghiệm thu" }).ClickAsync();
-        await site.Locator("#versionId").FillAsync(versionId.ToString());
+        Assert.Equal(0, await site.Locator($"#versionId option[value='{versionId}']").CountAsync());
+        await site.Locator("#versionId").EvaluateAsync(@"(select, value) => {
+            select.disabled = false;
+            select.add(new Option('Đã liên kết', value, true, true));
+            select.form.querySelector('button[type=submit], button:not([type])').disabled = false;
+        }", versionId.ToString());
         await site.RunAndWaitForResponseAsync(
             () => site.Locator("form[action*='/Handover/LinkDocument/']").GetByRole(AriaRole.Button, new() { Name = "Liên kết", Exact = true }).ClickAsync(),
             response => response.Request.Method == "GET" && response.Url.Contains($"/Handover/Details/{id}", StringComparison.Ordinal));
@@ -332,6 +445,10 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
     public async Task DetailFiltersCombineWithoutReloadAndKeepChecklistFormsAndPermissions()
     {
         int id;
+        var fileName = $"handover-{Guid.NewGuid():N}.pdf";
+        var documentDirectory = Path.Combine(fixture.StorageRoot, "App_Data", "Documents");
+        Directory.CreateDirectory(documentDirectory);
+        await File.WriteAllTextAsync(Path.Combine(documentDirectory, fileName), "%PDF-handover-test");
         await using (var db = fixture.OpenDb())
         {
             var manager = await db.Users.SingleAsync(x => x.Email == fixture.Emails[RoleNames.ProjectManager]);
@@ -344,25 +461,32 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
             var document = new ProjectDocument
             {
                 ProjectId = fixture.ActiveId, DocumentCode = "FILTER-" + Guid.NewGuid().ToString("N"),
-                Title = "Hồ sơ Móng", Category = "Other", FileName = "filter.pdf",
-                StoredFileName = "filter.pdf", ContentType = "application/pdf", UploadedById = manager.Id,
+                Title = "Hồ sơ Móng", Category = "Other", FileName = fileName,
+                StoredFileName = fileName, ContentType = "application/pdf", UploadedById = manager.Id,
                 CreatedByUserId = manager.Id, ApprovalStatus = DocumentApprovalStatus.Approved,
                 Versions = [new DocumentVersion
                 {
-                    VersionNumber = 7, OriginalFileName = "filter.pdf", StoredFileName = "filter.pdf",
-                    RelativeStoragePath = "Documents/filter.pdf", ContentType = "application/pdf",
+                    VersionNumber = 7, OriginalFileName = fileName, StoredFileName = fileName,
+                    RelativeStoragePath = $"Documents/{fileName}", ContentType = "application/pdf",
                     UploadedById = manager.Id, CreatedByUserId = manager.Id, ApprovalStatus = DocumentApprovalStatus.Approved
                 }]
             };
             db.AddRange(task, document);
             await db.SaveChangesAsync();
+            var inspection = new InspectionRequest
+            {
+                ProjectId = fixture.ActiveId, TaskId = task.Id, RequestedById = manager.Id,
+                InspectionCode = "NT-UI", Result = InspectionResult.Passed, AcceptedAt = DateTime.UtcNow
+            };
+            db.InspectionRequests.Add(inspection);
+            await db.SaveChangesAsync();
             var handover = new ProjectHandover
             {
                 ProjectId = fixture.ActiveId, WorkItemId = fixture.ChildId, Title = "Lọc chi tiết bàn giao",
-                HandedOverById = manager.Id, ReceivedByName = "Người nhận", Status = HandoverStatus.Draft,
+                HandedOverById = manager.Id, ReceivedByName = "Người nhận", Status = HandoverStatus.Draft, Notes = "Ghi chú chung thử",
                 Items = [
-                    new HandoverItem { TaskId = task.Id, WorkItemId = fixture.ChildId, ItemDescription = "Móng bê tông", DeliveredQuantity = 12.5m, Unit = "m3" },
-                    new HandoverItem { ItemDescription = "Hồ sơ phụ" }
+                    new HandoverItem { TaskId = task.Id, WorkItemId = fixture.ChildId, ItemDescription = "Móng bê tông", DeliveredQuantity = 12.5m, Unit = "m3", Notes = "Ghi chú móng" },
+                    new HandoverItem { ItemDescription = "Hồ sơ phụ", Notes = "Ghi chú riêng tư" }
                 ],
                 Checklist = [
                     new HandoverChecklistItem { ItemTitle = "Kiểm tra thép", Domain = ChecklistDomain.Site, IsMandatory = true, CheckStatus = ChecklistCheckStatus.Passed, EvidenceNote = "Minh chứng Móng" },
@@ -373,6 +497,7 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
                     ProjectDocumentId = document.Id, DocumentVersionId = document.Versions.Single().Id,
                     DocumentRole = "TransferMinute", LinkedById = manager.Id
                 }],
+                Inspections = [new HandoverInspectionLink { InspectionRequestId = inspection.Id, LinkedById = manager.Id }],
                 History = [
                     new HandoverHistory { ActionType = "Submit", ActorId = manager.Id, ActorNameSnapshot = "Nguyễn An", Reason = "Báo cáo Móng" },
                     new HandoverHistory { ActionType = "Reject", ActorId = manager.Id, ActorNameSnapshot = "Trần Bình", Reason = "Thiếu tài liệu" }
@@ -386,6 +511,7 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         var page = await fixture.LoginAsync(context, RoleNames.ProjectManager);
         await page.GotoAsync($"{fixture.BaseUrl}/Handover/Details/{id}");
         Assert.Equal(0, await page.Locator("#general [data-table-filter]").CountAsync());
+        Assert.Contains("Ghi chú chung thử", await page.Locator("#general").InnerTextAsync());
         await page.EvaluateAsync("() => window.filterTestMarker = 123");
 
         await page.GetByRole(AriaRole.Tab, new() { Name = "Phạm vi" }).ClickAsync();
@@ -397,6 +523,7 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         await scope.Locator("[data-filter-query]").PressAsync("Enter");
         Assert.Equal(1, await scope.Locator("[data-filter-entry]:visible").CountAsync());
         Assert.Contains("Móng bê tông", await scope.Locator("[data-filter-entry]:visible").InnerTextAsync());
+        Assert.Contains("Ghi chú móng", await scope.Locator("[data-filter-entry]:visible").InnerTextAsync());
         await Task12CostUiTests.AssertMobileSearch(page, "#scope .quality-search-controls");
 
         await page.GetByRole(AriaRole.Tab, new() { Name = "Danh sách kiểm tra" }).ClickAsync();
@@ -425,11 +552,23 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         await documents.Locator("[data-filter-query]").FillAsync("HỒ SƠ MÓNG");
         await documents.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
         Assert.Equal(1, await documents.Locator("[data-filter-entry]:visible").CountAsync());
+        var download = await documents.GetByRole(AriaRole.Link, new() { Name = "Tải", Exact = true }).GetAttributeAsync("href");
+        Assert.Contains("version=7", download);
+        var downloaded = await context.APIRequest.GetAsync(fixture.BaseUrl + download);
+        Assert.Equal(200, downloaded.Status);
+        Assert.Equal("%PDF-handover-test", await downloaded.TextAsync());
         await Task12CostUiTests.AssertMobileSearch(page, "#documents .quality-search-controls");
         await documents.Locator("[data-filter-key=kind]").SelectOptionAsync("inspection");
         await documents.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
         Assert.True(await documents.Locator("[data-filter-empty]").IsVisibleAsync());
         Assert.Equal(1, await documents.Locator("form[action*='/Handover/LinkInspection/']:visible").CountAsync());
+        await documents.GetByRole(AriaRole.Button, new() { Name = "Xóa lọc" }).ClickAsync();
+        await documents.Locator("[data-filter-key=kind]").SelectOptionAsync("inspection");
+        await documents.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
+        Assert.Contains("NT-UI", await documents.Locator("[data-filter-entry]:visible").InnerTextAsync());
+        var inspectionLink = await documents.GetByRole(AriaRole.Link, new() { Name = "Chi tiết", Exact = true }).GetAttributeAsync("href");
+        Assert.Contains("kind=Inspection", inspectionLink);
+        Assert.Equal(200, (await context.APIRequest.GetAsync(fixture.BaseUrl + inspectionLink)).Status);
 
         await page.GetByRole(AriaRole.Tab, new() { Name = "Lịch sử" }).ClickAsync();
         var history = page.Locator("#history");
@@ -477,7 +616,11 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         var workerPage = await fixture.LoginAsync(workerContext, RoleNames.Worker);
         await workerPage.GotoAsync($"{fixture.BaseUrl}/Handover/Details/{id}#scope");
         Assert.DoesNotContain("Hồ sơ phụ", await workerPage.Locator("#scope").InnerTextAsync());
-        Assert.Equal(0, await workerPage.Locator("#documents [data-filter-entry], #history [data-filter-entry]").CountAsync());
+        Assert.DoesNotContain("Ghi chú riêng tư", await workerPage.Locator("#scope").InnerTextAsync());
+        Assert.DoesNotContain("Ghi chú chung thử", await workerPage.Locator("#general").InnerTextAsync());
+        Assert.Contains("Ghi chú móng", await workerPage.Locator("#scope").InnerTextAsync());
+        Assert.Equal(1, await workerPage.Locator("#documents [data-filter-kind=inspection]").CountAsync());
+        Assert.Equal(0, await workerPage.Locator("#documents [data-filter-kind=document], #history [data-filter-entry]").CountAsync());
         await using var clientContext = await fixture.Browser.NewContextAsync();
         await fixture.LoginAsync(clientContext, RoleNames.ClientRepresentative);
         Assert.Equal(404, (await clientContext.APIRequest.GetAsync($"{fixture.BaseUrl}/Handover/Details/{id}")).Status);
@@ -699,9 +842,9 @@ public sealed class Task12HandoverUiTests(WbsUiFixture fixture) : IClassFixture<
         await page.GotoAsync($"{fixture.BaseUrl}/Handover/Details/{id}?returnUrl={Uri.EscapeDataString(returnUrl)}#documents");
         Assert.Contains(code, await page.Locator("h1").InnerTextAsync());
         var linkForm = page.Locator("form[action*='/Handover/LinkDocument/']");
-        await linkForm.Locator("#versionId").FillAsync("123");
+        await linkForm.Locator("#documentReason").FillAsync("Lý do chưa lưu");
         await linkForm.GetByRole(AriaRole.Button, new() { Name = "Hủy" }).ClickAsync();
-        Assert.Equal("", await linkForm.Locator("#versionId").InputValueAsync());
+        Assert.Equal("", await linkForm.Locator("#documentReason").InputValueAsync());
         await page.EvaluateAsync("window.handoverEditSentinel = 1");
         await page.GetByRole(AriaRole.Link, new() { Name = "Sửa", Exact = true }).ScrollIntoViewIfNeededAsync();
         var detailUrl = page.Url;

@@ -1,8 +1,8 @@
 @model ConstructionProjectManagement.ViewModels.RfiRespondViewModel
-@{ ViewData["Title"] = "Phản hồi RFI"; var returnUrl = Context.Request.Query["returnUrl"].ToString(); ViewData["QualityCancelUrl"] = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Quality"); }
+@{ ViewData["Title"] = "Phản hồi RFI"; ViewData["HideModuleTabs"] = true; var returnUrl = Context.Request.Query["returnUrl"].ToString(); var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Quality"); }
 <h1 class="h3 mb-3">Phản hồi RFI</h1>
 @if (ViewBag.Rfi is ConstructionProjectManagement.Models.RfiRequest rfi)
 {
     <h2 class="h5">@rfi.Subject</h2><p class="text-break" style="white-space: pre-wrap">@rfi.Question</p>
 }
-<form asp-action="RespondRfi" asp-route-returnUrl="@returnUrl" method="post" class="card card-body"><input asp-for="RowVersion" type="hidden" /><div asp-validation-summary="All" class="text-danger"></div><label asp-for="Response" class="form-label">Phản hồi (phát hành phiên bản mới)</label><textarea asp-for="Response" class="form-control mb-3"></textarea><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Lưu phản hồi" }' /></form>
+<form asp-action="RespondRfi" asp-route-returnUrl="@returnUrl" method="post" class="card card-body"><input asp-for="RowVersion" type="hidden" /><div asp-validation-summary="All" class="text-danger"></div><label asp-for="Response" class="form-label">Phản hồi (phát hành phiên bản mới)</label><textarea asp-for="Response" class="form-control mb-3"></textarea><div class="d-flex flex-nowrap align-items-center gap-2"><button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Lưu phản hồi</button><a href="@cancelUrl" class="btn btn-secondary text-white text-nowrap w-auto">Hủy</a></div></form>

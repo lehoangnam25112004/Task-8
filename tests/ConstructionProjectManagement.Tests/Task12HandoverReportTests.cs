@@ -23,6 +23,101 @@ namespace ConstructionProjectManagement.Tests;
 public sealed class Task12HandoverReportTests
 {
     [Fact]
+    public async Task HandoverDetails_FilterLinkedInspectionsByQualityAccessAndScope()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync();
+        await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseSqlite(connection).Options);
+        await db.Database.MigrateAsync();
+        var users = new[] { RoleNames.ProjectManager, RoleNames.Worker, RoleNames.MaterialsStaff, RoleNames.ClientRepresentative }
+            .ToDictionary(role => role, role => new ApplicationUser
+            {
+                UserName = role, IsActive = true, OrganizationName = "Client A"
+            });
+        var project = new Project { ProjectCode = "H-DETAIL", Name = "Project", ClientName = "Client A", Status = ProjectStatus.InProgress };
+        var otherProject = new Project { ProjectCode = "H-OTHER", Name = "Other", Status = ProjectStatus.InProgress };
+        db.Users.AddRange(users.Values);
+        db.Projects.AddRange(project, otherProject);
+        foreach (var (roleName, user) in users)
+        {
+            var role = new IdentityRole(roleName) { NormalizedName = roleName.ToUpperInvariant() };
+            db.Roles.Add(role);
+            db.UserRoles.Add(new IdentityUserRole<string> { UserId = user.Id, RoleId = role.Id });
+            project.Members.Add(new ProjectMember { UserId = user.Id, IsActive = true });
+        }
+        await db.SaveChangesAsync();
+        var phase = new ProjectPhase { ProjectId = project.Id, Name = "Phase", SequenceOrder = 1 };
+        db.ProjectPhases.Add(phase);
+        await db.SaveChangesAsync();
+        var wbs = new WorkItem { ProjectId = project.Id, ProjectPhaseId = phase.Id, WbsCode = "1", Name = "Scope", SequenceOrder = 1, Level = 1 };
+        var outsideWbs = new WorkItem { ProjectId = project.Id, ProjectPhaseId = phase.Id, WbsCode = "2", Name = "Outside", SequenceOrder = 2, Level = 1 };
+        db.WorkItems.AddRange(wbs, outsideWbs);
+        await db.SaveChangesAsync();
+        TaskEntity NewTask(int projectId, int? workItemId, string title) => new()
+        {
+            ProjectId = projectId, WorkItemId = workItemId, Title = title,
+            PlannedStartDate = DateTime.Today, PlannedEndDate = DateTime.Today
+        };
+        var assigned = NewTask(project.Id, wbs.Id, "Assigned");
+        assigned.Assignments.Add(new TaskAssignment { UserId = users[RoleNames.Worker].Id });
+        var materialTask = NewTask(project.Id, wbs.Id, "Materials");
+        var outsideTask = NewTask(project.Id, outsideWbs.Id, "Outside");
+        var otherTask = NewTask(otherProject.Id, null, "Other project");
+        db.Tasks.AddRange(assigned, materialTask, outsideTask, otherTask);
+        await db.SaveChangesAsync();
+        var manager = users[RoleNames.ProjectManager];
+        var handover = new ProjectHandover
+        {
+            ProjectId = project.Id, WorkItemId = wbs.Id, Title = "Handover", Notes = "General note",
+            HandedOverById = manager.Id, ReceivedByName = "Receiver", HandoverType = HandoverType.ClientHandover,
+            Status = HandoverStatus.Draft,
+            Items = [
+                new HandoverItem { TaskId = assigned.Id, ItemDescription = "Assigned item", Notes = "Assigned note" },
+                new HandoverItem { TaskId = materialTask.Id, ItemDescription = "Other item", Notes = "Other note" }
+            ],
+            Checklist = [new HandoverChecklistItem { ItemTitle = "Materials", Domain = ChecklistDomain.Materials }]
+        };
+        db.ProjectHandovers.Add(handover);
+        InspectionRequest Inspection(TaskEntity task, string code, InspectionResult result, bool accepted, bool materials = false) => new()
+        {
+            ProjectId = task.ProjectId, TaskId = task.Id, RequestedById = manager.Id, InspectionCode = code,
+            Result = result, AcceptedAt = accepted ? DateTime.UtcNow : null, IsMaterialsRelated = materials
+        };
+        var assignedInspection = Inspection(assigned, "ASSIGNED", InspectionResult.Passed, true);
+        var materialInspection = Inspection(materialTask, "MATERIAL", InspectionResult.Passed, true, true);
+        var failed = Inspection(assigned, "FAILED", InspectionResult.Failed, true);
+        var notAccepted = Inspection(assigned, "UNACCEPTED", InspectionResult.Passed, false);
+        var outside = Inspection(outsideTask, "OUTSIDE", InspectionResult.Passed, true);
+        var other = Inspection(otherTask, "OTHER", InspectionResult.Passed, true);
+        db.InspectionRequests.AddRange(assignedInspection, materialInspection, failed, notAccepted, outside, other);
+        await db.SaveChangesAsync();
+        foreach (var inspection in new[] { assignedInspection, materialInspection, failed, notAccepted, outside, other })
+            db.Set<HandoverInspectionLink>().Add(new HandoverInspectionLink
+            {
+                ProjectHandoverId = handover.Id, InspectionRequestId = inspection.Id, LinkedById = manager.Id
+            });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        var costs = new ProjectCostService(db, new ProjectDocumentService(db, new TestEnvironment()),
+            TimeProvider.System, NullLogger<ProjectCostService>.Instance);
+        var service = new ProjectHandoverService(db, costs, TimeProvider.System, NullLogger<ProjectHandoverService>.Instance);
+
+        var managerDetail = (await service.GetAsync(handover.Id, manager.Id)).Data!;
+        Assert.Equal(new[] { "ASSIGNED", "MATERIAL" }, managerDetail.Inspections.Select(x => x.Code).ToArray());
+        Assert.Equal("Assigned", managerDetail.Inspections[0].TaskTitle);
+        Assert.Equal("General note", managerDetail.Notes);
+        Assert.Equal(2, managerDetail.Items.Count);
+        var workerDetail = (await service.GetAsync(handover.Id, users[RoleNames.Worker].Id)).Data!;
+        Assert.Equal("ASSIGNED", Assert.Single(workerDetail.Inspections).Code);
+        Assert.Null(workerDetail.Notes);
+        Assert.Equal("Assigned note", Assert.Single(workerDetail.Items).Notes);
+        var materialsDetail = (await service.GetAsync(handover.Id, users[RoleNames.MaterialsStaff].Id)).Data!;
+        Assert.Equal("MATERIAL", Assert.Single(materialsDetail.Inspections).Code);
+        var clientDetail = (await service.GetAsync(handover.Id, users[RoleNames.ClientRepresentative].Id)).Data!;
+        Assert.Equal(2, clientDetail.Inspections.Count);
+    }
+
+    [Fact]
     public async Task RespectsLegacyDatesAndInternalWorkerRightsInClientScope()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");

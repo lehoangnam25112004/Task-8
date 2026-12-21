@@ -1,10 +1,20 @@
 using ConstructionProjectManagement.Data;
+using ConstructionProjectManagement.Controllers;
 using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.Services.Interfaces;
+using ConstructionProjectManagement.ViewModels;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Task = System.Threading.Tasks.Task;
 
 namespace ConstructionProjectManagement.Tests;
@@ -342,6 +352,81 @@ public sealed class Task03ContractServiceTests : IAsyncLifetime
         Assert.False(restore.Succeeded);
         Assert.True((await _db.Contracts.SingleAsync(item => item.Id == contract.Id)).IsArchived);
         Assert.Empty(await _db.ContractAuditLogs.Where(item => item.ContractId == contract.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task DirectorCreatesAndEditsWithinScope_AdminStillCannotCreateOrEdit()
+    {
+        var project = await AddProjectAsync();
+        var outside = await AddProjectAsync();
+        var director = new ApplicationUser { Id = "director-create", UserName = "director-create" };
+        var admin = new ApplicationUser { Id = "admin-create", UserName = "admin-create" };
+        _db.Users.AddRange(director, admin);
+        await _db.SaveChangesAsync();
+        await AddRoleAsync(director.Id, RoleNames.ProjectDirector);
+        await AddRoleAsync(admin.Id, RoleNames.Admin);
+        await AddRoleAsync(admin.Id, RoleNames.ProjectDirector);
+        _db.ProjectMembers.Add(new ProjectMember { ProjectId = project.Id, UserId = director.Id, IsActive = true });
+        await _db.SaveChangesAsync();
+
+        using var users = new UserManager<ApplicationUser>(
+            new UserStore<ApplicationUser, IdentityRole, ApplicationDbContext>(_db),
+            Options.Create(new IdentityOptions()), new PasswordHasher<ApplicationUser>(), [], [],
+            new UpperInvariantLookupNormalizer(), new IdentityErrorDescriber(),
+            new ServiceCollection().BuildServiceProvider(), NullLogger<UserManager<ApplicationUser>>.Instance);
+        ContractsController Controller(ApplicationUser user, params string[] roles)
+        {
+            var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, user.Id) };
+            claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+            var context = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test"))
+            };
+            return new ContractsController(_service, null!, new ProjectService(_db), _db, users)
+            {
+                ControllerContext = new ControllerContext { HttpContext = context },
+                TempData = new TempDataDictionary(context, new TestTempDataProvider())
+            };
+        }
+
+        var controller = Controller(director, RoleNames.ProjectDirector);
+        var model = new ContractEditViewModel { Title = "Director contract", ProjectIds = [project.Id], ContractValue = 100 };
+        Assert.IsType<RedirectToActionResult>(await controller.Create(model, default));
+        var contract = await _db.Contracts.SingleAsync();
+#pragma warning disable CS0618
+        Assert.Equal(project.Id, contract.ProjectId);
+#pragma warning restore CS0618
+        model.Id = contract.Id;
+        model.Title = "Updated by director";
+        Assert.IsType<RedirectToActionResult>(await controller.Edit(contract.Id, model, default));
+        await _db.Entry(contract).ReloadAsync();
+        Assert.Equal(model.Title, contract.Title);
+
+        var other = new Contract
+        {
+#pragma warning disable CS0618
+            ContractNumber = "OUTSIDE", Title = "Outside", ProjectId = outside.Id,
+#pragma warning restore CS0618
+            ContractProjects = [new ContractProject { ProjectId = outside.Id }]
+        };
+        _db.Contracts.Add(other);
+        await _db.SaveChangesAsync();
+        model.Id = other.Id;
+        Assert.IsType<ForbidResult>(await controller.Edit(other.Id, model, default));
+
+        var adminController = Controller(admin, RoleNames.Admin, RoleNames.ProjectDirector);
+        model.Id = contract.Id;
+        model.Title = "Admin edit";
+        Assert.IsType<ViewResult>(await adminController.Edit(contract.Id, model, default));
+        Assert.IsType<ViewResult>(await adminController.Create(model, default));
+        await _db.Entry(contract).ReloadAsync();
+        Assert.Equal("Updated by director", contract.Title);
+    }
+
+    private sealed class TestTempDataProvider : ITempDataProvider
+    {
+        public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
+        public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
     }
 
     private async Task<Project> AddProjectAsync()

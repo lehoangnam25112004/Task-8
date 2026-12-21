@@ -11,10 +11,9 @@
 }
 
 <li class="list-group-item">
-    <div class="d-flex justify-content-between align-items-center gap-3"
-         style="padding-left: @(Model.Depth * 1.25)rem">
-        <div class="flex-grow-1">
-            <span class="badge text-bg-primary">@item.WbsCode</span>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div style="min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; padding-left: @((Model.Depth * 1.25).ToString(System.Globalization.CultureInfo.InvariantCulture))rem">
+            <span class="badge text-bg-primary" style="max-width: 100%; white-space: normal; overflow-wrap: anywhere">@item.WbsCode</span>
             <strong class="ms-2">@item.Name</strong>
             <span class="badge text-bg-light border ms-1">Cấp @Model.Depth</span>
             <span class="badge @item.Status.StatusBadgeClass() ms-1">@item.Status.DisplayName()</span>
@@ -28,22 +27,22 @@
                 <div class="small text-muted mt-1">@item.Description</div>
             }
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 flex-shrink-0 ms-auto" style="max-width: 100%">
             @if (canManageStructure && !item.IsArchived)
             {
-                <a class="btn btn-sm btn-primary" asp-action="EditItem" asp-route-id="@item.Id" asp-route-returnUrl="@returnUrl">Sửa</a>
+                <a class="btn btn-sm btn-secondary text-white text-nowrap w-auto" asp-action="EditItem" asp-route-id="@item.Id" asp-route-returnUrl="@returnUrl">Sửa</a>
             }
             @if (canUpdateStatus && !item.IsArchived)
             {
                 <form asp-action="UpdateStatus" asp-route-returnUrl="@returnUrl" method="post" class="d-flex align-items-center gap-1">
                     <input type="hidden" name="id" value="@item.Id" />
-                    <select class="form-select form-select-sm" name="status" aria-label="Trạng thái hạng mục">
+                    <select class="form-select form-select-sm" name="status" aria-label="Trạng thái hạng mục" style="width: 145px">
                         @foreach (var status in Enum.GetValues<WbsItemStatus>().Where(status => status != WbsItemStatus.Archived))
                         {
                             <option value="@status" selected="@(item.Status == status)">@WbsStatusLabels.For(status)</option>
                         }
                     </select>
-                    <button class="btn btn-sm btn-primary" type="submit">Cập nhật</button>
+                    <button class="btn btn-sm btn-primary text-white text-nowrap w-auto" type="submit">Cập nhật</button>
                 </form>
             }
             @if (canArchiveRestore)
@@ -60,7 +59,7 @@
     </div>
     @if (Model.Children.Count > 0)
     {
-        <ul class="list-group list-group-flush mt-2">
+        <ul class="list-group list-group-flush mt-2" style="margin-left: calc(-1 * var(--bs-list-group-item-padding-x)); margin-right: calc(-1 * var(--bs-list-group-item-padding-x))">
             @foreach (var child in Model.Children)
             {
                 @await Html.PartialAsync("_WorkItemTree", child)

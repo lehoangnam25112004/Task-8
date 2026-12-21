@@ -81,6 +81,7 @@ public sealed class ConstructionLogEquipmentInputViewModel
 
 public sealed class ConstructionLogMaterialInputViewModel
 {
+    public int? Id { get; set; }
     public int? MaterialId { get; set; }
     public int? MaterialTransactionId { get; set; }
     public string? MaterialNameSnapshot { get; set; }

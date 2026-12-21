@@ -331,7 +331,7 @@ public class ConstructionLogsController(
         }).ToList(),
         Materials = log.Materials.Select(item => new ConstructionLogMaterialInputViewModel
         {
-            MaterialId = item.MaterialId, MaterialTransactionId = item.MaterialTransactionId,
+            Id = item.Id, MaterialId = item.MaterialId, MaterialTransactionId = item.MaterialTransactionId,
             MaterialNameSnapshot = item.MaterialNameSnapshot, QuantityUsed = item.QuantityUsed,
             Unit = item.Unit, UsageType = item.UsageType, Notes = item.Notes
         }).ToList()

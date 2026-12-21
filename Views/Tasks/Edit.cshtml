@@ -3,10 +3,13 @@
     ViewData["Title"] = "Cập nhật công việc";
 }
 
-<h1 class="h3 mb-3">Cập nhật công việc</h1>
-<a asp-action="Details" asp-route-id="@Model.Id">Xem phụ thuộc, lịch sử và trao đổi</a>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <h1 class="h3 mb-0">Cập nhật công việc</h1>
+    <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary text-white text-nowrap w-auto">Xem phụ thuộc, lịch sử và trao đổi</a>
+</div>
 <partial name="_TaskForm" model="Model" />
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/task-edit-assignees.js" asp-append-version="true"></script>
 }

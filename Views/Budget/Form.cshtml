@@ -2,6 +2,7 @@
 @using ConstructionProjectManagement.Models
 @{
     ViewData["Title"] = Model.Id.HasValue ? "Sửa dự toán nháp" : "Đề xuất dự toán";
+    ViewData["HideModuleTabs"] = !Model.Id.HasValue;
     var returnUrl = Context.Request.Query["returnUrl"].ToString();
     var cancelUrl = Url.IsLocalUrl(returnUrl) ? returnUrl : Url.Action("Index", "Budget")!;
 }
@@ -43,8 +44,8 @@
     </template>
     <button type="button" id="add-allocation" class="btn btn-success text-white w-auto">Thêm phân bổ</button>
     <div class="d-flex flex-nowrap align-items-center gap-2 mt-3">
-        <button class="btn btn-primary text-white w-auto">Lưu nháp</button>
-        <a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a>
+        <button class="btn btn-primary text-white text-nowrap w-auto">Lưu nháp</button>
+        <a href="@cancelUrl" class="btn btn-secondary text-white text-nowrap w-auto">Hủy</a>
     </div>
 </form>
 @section Scripts {

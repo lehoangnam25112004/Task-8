@@ -311,6 +311,12 @@ if (project is null)
             InspectedAt = now, Result = InspectionResult.Passed, IsMaterialsRelated = true,
             AcceptedAt = now, AcceptedById = UserId("se"), AcceptanceDocumentVersionId = docVersion.Id };
         db.InspectionRequests.Add(inspection);
+        if (current.ProjectCode == activeCode)
+            db.QualityDocumentLinks.Add(new QualityDocumentLink
+            {
+                InspectionRequest = inspection, ProjectDocumentId = document.Id, DocumentVersionId = docVersion.Id,
+                LinkedById = UserId("se"), LinkedAt = now, Note = "[DEMO] Biên bản nghiệm thu mẫu."
+            });
         var budget = new ProjectBudgetVersion { ProjectId = current.Id, VersionNo = 1, TotalBudgetAmount = 1000000000m,
             EffectiveDate = today.AddHours(-7), Status = BudgetVersionStatus.Approved, ChangeReason = "[DEMO] Dự toán mẫu",
             CreatedById = UserId("pm"), ApprovedById = UserId("pd"), ApprovedAt = now, CreatedAt = now.AddDays(-1),
@@ -841,14 +847,21 @@ foreach (var current in allProjects)
     var version = document.Versions.Single();
     var requestedAt = reportDate.AddHours(5);
     var recordedAt = DateTime.UtcNow;
-    db.InspectionRequests.Add(new InspectionRequest
+    var inspection = new InspectionRequest
     {
         ProjectId = current.Id, TaskId = task.Id, InspectionCode = "DEMO-ACCEPTED",
         RequestedById = UserId("sm"), InspectedById = UserId("se"), AssignedAcceptanceToId = UserId("se"),
         AcceptedById = UserId("se"), AcceptanceDocumentVersionId = version.Id,
         AcceptanceNote = "[DEMO] Nghiệm thu nhập bổ sung sau khi chốt báo cáo",
         RequestedAt = requestedAt, InspectedAt = recordedAt, AcceptedAt = recordedAt, Result = InspectionResult.Passed
-    });
+    };
+    db.InspectionRequests.Add(inspection);
+    if (current.ProjectCode == activeCode)
+        db.QualityDocumentLinks.Add(new QualityDocumentLink
+        {
+            InspectionRequest = inspection, ProjectDocumentId = document.Id, DocumentVersionId = version.Id,
+            LinkedById = UserId("se"), LinkedAt = recordedAt, Note = "[DEMO] Biên bản nghiệm thu mẫu."
+        });
     task.Status = TaskStatus.Completed;
     task.PercentComplete = 100;
     task.ActualEndDate = recordedAt;

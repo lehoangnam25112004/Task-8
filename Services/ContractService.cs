@@ -118,6 +118,10 @@ public sealed class ContractService(ApplicationDbContext dbContext) : IContractS
             if (!active) return (false, "Bạn không có quyền trên một hoặc nhiều dự án đã chọn.", null);
         }
 
+#pragma warning disable CS0618 // The legacy project foreign key is still required by the database.
+        if (contract.ProjectId == 0)
+            contract.ProjectId = contract.ContractProjects.First().ProjectId;
+#pragma warning restore CS0618
         var number = await GenerateContractNumberAsync(cancellationToken);
         contract.ContractNumber = number;
         contract.ContractValue = contract.OriginalValue;

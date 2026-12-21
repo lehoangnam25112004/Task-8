@@ -9,6 +9,93 @@ namespace WbsUi.Tests;
 public sealed class Task12BudgetUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixture>
 {
     [Fact]
+    public async Task BudgetDetail_HeaderKeepsActionsBesideLongTitleAndRespectsEditPermission()
+    {
+        int id, projectId;
+        var projectName = "Dự án " + new string('x', 100);
+        await using (var db = fixture.OpenDb())
+        {
+            var manager = await db.Users.SingleAsync(x => x.Email == fixture.Emails[RoleNames.ProjectManager]);
+            var project = new Project
+            {
+                ProjectCode = "LONG-" + Guid.NewGuid().ToString("N")[..8], Name = projectName,
+                ProjectManagerId = manager.Id, Status = ProjectStatus.InProgress,
+                StartDate = DateTime.UtcNow, ExpectedEndDate = DateTime.UtcNow.AddYears(1)
+            };
+            var budget = new ProjectBudgetVersion
+            {
+                Project = project, VersionNo = 1, CreatedById = manager.Id, ChangeReason = "Kiểm thử tiêu đề dài",
+                CurrencyCode = "VND", Status = BudgetVersionStatus.Draft, EffectiveDate = DateTime.UtcNow,
+                CreatedAt = DateTime.UtcNow, TotalBudgetAmount = 100
+            };
+            db.ProjectBudgetVersions.Add(budget);
+            await db.SaveChangesAsync();
+            id = budget.Id;
+            projectId = project.Id;
+        }
+        try
+        {
+            await VerifyHeaderAsync();
+        }
+        finally
+        {
+            await using var db = fixture.OpenDb();
+            await db.ProjectBudgetVersions.Where(item => item.Id == id && item.ProjectId == projectId).ExecuteDeleteAsync();
+            await db.ProjectManagerHistories.Where(item => item.ProjectId == projectId).ExecuteDeleteAsync();
+            db.Projects.Remove(await db.Projects.SingleAsync(item => item.Id == projectId));
+            await db.SaveChangesAsync();
+        }
+
+        async Task VerifyHeaderAsync()
+        {
+            foreach (var role in new[] { RoleNames.ProjectManager, RoleNames.Admin })
+            {
+                await using var context = await fixture.Browser.NewContextAsync();
+                var page = await fixture.LoginAsync(context, role);
+                await page.GotoAsync($"{fixture.BaseUrl}/Budget/Details/{id}?returnUrl=%2FBudget%3Fkeyword%3Dkeep");
+                Assert.Equal(0, await page.Locator("main .module-tabs").CountAsync());
+                var heading = page.Locator("main h1");
+                Assert.Contains(projectName, await heading.InnerTextAsync());
+                var edit = page.GetByRole(AriaRole.Link, new() { Name = "Sửa", Exact = true });
+                Assert.Equal(role == RoleNames.ProjectManager ? 1 : 0, await edit.CountAsync());
+                Assert.Equal(3, await page.Locator("[data-detail-tab]").CountAsync());
+                foreach (var width in new[] { 320, 375, 768, 1280 })
+                {
+                    await page.SetViewportSizeAsync(width, 900);
+                    var geometry = await heading.EvaluateAsync<string>(@"heading => {
+                        const row = heading.parentElement, group = row.lastElementChild;
+                        const h = heading.getBoundingClientRect(), r = row.getBoundingClientRect(), g = group.getBoundingClientRect();
+                        const links = [...group.querySelectorAll('a')], rects = links.map(el => el.getBoundingClientRect());
+                        const valid = links.every(el => {
+                            const style = getComputedStyle(el);
+                            return el.classList.contains('text-white') && el.classList.contains('text-nowrap') &&
+                                el.classList.contains('w-auto') && !el.className.includes('btn-outline-') &&
+                                style.color === 'rgb(255, 255, 255)' && style.backgroundColor !== 'rgba(0, 0, 0, 0)';
+                        });
+                        const gap = parseFloat(getComputedStyle(row).columnGap);
+                        const ok = valid && Math.abs(h.top - g.top) < 2 && Math.abs(g.right - r.right) < 2 &&
+                            Math.abs(g.left - h.right - gap) < 2 && rects.every(rect => Math.abs(rect.top - g.top) < 2) &&
+                            (rects.length === 1 || Math.abs(rects[1].left - rects[0].right - 8) < 2) &&
+                            document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+                        return ok ? '' : JSON.stringify({ h: h.toJSON(), g: g.toJSON(), r: r.toJSON(),
+                            scroll: document.documentElement.scrollWidth, width: document.documentElement.clientWidth });
+                    }");
+                    Assert.True(string.IsNullOrEmpty(geometry), $"{role}, {width}: {geometry}");
+                    if (width == 320)
+                        Assert.True(await heading.EvaluateAsync<bool>("el => el.getBoundingClientRect().height > parseFloat(getComputedStyle(el).lineHeight) * 2"));
+                }
+                if (role == RoleNames.ProjectManager)
+                {
+                    await page.GetByRole(AriaRole.Tab, new() { Name = "Lịch sử" }).ClickAsync();
+                    Assert.Contains("%23budget-history", await edit.GetAttributeAsync("href"), StringComparison.OrdinalIgnoreCase);
+                    await page.ReloadAsync();
+                    Assert.True(await page.Locator("#budget-history").IsVisibleAsync());
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task BudgetListFormsAndDetailTabsKeepFiltersAndAuditHistory()
     {
         int id, version;
@@ -99,7 +186,8 @@ public sealed class Task12BudgetUiTests(WbsUiFixture fixture) : IClassFixture<Wb
                 Math.abs(a.top - b.top) < 2 && b.left - a.right >= 0 && b.left - a.right < 12 &&
                 links.every(el => el.classList.contains('w-auto') && getComputedStyle(el).color === 'rgb(255, 255, 255)');
         }"));
-        var lines = await page.Locator("#budget-detail-info > p").AllInnerTextsAsync();
+        Assert.Equal(1, await page.Locator("#budget-detail-info.card .card-body > dl.row").CountAsync());
+        var lines = await page.Locator("#budget-detail-info dd").AllInnerTextsAsync();
         Assert.Contains(lines, line => line.Contains(projectName, StringComparison.Ordinal));
         Assert.All(lines, line => Assert.DoesNotContain("·", line));
         await allocationTab.ClickAsync();
@@ -183,6 +271,7 @@ public sealed class Task12BudgetUiTests(WbsUiFixture fixture) : IClassFixture<Wb
             id = budget.Id;
         }
         await page.GotoAsync($"{fixture.BaseUrl}/Budget/Edit/{id}");
+        Assert.Equal(1, await page.Locator("main .module-tabs").CountAsync());
         Assert.Equal("", await page.Locator("#TotalBudgetAmount").InputValueAsync());
         Assert.Equal("", await page.Locator("[name='Allocations[0].AllocatedAmount']").InputValueAsync());
         await page.Locator("#ChangeReason").FillAsync(marker + " updated");

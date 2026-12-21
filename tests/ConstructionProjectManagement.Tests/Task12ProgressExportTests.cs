@@ -12,6 +12,32 @@ namespace ConstructionProjectManagement.Tests;
 public sealed class Task12ProgressExportTests(ITestOutputHelper output)
 {
     [Fact]
+    public void LiveExportUsesCurrentMetadataAndPreservesDataInBothFormats()
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+        var report = Snapshot(1, "=1+1").Payload.Projects.Single().Report;
+        var export = new ProgressSnapshotExportService();
+        var start = new DateTime(2026, 3, 1);
+        var end = new DateTime(2026, 3, 3);
+        var (xlsx, error) = export.ExportLive(report, start, end, "xlsx");
+        Assert.Null(error);
+        using var workbook = new XLWorkbook(new MemoryStream(xlsx!));
+        var sheet = workbook.Worksheet("Tien do");
+        Assert.Equal("Báo cáo tiến độ hiện hành", sheet.Cell(1, 1).GetString());
+        Assert.Contains("01/03/2026", sheet.Cell(2, 1).GetString());
+        Assert.Contains("03/03/2026", sheet.Cell(2, 1).GetString());
+        Assert.Contains("Truy xuất lúc UTC", sheet.Cell(3, 1).GetString());
+        Assert.Equal("=1+1", sheet.Cell(6, 3).GetString());
+        Assert.True(sheet.Cell(6, 3).Style.IncludeQuotePrefix);
+        var (pdf, pdfError) = export.ExportLive(report, start, end, "pdf");
+        Assert.Null(pdfError);
+        using var document = PdfDocument.Open(pdf!);
+        Assert.Contains("Báo cáo tiến độ hiện hành", document.GetPage(1).Text);
+        Assert.Contains("01/03/2026", document.GetPage(1).Text);
+        Assert.Null(export.ExportLive(report, start, end, "csv").Data);
+    }
+
+    [Fact]
     public void XlsxPreservesAllRowsAndProtectsFormulaLikeText()
     {
         var snapshot = Snapshot(1, "  =1+1");

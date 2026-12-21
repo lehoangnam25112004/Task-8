@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Báo cáo chi phí đã chốt";
     var preview = ViewBag.Preview == true;
+    ViewData["HideModuleTabs"] = true;
     var tables = (IReadOnlyDictionary<int, CostSnapshotTables>)ViewBag.Tables;
     var internalProjects = Model.Projects.Where(project => project.Internal is not null).ToArray();
     var aliases = new List<(string Fragment, string Panel)> { ("snapshot-summary", "snapshot-summary-panel") };
@@ -35,27 +36,50 @@
 </style>
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
     <h1 class="h3 mb-0">@(preview ? "Bản chi phí dự kiến công bố" : "Báo cáo chi phí đã chốt")</h1>
-    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 ms-auto">
+    <div class="d-flex flex-wrap flex-md-nowrap justify-content-end align-items-center gap-2 ms-auto">
+        @if (Model.CanPublish && !preview)
+        {
+            <a asp-action="Preview" asp-route-id="@Model.Id" class="btn btn-primary text-white text-nowrap">Xem trước bản công bố</a>
+        }
         @if (Model.CanExport && !preview)
         {
             <div class="d-flex align-items-center gap-2 flex-nowrap">
-                <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="xlsx" class="btn btn-success text-white w-auto">Xuất XLSX</a>
-                <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="pdf" class="btn btn-danger text-white w-auto">Xuất PDF</a>
+                <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="xlsx" class="btn btn-success text-white text-nowrap w-auto">Xuất XLSX</a>
+                <a asp-action="Download" asp-route-id="@Model.Id" asp-route-format="pdf" class="btn btn-danger text-white text-nowrap w-auto">Xuất PDF</a>
             </div>
         }
-        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+        @if (Model.CanPublish && preview)
+        {
+            <button type="button" class="btn btn-primary text-white text-nowrap" data-bs-toggle="modal" data-bs-target="#cost-snapshot-publish">Công bố cho khách hàng</button>
+        }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto" }' />
     </div>
 </div>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
-@if (Model.CanPublish && !preview) { <p><a asp-action="Preview" asp-route-id="@Model.Id">Xem trước bản công bố</a></p> }
 @if (Model.CanPublish && preview)
 {
-    <form asp-action="Publish" asp-route-id="@Model.Id" method="post">
-        <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
-        <label for="reason">Lý do (bắt buộc với quản trị viên)</label><input id="reason" name="reason" maxlength="1000" class="form-control" />
-        <button class="btn btn-primary mt-2">Công bố cho khách hàng</button>
-    </form>
+    <div class="modal fade" id="cost-snapshot-publish" tabindex="-1" aria-labelledby="cost-snapshot-publish-title" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form asp-action="Publish" asp-route-id="@Model.Id" method="post">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="cost-snapshot-publish-title">Công bố cho khách hàng</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" name="rowVersion" value="@Model.RowVersion" />
+                        <label for="reason" class="form-label">Lý do</label>
+                        <input id="reason" name="reason" maxlength="1000" class="form-control" />
+                    </div>
+                    <div class="modal-footer d-flex justify-content-end align-items-center gap-2 flex-nowrap">
+                        <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Lưu</button>
+                        <button type="button" class="btn btn-secondary text-white text-nowrap w-auto" data-bs-dismiss="modal">Hủy</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 }
 <ul class="nav nav-tabs my-3" role="tablist" aria-label="Các bảng báo cáo chi phí đã chốt">
     <li class="nav-item" role="presentation"><button id="snapshot-summary-tab" type="button" class="nav-link active" role="tab" aria-controls="snapshot-summary-panel" aria-selected="true" aria-current="page" data-detail-tab="snapshot-summary-panel">Thông tin tổng hợp</button></li>
@@ -69,37 +93,45 @@
 </ul>
 <section id="snapshot-summary-panel" role="tabpanel" aria-labelledby="snapshot-summary-tab" data-detail-fragment="snapshot-summary" data-detail-panel data-detail-default>
     <h2 class="h5">Thông tin tổng hợp</h2>
-    <p>Từ ngày (UTC+07): @Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy")</p>
-    <p>Đến hết ngày (UTC+07): @Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy")</p>
-    <p>Người chốt: @Model.GeneratedBy</p>
-    <p>Thời điểm chốt (UTC): @Model.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss")</p>
-    <p>Trạng thái dữ liệu: Đóng băng lúc truy xuất, không tái dựng trạng thái cuối kỳ.</p>
-    <p>Trạng thái công bố: @(Model.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố")</p>
+    <div class="card mb-3"><div class="card-body">
+        <dl class="row mb-0">
+            <dt class="col-sm-3">Từ ngày (UTC+07)</dt><dd class="col-sm-9">@Model.StartUtc.AddHours(7).ToString("dd/MM/yyyy")</dd>
+            <dt class="col-sm-3">Đến hết ngày (UTC+07)</dt><dd class="col-sm-9">@Model.EndUtc.AddHours(7).AddDays(-1).ToString("dd/MM/yyyy")</dd>
+            <dt class="col-sm-3">Người chốt</dt><dd class="col-sm-9 text-break">@Model.GeneratedBy</dd>
+            <dt class="col-sm-3">Thời điểm chốt (UTC)</dt><dd class="col-sm-9">@Model.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss")</dd>
+            <dt class="col-sm-3">Trạng thái dữ liệu</dt><dd class="col-sm-9">Đóng băng lúc truy xuất, không tái dựng trạng thái cuối kỳ.</dd>
+            <dt class="col-sm-3">Trạng thái công bố</dt><dd class="col-sm-9">@(Model.PublishedAt.HasValue ? "Đã công bố" : "Chưa công bố")</dd>
+        </dl>
+    </div></div>
     @foreach (var project in Model.Projects)
     {
-        <h3 class="h6 mt-3 text-break">Dự án: @project.ProjectCode</h3>
+        <div class="card mb-3" data-snapshot-project="@project.ProjectId"><div class="card-body">
+        <dl class="row mb-0">
+        <dt class="col-sm-3">Dự án</dt><dd class="col-sm-9 text-break">@project.ProjectCode</dd>
         @if (project.Client is { } client)
         {
-            <p>Truy xuất lúc UTC @client.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</p>
-            <p>Tiền tệ: @client.CurrencyCode</p>
-            <p>Chi phí xác nhận lũy kế đến hết kỳ: @client.ConfirmedToCutoff.ToString("N2")</p>
-            <p>Dự toán: @(client.Baseline?.ToString("N2") ?? "Không xác định")</p>
-            <p>Chênh lệch: @(client.Variance?.ToString("N2") ?? "Không xác định")</p>
+            <dt class="col-sm-3">Truy xuất lúc UTC</dt><dd class="col-sm-9">@client.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</dd>
+            <dt class="col-sm-3">Tiền tệ</dt><dd class="col-sm-9 text-break">@client.CurrencyCode</dd>
+            <dt class="col-sm-3">Chi phí xác nhận lũy kế đến hết kỳ</dt><dd class="col-sm-9 text-break">@client.ConfirmedToCutoff.ToString("N2")</dd>
+            <dt class="col-sm-3">Dự toán</dt><dd class="col-sm-9 text-break">@(client.Baseline?.ToString("N2") ?? "Không xác định")</dd>
+            <dt class="col-sm-3">Chênh lệch</dt><dd class="col-sm-9 text-break">@(client.Variance?.ToString("N2") ?? "Không xác định")</dd>
         }
         else if (project.Internal is { } report)
         {
-            <p>Truy xuất lúc UTC @report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</p>
-            <p>Tiền tệ: @report.CurrencyCode</p>
-            <p>Ghi nhận trong kỳ: @report.RecordedInPeriod.ToString("N2")</p>
-            <p>Xác nhận lũy kế: @report.ConfirmedToCutoff.ToString("N2")</p>
-            <p>Dự toán: @(report.Baseline?.ToString("N2") ?? "Không xác định")</p>
-            <p>Chênh lệch: @(report.Variance?.ToString("N2") ?? "Không xác định")</p>
-            <p>Xác nhận trong kỳ: @report.ConfirmedInPeriod.ToString("N2")</p>
-            <p>Dự toán phiên bản: @(report.BaselineVersion?.ToString() ?? "Không xác định")</p>
-            <p>Chưa phân bổ WBS ghi nhận: @report.UnallocatedRecorded.ToString("N2")</p>
-            <p>Chưa phân bổ WBS xác nhận: @report.UnallocatedConfirmed.ToString("N2")</p>
+            <dt class="col-sm-3">Truy xuất lúc UTC</dt><dd class="col-sm-9">@report.RetrievedAtUtc.ToString("yyyy-MM-dd HH:mm:ss")</dd>
+            <dt class="col-sm-3">Tiền tệ</dt><dd class="col-sm-9 text-break">@report.CurrencyCode</dd>
+            <dt class="col-sm-3">Dự toán phiên bản</dt><dd class="col-sm-9">@(report.BaselineVersion?.ToString() ?? "Không xác định")</dd>
+            <dt class="col-sm-3">Dự toán</dt><dd class="col-sm-9 text-break">@(report.Baseline?.ToString("N2") ?? "Không xác định")</dd>
+            <dt class="col-sm-3">Ghi nhận trong kỳ</dt><dd class="col-sm-9 text-break">@report.RecordedInPeriod.ToString("N2")</dd>
+            <dt class="col-sm-3">Xác nhận trong kỳ</dt><dd class="col-sm-9 text-break">@report.ConfirmedInPeriod.ToString("N2")</dd>
+            <dt class="col-sm-3">Xác nhận lũy kế</dt><dd class="col-sm-9 text-break">@report.ConfirmedToCutoff.ToString("N2")</dd>
+            <dt class="col-sm-3">Chênh lệch</dt><dd class="col-sm-9 text-break">@(report.Variance?.ToString("N2") ?? "Không xác định")</dd>
+            <dt class="col-sm-3">Chưa phân bổ WBS ghi nhận</dt><dd class="col-sm-9 text-break">@report.UnallocatedRecorded.ToString("N2")</dd>
+            <dt class="col-sm-3">Chưa phân bổ WBS xác nhận</dt><dd class="col-sm-9 text-break">@report.UnallocatedConfirmed.ToString("N2")</dd>
         }
-        else { <p>Nội dung chi phí nội bộ không được hiển thị cho tài khoản có vai trò khách hàng.</p> }
+        else { <dd class="col-12">Nội dung chi phí nội bộ không được hiển thị cho tài khoản có vai trò khách hàng.</dd> }
+        </dl>
+        </div></div>
     }
 </section>
 @if (internalProjects.Length > 0)

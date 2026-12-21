@@ -17,6 +17,9 @@
             const alias = document.getElementById(hash.slice(1));
             const selected = panels.find(panel => panelHash(panel) === hash || panel.id === alias?.dataset.detailTarget) || panels[0];
             panels.forEach(panel => { panel.hidden = panel !== selected; });
+            document.querySelectorAll('[data-detail-show-for]').forEach(element => {
+                element.hidden = element.dataset.detailShowFor !== selected.id;
+            });
             tabs.forEach(tab => {
                 const active = tab.dataset.detailTab === selected.id;
                 tab.classList.toggle('active', active);

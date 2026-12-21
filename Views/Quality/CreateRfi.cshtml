@@ -1,6 +1,7 @@
 @model ConstructionProjectManagement.ViewModels.RfiCreateViewModel
 @using ConstructionProjectManagement.Models
-@{ ViewData["Title"] = "Tạo RFI"; var projects = (IReadOnlyCollection<Project>)ViewBag.Projects; var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks; var returnUrl = Context.Request.Query["returnUrl"].ToString(); ViewData["QualityCancelUrl"] = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Quality"); }
+@{ ViewData["Title"] = "Tạo RFI"; ViewData["HideModuleTabs"] = true; var projects = (IReadOnlyCollection<Project>)ViewBag.Projects; var tasks = (IReadOnlyCollection<ConstructionProjectManagement.Models.Task>)ViewBag.Tasks; var returnUrl = Context.Request.Query["returnUrl"].ToString(); ViewData["QualityCancelUrl"] = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Quality"); }
+<style>footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }</style>
 <h1 class="h3 mb-3">Tạo yêu cầu làm rõ (RFI)</h1>
 <form asp-action="CreateRfi" asp-route-returnUrl="@returnUrl" method="post" class="card card-body"><div asp-validation-summary="All" class="text-danger"></div>
 <div class="row g-3"><div class="col-md-6"><label class="form-label">Dự án</label><select asp-for="ProjectId" class="form-select"><option value="">-- Chọn --</option>@foreach(var item in projects){<option value="@item.Id">@item.ProjectCode - @item.Name</option>}</select></div>
@@ -11,4 +12,4 @@
 <div class="col-12"><label asp-for="TaskIds" class="form-label">Các công việc liên quan (cùng dự án)</label><select asp-for="TaskIds" multiple class="form-select">@foreach(var task in tasks){<option value="@task.Id">@task.Project.ProjectCode - @task.Title</option>}</select></div>
 <div class="col-12 form-check"><input asp-for="IsMaterialsRelated" class="form-check-input" /><label asp-for="IsMaterialsRelated" class="form-check-label">Liên quan vật tư / kho</label></div>
 <div class="col-12"><label asp-for="Question" class="form-label">Nội dung cần làm rõ</label><textarea asp-for="Question" class="form-control"></textarea></div></div>
-<div class="mt-3"><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Lưu RFI" }' /></div></form>
+<div class="mt-3"><partial name="_FormActions" view-data='new ViewDataDictionary(ViewData) { ["QualityActionLabel"] = "Lưu RFI", ["QualityNoWrap"] = true }' /></div></form>

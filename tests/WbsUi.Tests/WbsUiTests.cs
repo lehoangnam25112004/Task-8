@@ -173,6 +173,155 @@ public sealed class WbsUiTests(WbsUiFixture fixture) : IClassFixture<WbsUiFixtur
     }
 
     [Fact]
+    public async Task DetailFilters_PreserveHierarchyAndActionsAlign()
+    {
+        var marker = "FILTER-" + Guid.NewGuid().ToString("N");
+        int grandchildId;
+        int siblingId;
+        await using (var db = fixture.OpenDb())
+        {
+            var grandchild = new WorkItem
+            {
+                ProjectId = fixture.ActiveId, ProjectPhaseId = fixture.PhaseId, ParentWorkItemId = fixture.ChildId,
+                WbsCode = marker + "-CHILD", Name = new string('A', 180), SequenceOrder = 1, Level = 3,
+                Status = WbsItemStatus.Completed
+            };
+            var sibling = new WorkItem
+            {
+                ProjectId = fixture.ActiveId, ProjectPhaseId = fixture.PhaseId,
+                WbsCode = marker + "-ROOT", Name = marker + " sibling", SequenceOrder = 3, Level = 1,
+                Status = WbsItemStatus.NotStarted
+            };
+            db.WorkItems.AddRange(grandchild, sibling);
+            await db.SaveChangesAsync();
+            grandchildId = grandchild.Id;
+            siblingId = sibling.Id;
+        }
+
+        try
+        {
+            await RunWithPageAsync("Project Director", async page =>
+            {
+                await page.GotoAsync($"{fixture.BaseUrl}/Wbs?projectId={fixture.ActiveId}");
+                foreach (var width in new[] { 1440, 1024 })
+                {
+                    await page.SetViewportSizeAsync(width, 900);
+                    foreach (var id in new[] { fixture.ItemId, fixture.ChildId, grandchildId, siblingId })
+                    {
+                        Assert.True(await ItemRow(page, id).EvaluateAsync<bool>(@"row => {
+                            const actions = row.lastElementChild, bounds = row.getBoundingClientRect();
+                            const controls = [...actions.querySelectorAll('a, button, select')];
+                            return Math.abs(actions.getBoundingClientRect().right - bounds.right) < 1 &&
+                                controls.every(control => Math.abs(control.getBoundingClientRect().top -
+                                    controls[0].getBoundingClientRect().top) < 1 &&
+                                    (control.tagName === 'SELECT' || getComputedStyle(control).whiteSpace === 'nowrap'));
+                        }"));
+                    }
+                    var indents = new List<double>();
+                    foreach (var id in new[] { fixture.ItemId, fixture.ChildId, grandchildId })
+                        indents.Add(await ItemRow(page, id).EvaluateAsync<double>("row => parseFloat(getComputedStyle(row.firstElementChild).paddingLeft)"));
+                    Assert.True(indents[0] < indents[1] && indents[1] < indents[2]);
+                    var rightEdges = new List<double>();
+                    foreach (var id in new[] { fixture.ItemId, fixture.ChildId, grandchildId, siblingId })
+                        rightEdges.Add(await ItemRow(page, id).EvaluateAsync<double>("row => row.lastElementChild.getBoundingClientRect().right"));
+                    Assert.True(rightEdges.Max() - rightEdges.Min() < 1);
+                    Assert.Equal(1, await ItemRow(page, fixture.ChildId).Locator($"xpath=../parent::ul/parent::li[.//input[@name='id' and @value='{fixture.ItemId}']]").CountAsync());
+                    Assert.True(await page.Locator("main").EvaluateAsync<bool>("el => el.scrollWidth <= el.clientWidth + 1"));
+                }
+                await page.SetViewportSizeAsync(1440, 900);
+                var filter = page.Locator("form").Filter(new() { Has = page.Locator("#wbs-search") });
+                Assert.Equal(new[] { "Tất cả", "Chưa bắt đầu", "Đang thực hiện", "Hoàn thành", "Tạm hoãn" },
+                    await page.Locator("#wbs-item-status option").AllTextContentsAsync());
+                Assert.Equal(new[] { "Tất cả", "Cấp 1", "Cấp 2", "Cấp 3" },
+                    await page.Locator("#wbs-level option").AllTextContentsAsync());
+                Assert.True(await filter.EvaluateAsync<bool>(@"form => {
+                    const search = form.querySelector('#wbs-search').getBoundingClientRect();
+                    const controls = [...form.querySelectorAll('#wbs-item-status, #wbs-level, #includeArchived')];
+                    return controls.every(control => control.getBoundingClientRect().bottom < search.top);
+                }"));
+                await page.Locator("#wbs-search").FillAsync("UI-CHILD");
+                await filter.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm", Exact = true }).ClickAsync();
+                Assert.Equal(1, await ItemRow(page, fixture.ItemId).CountAsync());
+                Assert.Equal(1, await ItemRow(page, fixture.ChildId).CountAsync());
+                Assert.Equal(0, await ItemRow(page, grandchildId).CountAsync());
+                Assert.Equal(0, await ItemRow(page, siblingId).CountAsync());
+
+                await page.Locator("#wbs-search").FillAsync("UI phase");
+                await filter.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm", Exact = true }).ClickAsync();
+                Assert.Equal(1, await ItemRow(page, grandchildId).CountAsync());
+                Assert.Equal(1, await ItemRow(page, siblingId).CountAsync());
+                await page.Locator("#wbs-item-status").SelectOptionAsync("OnHold");
+                await page.Locator("#wbs-level").SelectOptionAsync("2");
+                await filter.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm", Exact = true }).ClickAsync();
+                Assert.Equal(1, await ItemRow(page, fixture.ItemId).CountAsync());
+                Assert.Equal(1, await ItemRow(page, fixture.ChildId).CountAsync());
+                Assert.Equal(0, await ItemRow(page, grandchildId).CountAsync());
+                Assert.Equal(0, await ItemRow(page, siblingId).CountAsync());
+                await page.ReloadAsync();
+                Assert.Equal("UI phase", await page.Locator("#wbs-search").InputValueAsync());
+                Assert.Equal("OnHold", await page.Locator("#wbs-item-status").InputValueAsync());
+                Assert.Equal("2", await page.Locator("#wbs-level").InputValueAsync());
+                await page.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc", Exact = true }).ClickAsync();
+                Assert.Equal("", await page.Locator("#wbs-search").InputValueAsync());
+                Assert.Equal(1, await ItemRow(page, grandchildId).CountAsync());
+                Assert.Equal(0, await ItemRow(page, fixture.ArchivedItemId).CountAsync());
+                await page.Locator("#includeArchived").CheckAsync();
+                await page.Locator("#wbs-search").FillAsync("UI-ARCHIVED-ITEM");
+                await filter.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm", Exact = true }).ClickAsync();
+                Assert.Equal(1, await ItemRow(page, fixture.ArchivedItemId).CountAsync());
+                Assert.Equal(0, await ItemRow(page, fixture.ItemId).CountAsync());
+                Assert.Equal(400, (await GetAsync(page, $"/Wbs?projectId={fixture.ActiveId}&level=4")).Status);
+                Assert.Equal(400, (await GetAsync(page, $"/Wbs?projectId={fixture.ActiveId}&itemStatus=Archived")).Status);
+            });
+        }
+        finally
+        {
+            await using var db = fixture.OpenDb();
+            var added = await db.WorkItems.Where(item => item.Id == grandchildId || item.Id == siblingId).ToListAsync();
+            db.WorkItems.RemoveRange(added);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
+    public async Task DetailFilters_ShowTwoRowsAndResetOnlyForActiveFilters()
+    {
+        await RunWithPageAsync("Project Director", async page =>
+        {
+            var url = $"{fixture.BaseUrl}/Wbs?projectId={fixture.ActiveId}";
+            foreach (var (query, expected) in new[]
+            {
+                ("", false), ("&search=%20%20", false), ("&search=UI", true),
+                ("&itemStatus=OnHold", true), ("&level=2", true), ("&includeArchived=true", true)
+            })
+            {
+                await page.GotoAsync(url + query);
+                var filter = page.Locator("form").Filter(new() { Has = page.Locator("#wbs-search") });
+                Assert.Equal(expected ? 1 : 0, await filter.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc", Exact = true }).CountAsync());
+                foreach (var width in new[] { 1024, 1440 })
+                {
+                    await page.SetViewportSizeAsync(width, 900);
+                    Assert.True(await filter.EvaluateAsync<bool>(@"form => {
+                        const search = form.querySelector('#wbs-search'), searchRect = search.getBoundingClientRect();
+                        const buttons = [...search.parentElement.querySelectorAll('.btn')];
+                        const filterControls = [...form.querySelectorAll('#wbs-item-status, #wbs-level, #includeArchived')];
+                        const style = getComputedStyle(search), context = document.createElement('canvas').getContext('2d');
+                        context.font = style.font;
+                        const available = search.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                        return search.placeholder === 'Tìm theo mã, tên hạng mục hoặc giai đoạn...' &&
+                            context.measureText(search.placeholder).width <= available &&
+                            filterControls.every(control => control.getBoundingClientRect().bottom < searchRect.top) &&
+                            buttons.every(button => Math.abs(button.getBoundingClientRect().top - searchRect.top) < 1 &&
+                                getComputedStyle(button).whiteSpace === 'nowrap' && button.scrollWidth <= button.clientWidth) &&
+                            (buttons.length < 2 || Math.abs(buttons[1].getBoundingClientRect().left -
+                                buttons[0].getBoundingClientRect().right - 8) < 1);
+                    }"));
+                }
+            }
+        });
+    }
+
+    [Fact]
     public async Task Unknown_role_is_default_denied()
     {
         await RunWithPageAsync("NoRole", async page =>

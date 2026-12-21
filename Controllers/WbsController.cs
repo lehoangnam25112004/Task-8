@@ -21,7 +21,9 @@ public class WbsController(
         CancellationToken cancellationToken,
         int page = 1,
         ProjectStatus? status = null,
-        string? mode = null)
+        string? mode = null,
+        WbsItemStatus? itemStatus = null,
+        int? level = null)
     {
         var user = await userManager.GetUserAsync(User);
         if (user is null)
@@ -72,6 +74,12 @@ public class WbsController(
             });
         }
 
+        if ((ModelState.TryGetValue(nameof(itemStatus), out var itemStatusState) && itemStatusState.Errors.Count > 0) ||
+            (ModelState.TryGetValue(nameof(level), out var levelState) && levelState.Errors.Count > 0) ||
+            (itemStatus.HasValue && (!Enum.IsDefined(itemStatus.Value) || itemStatus == WbsItemStatus.Archived)) ||
+            (level.HasValue && level is < 1 or > 3))
+            return BadRequest("Bộ lọc WBS không hợp lệ.");
+
         var result = await wbsService.GetProjectTreeAsync(
             projectId.Value,
             user.Id,
@@ -102,8 +110,11 @@ public class WbsController(
 
         return View(new WbsIndexViewModel
         {
-            Tree = tree,
+            Tree = FilterTree(tree, search, itemStatus, level),
             IncludeArchived = includeArchived,
+            Search = search?.Trim(),
+            ItemStatus = itemStatus,
+            Level = level,
             CanManageStructure = canManageStructure,
             CanUpdateStatus = canUpdateStatus,
             CanViewArchived = canViewArchived,
@@ -608,6 +619,37 @@ public class WbsController(
 
     private static bool HasAnyRole(IReadOnlyCollection<string> roles, params string[] expected) =>
         roles.Any(role => expected.Contains(role, StringComparer.Ordinal));
+
+    private static WbsProjectTree FilterTree(WbsProjectTree tree, string? search, WbsItemStatus? status, int? level)
+    {
+        var term = search?.Trim();
+        if (string.IsNullOrEmpty(term) && !status.HasValue && !level.HasValue)
+            return tree;
+
+        var phases = new List<WbsPhaseTree>();
+        foreach (var phase in tree.Phases)
+        {
+            var phaseMatches = !string.IsNullOrEmpty(term) &&
+                phase.Phase.Name.Contains(term, StringComparison.OrdinalIgnoreCase);
+            var roots = phase.RootItems.Select(node => FilterNode(node, phaseMatches))
+                .OfType<WbsItemTree>().ToArray();
+            if (roots.Length > 0 || (phaseMatches && !status.HasValue && !level.HasValue))
+                phases.Add(phase with { RootItems = roots });
+        }
+        return tree with { Phases = phases };
+
+        WbsItemTree? FilterNode(WbsItemTree node, bool phaseMatches)
+        {
+            var children = node.Children.Select(child => FilterNode(child, phaseMatches))
+                .OfType<WbsItemTree>().ToArray();
+            var matchesText = string.IsNullOrEmpty(term) || phaseMatches ||
+                node.Item.WbsCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                node.Item.Name.Contains(term, StringComparison.OrdinalIgnoreCase);
+            var matches = matchesText && (!status.HasValue || node.Item.Status == status) &&
+                (!level.HasValue || node.Depth == level);
+            return matches || children.Length > 0 ? node with { Children = children } : null;
+        }
+    }
 
     private IActionResult Failure<T>(WbsOperationResult<T> result) =>
         result.Failure switch

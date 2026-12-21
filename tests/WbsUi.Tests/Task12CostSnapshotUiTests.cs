@@ -152,11 +152,24 @@ public sealed class Task12CostSnapshotUiTests(WbsUiFixture fixture) : IClassFixt
         await snapshotRow.GetByRole(AriaRole.Link, new() { Name = "Chi tiết" }).ClickAsync();
         await managerPage.Locator("#snapshot-summary-panel").WaitForAsync(new() { State = WaitForSelectorState.Visible });
         Assert.Equal(5, await managerPage.GetByRole(AriaRole.Tab).CountAsync());
-        var summaryLines = await managerPage.Locator("#snapshot-summary-panel > p").AllInnerTextsAsync();
-        foreach (var label in new[] { "Từ ngày (UTC+07):", "Đến hết ngày (UTC+07):", "Người chốt:",
-                     "Thời điểm chốt (UTC):", "Trạng thái dữ liệu:", "Trạng thái công bố:" })
-            Assert.Single(summaryLines, line => line.StartsWith(label, StringComparison.Ordinal));
+        Assert.Equal(0, await managerPage.Locator("main > .module-tabs").CountAsync());
+        var general = managerPage.Locator("#snapshot-summary-panel > .card").First;
+        var summaryLines = await general.Locator(".card-body > dl.row > dt").AllInnerTextsAsync();
+        foreach (var label in new[] { "Từ ngày (UTC+07)", "Đến hết ngày (UTC+07)", "Người chốt",
+                     "Thời điểm chốt (UTC)", "Trạng thái dữ liệu", "Trạng thái công bố" })
+            Assert.Single(summaryLines, line => line == label);
         Assert.All(summaryLines, line => Assert.DoesNotContain("·", line));
+        Assert.Equal("01/03/2031", (await general.Locator("dd").Nth(0).InnerTextAsync()).Trim());
+        Assert.Equal("03/03/2031", (await general.Locator("dd").Nth(1).InnerTextAsync()).Trim());
+        Assert.Equal("Chưa công bố", (await general.Locator("dd").Nth(5).InnerTextAsync()).Trim());
+        var projectSummary = managerPage.Locator($"#snapshot-summary-panel [data-snapshot-project='{fixture.ActiveId}']");
+        Assert.Equal(1, await projectSummary.Locator(".card-body > dl.row").CountAsync());
+        Assert.Equal(new[] { "Dự án", "Truy xuất lúc UTC", "Tiền tệ", "Dự toán phiên bản", "Dự toán",
+            "Ghi nhận trong kỳ", "Xác nhận trong kỳ", "Xác nhận lũy kế", "Chênh lệch",
+            "Chưa phân bổ WBS ghi nhận", "Chưa phân bổ WBS xác nhận" },
+            await projectSummary.Locator("dt").AllInnerTextsAsync());
+        Assert.Equal("UI-ACTIVE", (await projectSummary.Locator("dd").Nth(0).InnerTextAsync()).Trim());
+        Assert.Equal(123m.ToString("N2"), (await projectSummary.Locator("dd").Nth(6).InnerTextAsync()).Trim());
         Assert.Equal(0, await managerPage.Locator("main > p").Filter(new() { HasText = "Trạng thái công bố:" }).CountAsync());
         Assert.True(await managerPage.GetByRole(AriaRole.Link, new() { Name = "Quay lại" }).EvaluateAsync<bool>(@"el =>
             el.classList.contains('w-auto') && getComputedStyle(el).color === 'rgb(255, 255, 255)' &&
@@ -169,6 +182,21 @@ public sealed class Task12CostSnapshotUiTests(WbsUiFixture fixture) : IClassFixt
                 Math.abs(a.top - b.top) < 2 && b.left >= a.right &&
                 [el, next].every(x => x.classList.contains('w-auto') && getComputedStyle(x).color === 'rgb(255, 255, 255)');
         }"));
+        foreach (var width in new[] { 320, 768, 1024, 1366 })
+        {
+            await managerPage.SetViewportSizeAsync(width, 900);
+            Assert.True(await managerPage.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+            if (width >= 1024)
+                Assert.True(await exportButtons.First.EvaluateAsync<bool>(@"el => {
+                    const group = el.parentElement.parentElement, header = group.parentElement;
+                    const title = header.querySelector('h1').getBoundingClientRect();
+                    const a = el.getBoundingClientRect(), b = el.nextElementSibling.getBoundingClientRect();
+                    const c = group.lastElementChild.getBoundingClientRect();
+                    return Math.abs(a.top - b.top) < 2 && Math.abs(a.top - c.top) < 2 &&
+                        Math.abs(title.top - a.top) < 20 && title.right < a.left &&
+                        Math.abs(c.right - header.getBoundingClientRect().right) < 2;
+                }"));
+        }
         foreach (var (tabName, panelId) in new[]
                  {
                      ("Danh mục chi phí", "snapshot-categories-panel"), ("Hạng mục WBS", "snapshot-work-items-panel"),
@@ -208,8 +236,8 @@ public sealed class Task12CostSnapshotUiTests(WbsUiFixture fixture) : IClassFixt
         await maintenancePanel.Locator($"select[name=project{fixture.ActiveId}MaintenanceType]").SelectOptionAsync("Inspection");
         await maintenancePanel.Locator("input[type=search]").FillAsync("Snapshot equipment");
         await maintenancePanel.GetByRole(AriaRole.Button, new() { Name = "Tìm kiếm" }).ClickAsync();
-        Assert.Contains("Inspection", await maintenancePanel.Locator("tbody").InnerTextAsync());
-        Assert.DoesNotContain("Repair", await maintenancePanel.Locator("tbody").InnerTextAsync());
+        Assert.Contains("Kiểm tra", await maintenancePanel.Locator("tbody").InnerTextAsync());
+        Assert.DoesNotContain("Sửa chữa", await maintenancePanel.Locator("tbody").InnerTextAsync());
         await managerPage.GetByRole(AriaRole.Tab, new() { Name = "Chi tiết chi phí" }).ClickAsync();
         var expensePanel = managerPage.Locator("#snapshot-expenses-panel");
         await expensePanel.Locator($"select[name=project{fixture.ActiveId}ExpensesCategory]").SelectOptionAsync("Other");
@@ -236,12 +264,14 @@ public sealed class Task12CostSnapshotUiTests(WbsUiFixture fixture) : IClassFixt
         await expensePanel.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
         await expensePanel.Locator("tbody tr").First.WaitForAsync();
         Assert.DoesNotContain($"project{fixture.ActiveId}ExpensesPage=2", managerPage.Url, StringComparison.OrdinalIgnoreCase);
+        var filteredDetailUrl = managerPage.Url;
+        await managerPage.GetByRole(AriaRole.Link, new() { Name = "Quay lại" }).ClickAsync();
         await managerPage.GetByRole(AriaRole.Navigation, new() { Name = "Chế độ báo cáo chi phí" })
             .GetByRole(AriaRole.Link, new() { Name = "Hiện hành" }).ClickAsync();
         await managerPage.WaitForURLAsync(url => new Uri(url).AbsolutePath.Equals("/CostReport/Details", StringComparison.OrdinalIgnoreCase));
         Assert.EndsWith("#cost-summary", managerPage.Url);
         Assert.Contains("StartDate=2031-03-01", managerPage.Url, StringComparison.OrdinalIgnoreCase);
-        await managerPage.GoBackAsync();
+        await managerPage.GotoAsync(filteredDetailUrl);
         Assert.Equal(0, await managerPage.Locator("#ProjectId, #StartDate, #EndDate").CountAsync());
         Assert.Equal(4, await managerPage.Locator(".quality-search-controls").CountAsync());
         await managerPage.GetByRole(AriaRole.Tab, new() { Name = "Danh mục chi phí" }).ClickAsync();
@@ -290,7 +320,18 @@ public sealed class Task12CostSnapshotUiTests(WbsUiFixture fixture) : IClassFixt
         var preview = await directorPage.Locator("main").InnerTextAsync();
         Assert.DoesNotContain(marker, preview);
         Assert.Contains("123", preview);
+        Assert.Equal(0, await directorPage.Locator("main > .module-tabs").CountAsync());
+        var publishModal = directorPage.Locator("#cost-snapshot-publish");
+        Assert.False(await publishModal.IsVisibleAsync());
+        Assert.Equal(1, await publishModal.Locator("input[name='__RequestVerificationToken']").CountAsync());
         await directorPage.GetByRole(AriaRole.Button, new() { Name = "Công bố cho khách hàng" }).ClickAsync();
+        await publishModal.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        Assert.True(await publishModal.GetByLabel("Lý do", new() { Exact = true }).IsVisibleAsync());
+        await publishModal.GetByRole(AriaRole.Button, new() { Name = "Hủy" }).ClickAsync();
+        await publishModal.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        await directorPage.GetByRole(AriaRole.Button, new() { Name = "Công bố cho khách hàng" }).ClickAsync();
+        await publishModal.GetByRole(AriaRole.Button, new() { Name = "Lưu" }).ClickAsync();
+        await directorPage.WaitForURLAsync(url => url.Contains($"/CostSnapshot/Preview/{id}", StringComparison.OrdinalIgnoreCase));
         await clientPage.GotoAsync($"{fixture.BaseUrl}/CostSnapshot?filterProjectId={fixture.ActiveId}");
         var clientRow = clientPage.Locator("table.cost-list-table tbody tr").First;
         Assert.Equal("Không khả dụng", (await clientRow.Locator("td[data-label='Ghi nhận trong kỳ']").InnerTextAsync()).Trim());
@@ -301,6 +342,13 @@ public sealed class Task12CostSnapshotUiTests(WbsUiFixture fixture) : IClassFixt
         var text = await published.TextAsync();
         Assert.Contains("123", text);
         Assert.DoesNotContain(marker, text);
+        await clientPage.GotoAsync(detail);
+        Assert.Equal(0, await clientPage.Locator("main > .module-tabs").CountAsync());
+        var clientSummary = clientPage.Locator($"#snapshot-summary-panel [data-snapshot-project='{fixture.ActiveId}']");
+        Assert.Equal(new[] { "Dự án", "Truy xuất lúc UTC", "Tiền tệ", "Chi phí xác nhận lũy kế đến hết kỳ", "Dự toán", "Chênh lệch" },
+            await clientSummary.Locator("dt").AllInnerTextsAsync());
+        Assert.Equal(123m.ToString("N2"), (await clientSummary.Locator("dd").Nth(3).InnerTextAsync()).Trim());
+        Assert.DoesNotContain("Ghi nhận trong kỳ", await clientSummary.InnerTextAsync());
         var response = await clientContext.APIRequest.GetAsync(download);
         Assert.Equal(200, response.Status);
         using (var workbook = new XLWorkbook(new MemoryStream(await response.BodyAsync())))
@@ -347,6 +395,9 @@ public sealed class Task12CostSnapshotUiTests(WbsUiFixture fixture) : IClassFixt
             var summary = await page.Locator("#snapshot-summary-panel").InnerTextAsync();
             Assert.Contains("UI-ACTIVE", summary);
             Assert.Contains("UI-OUTSIDE", summary);
+            Assert.Equal(2, await page.Locator("#snapshot-summary-panel [data-snapshot-project]").CountAsync());
+            Assert.Contains("UI-ACTIVE", await page.Locator($"[data-snapshot-project='{fixture.ActiveId}']").InnerTextAsync());
+            Assert.Contains("UI-OUTSIDE", await page.Locator($"[data-snapshot-project='{fixture.OutsideId}']").InnerTextAsync());
             await page.GetByRole(AriaRole.Tab, new() { Name = "Danh mục chi phí" }).ClickAsync();
             var panel = page.Locator("#snapshot-categories-panel");
             Assert.Equal(2, await panel.Locator(".quality-search-controls").CountAsync());

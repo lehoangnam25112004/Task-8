@@ -1,21 +1,31 @@
 @model ConstructionProjectManagement.ViewModels.DocumentEditViewModel
 @{
     ViewData["Title"] = "Sửa tài liệu";
+    ViewData["HideModuleTabs"] = true;
 }
 
-<div class="mb-3">
-    <a asp-action="Details" asp-route-id="@Model.Id" class="text-decoration-none">&larr; Chi tiết tài liệu</a>
-    <h1 class="h3 mt-1">Cập nhật tài liệu</h1>
-    @if (Model.EditLock is not null)
-    {
-        <p class="text-muted mb-0">Khóa chỉnh sửa của bạn có hiệu lực đến @Model.EditLock.ExpiresAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm").</p>
-    }
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+    <h1 class="h3 mb-0">Cập nhật tài liệu</h1>
+    <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary text-white text-nowrap w-auto">Quay lại</a>
 </div>
+@if (Model.EditLock is not null)
+{
+    <p class="text-muted mb-3">Khóa chỉnh sửa của bạn có hiệu lực đến @Model.EditLock.ExpiresAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm").</p>
+}
 
-<div class="card mb-3">
-    <div class="card-header fw-semibold">Thông tin tài liệu</div>
+<ul class="nav nav-tabs mb-3" id="document-edit-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="document-metadata-tab" data-bs-toggle="tab" data-bs-target="#document-metadata" type="button" role="tab" aria-controls="document-metadata" aria-selected="true">Thông tin tài liệu</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="document-version-tab" data-bs-toggle="tab" data-bs-target="#document-version" type="button" role="tab" aria-controls="document-version" aria-selected="false">Tạo phiên bản mới</button>
+    </li>
+</ul>
+<div class="tab-content">
+    <section class="tab-pane active" id="document-metadata" role="tabpanel" aria-labelledby="document-metadata-tab" tabindex="0">
+    <div class="card mb-3">
     <div class="card-body">
-        <form asp-action="Edit" method="post">
+        <form asp-action="Edit" method="post" id="document-metadata-form">
             @Html.AntiForgeryToken()
             <input asp-for="Id" type="hidden" />
             @if (!User.IsInRole("Admin"))
@@ -83,59 +93,53 @@
                     <textarea asp-for="Description" class="form-control" rows="3"></textarea>
                 </div>
             </div>
-            <div class="d-flex gap-2 mt-3">
-                <button type="submit" class="btn btn-primary">Lưu thông tin</button>
-                <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary text-white text-nowrap w-auto">Quay lại</a>
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Lưu</button>
+                <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary text-white text-nowrap w-auto">Hủy</a>
             </div>
         </form>
     </div>
-</div>
-
-<div class="card mb-3">
-    <div class="card-header fw-semibold">Tạo phiên bản mới</div>
+    </div>
+    </section>
+    <section class="tab-pane" id="document-version" role="tabpanel" aria-labelledby="document-version-tab" tabindex="0">
+    <div class="card mb-3">
     <div class="card-body">
         <p class="text-muted">Tải tệp mới sẽ tạo một phiên bản riêng; chỉ thay đổi thông tin ở trên không làm tăng phiên bản.</p>
-        <form asp-action="UploadVersion" method="post" enctype="multipart/form-data">
+        <form asp-action="UploadVersion" method="post" enctype="multipart/form-data" id="document-version-form">
             @Html.AntiForgeryToken()
             <input type="hidden" name="id" value="@Model.Id" />
             <div class="row g-3 align-items-end">
-                <div class="col-md-5">
+                <div class="col-md-6">
                     <label for="file" class="form-label">Tệp phiên bản mới</label>
-                    <input class="form-control" type="file" id="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png" required />
+                    <input class="form-control" type="file" id="file" name="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png" required aria-describedby="document-file-status document-file-error" />
+                    <div class="align-items-center gap-2" id="document-file-picker" hidden>
+                        <button type="button" class="btn btn-primary text-white text-nowrap w-auto" id="document-file-button">Chọn tệp</button>
+                        <div class="form-control d-flex align-items-center overflow-hidden flex-grow-1" style="min-width: 0;">
+                            <span class="text-muted text-truncate flex-grow-1" id="document-file-status" role="status">Chưa chọn tệp</span>
+                        </div>
+                    </div>
+                    <div class="text-danger" id="document-file-error" role="alert" hidden>Vui lòng chọn tệp phiên bản mới.</div>
                 </div>
-                <div class="col-md-5">
+                <div class="col-md-6">
                     <label for="versionNote" class="form-label">Ghi chú thay đổi</label>
                     <input class="form-control" type="text" id="versionNote" name="versionNote" maxlength="1000" />
                 </div>
-                <div class="col-md-2">
-                    <button class="btn btn-primary text-white text-nowrap w-auto" type="submit">Tải phiên bản</button>
-                </div>
             </div>
         </form>
+        <div class="d-flex align-items-center flex-wrap gap-2 mt-3">
+            <button type="submit" form="document-version-form" class="btn btn-primary text-white text-nowrap w-auto">Tải phiên bản</button>
+            <form asp-action="ReleaseLock" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <button class="btn btn-secondary text-white text-nowrap w-auto" type="submit">Hủy sửa và nhả khóa</button>
+            </form>
+        </div>
     </div>
+    </div>
+    </section>
 </div>
-
-<form asp-action="ReleaseLock" method="post">
-    @Html.AntiForgeryToken()
-    <input type="hidden" name="id" value="@Model.Id" />
-    <button class="btn btn-secondary text-white text-nowrap w-auto" type="submit">Hủy sửa và nhả khóa</button>
-</form>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
-        (() => {
-            const contract = document.getElementById("contractId");
-            const amendment = document.getElementById("amendmentId");
-            const filterAmendments = () => {
-                for (const option of amendment.options) {
-                    if (!option.dataset.contractId) continue;
-                    option.hidden = option.dataset.contractId !== contract.value;
-                    if (option.hidden && option.selected) amendment.value = "";
-                }
-            };
-            contract.addEventListener("change", filterAmendments);
-            filterAmendments();
-        })();
-    </script>
+    <script src="~/js/document-edit.js" asp-append-version="true"></script>
 }

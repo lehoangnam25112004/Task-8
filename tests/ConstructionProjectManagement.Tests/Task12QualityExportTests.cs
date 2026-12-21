@@ -3,11 +3,56 @@ using ConstructionProjectManagement.Models;
 using ConstructionProjectManagement.Services;
 using ConstructionProjectManagement.ViewModels;
 using QuestPDF.Infrastructure;
+using UglyToad.PdfPig;
 
 namespace ConstructionProjectManagement.Tests;
 
 public sealed class Task12QualityExportTests
 {
+    [Fact]
+    public void LiveExportUsesCurrentMetadataAndHidesUnavailableLatestInspection()
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+        var original = Snapshot(1, "=1+1").Projects.Single().Report;
+        var group = original.Inspections.Single();
+        var report = new QualityReportViewModel
+        {
+            ProjectCode = original.ProjectCode,
+            RetrievedAtUtc = new DateTime(2026, 3, 4),
+            Incidents = original.Incidents,
+            Rfis = original.Rfis,
+            Inspections = [group with { LatestVisible = false }]
+        };
+        var export = new QualitySnapshotExportService();
+        var start = new DateTime(2026, 3, 1);
+        var end = new DateTime(2026, 3, 3);
+        var (xlsx, error) = export.ExportLive(report, start, end, "xlsx");
+        Assert.Null(error);
+        using var workbook = new XLWorkbook(new MemoryStream(xlsx!));
+        var sheet = workbook.Worksheet("Chat luong");
+        Assert.Equal("Báo cáo chất lượng hiện hành", sheet.Cell(1, 1).GetString());
+        Assert.Contains("01/03/2026", sheet.Cell(2, 1).GetString());
+        Assert.Contains("Truy xuất lúc UTC: 2026-03-04", sheet.Cell(3, 1).GetString());
+        Assert.Equal("=1+1", sheet.Cell(5, 4).GetString());
+        Assert.True(sheet.Cell(5, 4).Style.IncludeQuotePrefix);
+        Assert.Equal("Không thể hiển thị theo quyền", sheet.Cell(7, 6).GetString());
+        var (pdf, pdfError) = export.ExportLive(report, start, end, "pdf");
+        Assert.Null(pdfError);
+        using var document = PdfDocument.Open(pdf!);
+        Assert.Contains("Báo cáo chất lượng hiện hành", document.GetPage(1).Text);
+        Assert.Null(export.ExportLive(report, start, end, "csv").Data);
+    }
+
+    [Fact]
+    public void LiveExportCountsHiddenLatestPlaceholderRowsAgainstPdfLimit()
+    {
+        var group = new QualityInspectionGroup(1, "Task", false, null, []);
+        var report = new QualityReportViewModel { Inspections = Enumerable.Repeat(group, 5001).ToArray() };
+        var (data, error) = new QualitySnapshotExportService().ExportLive(report, DateTime.Today, DateTime.Today, "pdf");
+        Assert.Null(data);
+        Assert.Contains("5000", error);
+    }
+
     [Fact]
     public void ExportsEveryQualityTableAndEscapesFormulaLikeText()
     {

@@ -9,6 +9,10 @@
     document.addEventListener('DOMContentLoaded', () => {
         const panels = [...document.querySelectorAll('[data-quality-panel]')];
         const tabs = [...document.querySelectorAll('[data-quality-tab]')];
+        const heading = document.querySelector('[data-quality-heading]');
+        const titleSeparator = document.title.indexOf(' - ');
+        const titleSuffix = titleSeparator < 0 ? '' : document.title.slice(titleSeparator);
+        const createButtons = [...document.querySelectorAll('[data-quality-create]')];
         const updateLinks = () => document.querySelectorAll('a[data-quality-return]').forEach(link => {
             const panel = link.closest('[data-quality-panel]') || panels.find(item => !item.hidden);
             const back = new URL(location.href);
@@ -20,12 +24,17 @@
         const showPanel = hash => {
             const selected = panels.find(panel => `#${panel.id}` === hash) || panels.find(panel => !panel.hidden);
             panels.forEach(panel => { panel.hidden = !!selected && panel !== selected; });
+            createButtons.forEach(button => { button.hidden = button.dataset.qualityCreate !== selected?.id; });
             tabs.forEach(tab => {
                 const active = tab.dataset.qualityTab === selected?.id;
                 tab.classList.toggle('btn-primary', active);
                 tab.classList.toggle('btn-secondary', !active);
                 if (active) tab.setAttribute('aria-current', 'page');
                 else tab.removeAttribute('aria-current');
+                if (active && heading) {
+                    heading.textContent = tab.dataset.qualityTitle;
+                    document.title = tab.dataset.qualityTitle + titleSuffix;
+                }
                 const url = new URL(location.href);
                 url.hash = tab.dataset.qualityTab;
                 tab.href = url.href;

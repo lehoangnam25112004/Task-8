@@ -319,6 +319,18 @@ public sealed class ConstructionLogService : IConstructionLogService
         var activeWorkforces = canEditWorkforces ? model.Workforces : [];
         var activeEquipments = canEditEquipments ? model.Equipments : [];
         var activeMaterials = canEditMaterials ? model.Materials : [];
+        var materialIds = new HashSet<int>();
+        foreach (var row in activeMaterials.Where(row => row.Id.HasValue))
+        {
+            var original = log?.Materials.SingleOrDefault(item => item.Id == row.Id);
+            if (original is null || !materialIds.Add(original.Id))
+                return Failure("Dòng vật tư không tồn tại trong nhật ký hoặc bị trùng.");
+            if (row.MaterialTransactionId.HasValue && row.MaterialTransactionId != original.MaterialTransactionId)
+                return Failure("Không thể thay đổi giao dịch của dòng vật tư đã lưu.");
+            if (original.MaterialTransactionId.HasValue && row.MaterialId != original.MaterialId)
+                return Failure("Không thể thay đổi vật tư của dòng đã liên kết giao dịch; hãy xóa dòng và thêm dòng mới.");
+            row.MaterialTransactionId = original.MaterialTransactionId;
+        }
         if (canEditGeneral &&
             (!IsAllowed(model.ShiftName, Shifts, log?.ShiftName, allowEmpty: true) ||
              !IsAllowed(model.WeatherCondition, WeatherConditions, log?.WeatherCondition, allowEmpty: true)))

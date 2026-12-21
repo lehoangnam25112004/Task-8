@@ -216,7 +216,7 @@ public class ContractsController(
         var result = await contractService.CreateAsync(
             ToEntity(model),
             user.Id,
-            User.IsInRole("Admin") || User.IsInRole("Project Director"),
+            User.IsInRole("Admin"),
             cancellationToken);
         if (!result.Succeeded)
         {
@@ -278,10 +278,18 @@ public class ContractsController(
             return Challenge();
         }
 
+        var contract = await contractService.GetByIdAsync(
+            id, user.Id, User.IsInRole("Admin"), cancellationToken);
+        if (contract is null)
+        {
+            return await NotFoundOrForbidAsync(id, cancellationToken);
+        }
+        if (contract.IsArchived) return Forbid();
+
         var result = await contractService.UpdateAsync(
             ToEntity(model, id),
             user.Id,
-            User.IsInRole("Admin") || User.IsInRole("Project Director"),
+            User.IsInRole("Admin"),
             cancellationToken);
         if (!result.Succeeded)
         {

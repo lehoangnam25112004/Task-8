@@ -1,3 +1,4 @@
+using ClosedXML.Excel;
 using ConstructionProjectManagement.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -62,6 +63,11 @@ public sealed class Task12QualityReportUiTests(WbsUiFixture fixture) : IClassFix
         Assert.Contains("incidentKeyword=incident-independent", page.Url);
         await page.GotoAsync($"{fixture.BaseUrl}/QualityReport/Details?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03#inspection-{firstTaskId}");
         Assert.True(await page.Locator("#report-inspections").IsVisibleAsync());
+        await page.Locator("#EndDate-inspectionGroupPage").FillAsync("2026-03-04");
+        await page.Locator("#report-inspections button[type=submit]").ClickAsync();
+        await page.WaitForURLAsync(url => url.Contains("EndDate=2026-03-04"));
+        Assert.Contains("endDate=2026-03-04", await page.GetByRole(Microsoft.Playwright.AriaRole.Link,
+            new() { Name = "Xuất XLSX" }).GetAttributeAsync("href"), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -111,11 +117,51 @@ public sealed class Task12QualityReportUiTests(WbsUiFixture fixture) : IClassFix
                 Assert.Equal(role != RoleNames.MaterialsStaff, html.Contains(general));
                 Assert.Equal(role != RoleNames.Worker, html.Contains(material));
                 Assert.Equal(role is not (RoleNames.Worker or RoleNames.MaterialsStaff), html.Contains(rfiGeneral));
+                Assert.Equal(role != RoleNames.Worker, html.Contains("Xuất XLSX"));
+                Assert.Equal(role != RoleNames.Worker, html.Contains("Xuất PDF"));
                 if (role == RoleNames.MaterialsStaff)
                 {
                     Assert.Contains("Không thể hiển thị theo quyền", html);
                     Assert.DoesNotContain("Không đạt", System.Net.WebUtility.HtmlDecode(html));
                 }
+            }
+            foreach (var format in new[] { "xlsx", "pdf" })
+            {
+                var download = await context.APIRequest.GetAsync(
+                    $"{fixture.BaseUrl}/QualityReport/Download?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&format={format}",
+                    new() { MaxRedirects = 0 });
+                Assert.Equal(role is RoleNames.ClientRepresentative or RoleNames.Worker ? 404 : 200, download.Status);
+                if (download.Status != 200) continue;
+                Assert.Contains("chat-luong-hien-hanh-", download.Headers["content-disposition"]);
+                var body = await download.BodyAsync();
+                if (format == "pdf") Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(body, 0, 5));
+                else
+                {
+                    using var workbook = new XLWorkbook(new MemoryStream(body));
+                    var sheet = workbook.Worksheet("Chat luong");
+                    var values = sheet.CellsUsed().Select(cell => cell.GetString()).ToArray();
+                    Assert.Contains(material, values);
+                    Assert.Equal(role != RoleNames.MaterialsStaff, values.Contains(general));
+                    Assert.Equal(role != RoleNames.MaterialsStaff, values.Contains(rfiGeneral));
+                    if (role == RoleNames.MaterialsStaff)
+                    {
+                        Assert.Contains("Không thể hiển thị theo quyền", values);
+                        Assert.DoesNotContain("Không đạt", values);
+                    }
+                }
+            }
+            var outside = await context.APIRequest.GetAsync(
+                $"{fixture.BaseUrl}/QualityReport/Download?ProjectId={fixture.OutsideId}&StartDate=2026-03-01&EndDate=2026-03-03&format=xlsx",
+                new() { MaxRedirects = 0 });
+            Assert.Equal(role == RoleNames.Admin ? 200 : 404, outside.Status);
+            if (role == RoleNames.ProjectManager)
+            {
+                var invalid = await context.APIRequest.GetAsync(
+                    $"{fixture.BaseUrl}/QualityReport/Download?ProjectId={fixture.ActiveId}&StartDate=2026-03-01&EndDate=2026-03-03&format=csv");
+                Assert.Equal(400, invalid.Status);
+                var invalidPeriod = await context.APIRequest.GetAsync(
+                    $"{fixture.BaseUrl}/QualityReport/Download?ProjectId={fixture.ActiveId}&StartDate=2026-03-03&EndDate=2026-03-01&format=xlsx");
+                Assert.Equal(400, invalidPeriod.Status);
             }
         }
         await using var hybridContext = await fixture.Browser.NewContextAsync();

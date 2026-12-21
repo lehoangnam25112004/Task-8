@@ -62,23 +62,42 @@
     <partial name="_TableSearchBar" model="Model.Requests.Pagination" />
     <div class="material-tab-results" role="region" aria-label="Danh sách phiếu yêu cầu" tabindex="0">
     <div class="table-responsive"><table class="table" id="material-requests">
-        <thead><tr><th>Phiếu</th><th>Dự án</th><th>Người tạo</th><th>Vật tư</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="material-request-rows">
+        <thead><tr><th>Mã phiếu</th><th>Dự án</th><th>Người tạo</th><th>Vật tư</th><th>Số lượng</th><th>Đơn vị</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="material-request-rows">
         @foreach (var row in Model.Requests.Items)
         {
             var request = row.Request;
+            var items = request.Items.OrderBy(item => item.Id).ToArray();
+            var rowCount = Math.Max(items.Length, 1);
             <tr data-request-id="@request.Id" data-search-row>
-                <td data-search-cell><a asp-action="Details" asp-route-id="@request.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#material-requests-tab")">#@request.Id</a></td>
-                <td data-search-cell data-search-extra="@request.Project.Name">@request.Project.ProjectCode</td><td data-search-cell>@ConstructionProjectManagement.ViewModels.MaterialAuditPresentation.ActorName(request.RequestedBy.FullName, request.RequestedBy.UserName, request.RequestedBy.Email, request.RequestedById)</td>
-                <td data-search-cell data-search-extra="@string.Join(" ", request.Items.Select(item => item.Material.MaterialCode))">@string.Join(", ", request.Items.Select(item => $"{item.Material.Name}: {item.QuantityRequested}"))</td>
-                <td data-search-cell class="text-nowrap align-middle"><span class="badge @request.Status.StatusBadgeClass()">@request.Status.DisplayName()</span></td>
-                <td class="text-nowrap align-middle"><span class="d-inline-flex gap-1">
+                <td rowspan="@rowCount" data-search-cell data-search-extra="@request.Id #@request.Id"><a class="text-dark text-decoration-none" asp-action="Details" asp-route-id="@request.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#material-requests-tab")">@MaterialRequestPresentation.FormatRequestCode(request.Id)</a></td>
+                <td rowspan="@rowCount" data-search-cell data-search-extra="@request.Project.Name">@request.Project.ProjectCode</td><td rowspan="@rowCount" data-search-cell>@ConstructionProjectManagement.ViewModels.MaterialAuditPresentation.ActorName(request.RequestedBy.FullName, request.RequestedBy.UserName, request.RequestedBy.Email, request.RequestedById)</td>
+                @if (items.Length > 0)
+                {
+                    <td data-search-cell data-search-extra="@items[0].Material.MaterialCode">@items[0].Material.Name</td>
+                    <td data-search-cell>@items[0].QuantityRequested</td>
+                    <td data-search-cell>@items[0].Material.Unit</td>
+                }
+                else
+                {
+                    <td></td><td></td><td></td>
+                }
+                <td rowspan="@rowCount" data-search-cell class="text-nowrap align-middle"><span class="badge @request.Status.StatusBadgeClass()">@request.Status.DisplayName()</span></td>
+                <td rowspan="@rowCount" class="text-nowrap align-middle"><span class="d-inline-flex gap-1">
                     @if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id" asp-route-returnUrl="@requestsReturn" data-material-return class="btn btn-sm btn-primary">Sửa phiếu</a> }
                     @if (row.CanReview || row.CanIssue) { <a asp-action="Details" asp-route-id="@request.Id" asp-route-returnUrl="@($"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}#material-requests-tab")" class="btn btn-sm btn-primary text-white text-nowrap w-auto">Xử lý phiếu</a> }
                 </span>
                 </td>
             </tr>
+            @foreach (var item in items.Skip(1))
+            {
+                <tr>
+                    <td data-search-cell data-search-extra="@item.Material.MaterialCode">@item.Material.Name</td>
+                    <td data-search-cell>@item.QuantityRequested</td>
+                    <td data-search-cell>@item.Material.Unit</td>
+                </tr>
+            }
         }
-        <tr data-empty-row hidden="@(Model.Requests.Items.Count > 0)"><td colspan="6" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr>
+        <tr data-empty-row hidden="@(Model.Requests.Items.Count > 0)"><td colspan="8" class="text-center text-muted">Không tìm thấy dữ liệu phù hợp.</td></tr>
         </tbody>
     </table></div>
     </div>
@@ -96,7 +115,6 @@
 <div id="material-category-error" role="alert" hidden></div>
 
 @section Scripts {
-    <script src="~/js/material-search.js" asp-append-version="true"></script>
     <script src="~/js/table-tabs.js" asp-append-version="true"></script>
     <script src="~/js/material-categories.js" asp-append-version="true"></script>
 }

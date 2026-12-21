@@ -28,33 +28,59 @@
             <span class="badge text-bg-secondary mt-2">Dự án chỉ đọc</span>
         }
     </div>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex flex-wrap align-items-center justify-content-end gap-2">
         <partial name="_DetailsBackButton" />
         @if (Model.CanManageStructure)
         {
-            <a class="btn btn-success" asp-action="CreatePhase" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl">Thêm giai đoạn</a>
-            <a class="btn btn-success" asp-action="CreateItem" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl">Thêm hạng mục WBS</a>
+            <a class="btn btn-success text-white text-nowrap w-auto" asp-action="CreatePhase" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl">Thêm giai đoạn</a>
+            <a class="btn btn-success text-white text-nowrap w-auto" asp-action="CreateItem" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl">Thêm hạng mục WBS</a>
         }
     </div>
 </div>
 
-@if (Model.CanViewArchived)
-{
-    <form asp-action="Index" method="get" class="d-flex align-items-center gap-2 mb-3 overflow-auto">
-        <input type="hidden" name="projectId" value="@Model.Tree.Project.Id" />
-        @if (!string.IsNullOrEmpty(returnUrl)) { <input type="hidden" name="returnUrl" value="@returnUrl" /> }
-        <div class="form-check form-switch text-nowrap">
-            <input class="form-check-input" type="checkbox" role="switch" id="includeArchived"
-                   name="includeArchived" value="true" checked="@Model.IncludeArchived" />
-            <label class="form-check-label" for="includeArchived">Hiển thị mục đã lưu trữ</label>
+<form asp-action="Index" method="get" class="mb-3">
+    <input type="hidden" name="projectId" value="@Model.Tree.Project.Id" />
+    @if (!string.IsNullOrEmpty(returnUrl)) { <input type="hidden" name="returnUrl" value="@returnUrl" /> }
+    <div class="d-flex flex-wrap align-items-end gap-3 mb-2">
+        <div style="width: 10rem; max-width: 100%">
+            <label class="form-label" for="wbs-item-status">Trạng thái</label>
+            <select class="form-select" id="wbs-item-status" name="itemStatus">
+                <option value="">Tất cả</option>
+                @foreach (var itemStatus in Enum.GetValues<WbsItemStatus>().Where(value => value != WbsItemStatus.Archived))
+                {
+                    <option value="@itemStatus" selected="@(Model.ItemStatus == itemStatus)">@WbsStatusLabels.For(itemStatus)</option>
+                }
+            </select>
         </div>
-        <button type="submit" class="btn btn-primary text-nowrap">Tìm kiếm</button>
-        @if (Model.IncludeArchived)
+        <div style="width: 8rem; max-width: 100%">
+            <label class="form-label" for="wbs-level">Cấp WBS</label>
+            <select class="form-select" id="wbs-level" name="level">
+                <option value="">Tất cả</option>
+                @for (var level = 1; level <= 3; level++)
+                {
+                    <option value="@level" selected="@(Model.Level == level)">Cấp @level</option>
+                }
+            </select>
+        </div>
+        @if (Model.CanViewArchived)
         {
-            <a asp-action="Index" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl" class="btn btn-secondary text-nowrap">Xóa lọc</a>
+            <div class="form-check form-switch text-nowrap mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="includeArchived"
+                       name="includeArchived" value="true" checked="@Model.IncludeArchived" />
+                <label class="form-check-label" for="includeArchived">Hiển thị mục đã lưu trữ</label>
+            </div>
         }
-    </form>
-}
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <label class="visually-hidden" for="wbs-search">Tìm kiếm</label>
+        <input class="form-control flex-grow-1" style="min-width: 0" type="search" id="wbs-search" name="search" value="@Model.Search" placeholder="Tìm theo mã, tên hạng mục hoặc giai đoạn..." />
+        <button type="submit" class="btn btn-primary text-white text-nowrap w-auto">Tìm kiếm</button>
+        @if (Model.IncludeArchived || !string.IsNullOrEmpty(Model.Search) || Model.ItemStatus.HasValue || Model.Level.HasValue)
+        {
+            <a asp-action="Index" asp-route-projectId="@Model.Tree.Project.Id" asp-route-returnUrl="@returnUrl" class="btn btn-secondary text-white text-nowrap w-auto">Xóa lọc</a>
+        }
+    </div>
+</form>
 
 @if (Model.Tree.Phases.Count == 0)
 {
@@ -65,8 +91,8 @@
 {
     var phase = phaseTree.Phase;
     <section class="card mb-3">
-        <header class="card-header d-flex justify-content-between align-items-center gap-3">
-            <div>
+        <header class="card-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div style="min-width: 0; overflow-wrap: anywhere">
                 <strong>Giai đoạn @phase.SequenceOrder: @phase.Name</strong>
                 <span class="badge @phase.Status.StatusBadgeClass() ms-2">@phase.Status.DisplayName()</span>
                 @if (phase.IsArchived)
@@ -74,10 +100,10 @@
                     <span class="badge text-bg-dark ms-1">Đã lưu trữ</span>
                 }
             </div>
-            <div class="d-flex gap-2">
+            <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 ms-auto">
                 @if (Model.CanManageStructure && !phase.IsArchived)
                 {
-                    <a class="btn btn-sm btn-primary" asp-action="EditPhase" asp-route-id="@phase.Id" asp-route-returnUrl="@returnUrl">Sửa</a>
+                    <a class="btn btn-sm btn-primary text-white text-nowrap w-auto" asp-action="EditPhase" asp-route-id="@phase.Id" asp-route-returnUrl="@returnUrl">Sửa</a>
                 }
                 @if (Model.CanArchiveRestore)
                 {

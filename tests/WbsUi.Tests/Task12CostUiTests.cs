@@ -169,6 +169,76 @@ public sealed class Task12CostUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
     }
 
     [Fact]
+    public async Task ConfirmedCost_HeaderCorrectionAndInformationRespectPermissions()
+    {
+        int id;
+        var description = "Chi phí " + new string('x', 240);
+        await using (var db = fixture.OpenDb())
+        {
+            var user = await db.Users.SingleAsync(x => x.Email == fixture.Emails[RoleNames.ProjectManager]);
+            var expense = new ProjectExpense
+            {
+                ProjectId = fixture.ActiveId, ExpenseCode = "T12-CONFIRMED-" + Guid.NewGuid().ToString("N")[..8],
+                Category = "Other", CategoryType = ExpenseCategory.Other, Discipline = ExpenseDiscipline.Site,
+                Description = description, Amount = 125000m, CurrencyCode = "VND",
+                ExpenseDate = new DateTime(2026, 3, 10), RecordedById = user.Id, Status = ExpenseStatus.Confirmed
+            };
+            db.ProjectExpenses.Add(expense);
+            await db.SaveChangesAsync();
+            id = expense.Id;
+        }
+        foreach (var role in RoleNames.All)
+        {
+            await using var context = await fixture.Browser.NewContextAsync();
+            var page = await fixture.LoginAsync(context, role);
+            var url = $"{fixture.BaseUrl}/Cost/Details/{id}?returnUrl=%2FCost%3Fkeyword%3Dtest";
+            var canSee = role is RoleNames.Admin or RoleNames.ProjectManager or RoleNames.ProjectDirector or RoleNames.SiteManager;
+            var response = await context.APIRequest.GetAsync(url, new() { MaxRedirects = 0 });
+            Assert.Equal(canSee ? 200 : 404, response.Status);
+            if (!canSee) continue;
+            await page.GotoAsync(url);
+            Assert.Equal(0, await page.Locator("main .module-tabs").CountAsync());
+            Assert.Equal(1, await page.Locator("#cost-detail-info.card .card-body dl.row").CountAsync());
+            Assert.Contains(description, await page.Locator("#cost-detail-info").InnerTextAsync());
+            var canCorrect = role is RoleNames.Admin or RoleNames.ProjectManager;
+            var canSeeAmount = role != RoleNames.SiteManager;
+            var correction = page.GetByRole(AriaRole.Link, new() { Name = "Lập điều chỉnh", Exact = true });
+            Assert.Equal(canCorrect ? 1 : 0, await correction.CountAsync());
+            var amount = page.Locator("#cost-detail-info dt").Filter(new() { HasText = "Số tiền" });
+            Assert.Equal(canSeeAmount ? 1 : 0, await amount.CountAsync());
+            if (canSeeAmount) Assert.Contains("125.000,00 VND", await page.Locator("#cost-detail-info").InnerTextAsync());
+            if (canCorrect)
+            {
+                Assert.Equal(0, await page.Locator("#cost-detail [data-cost-correction]").CountAsync());
+                Assert.True(await correction.EvaluateAsync<bool>(@"link => {
+                    const back = link.nextElementSibling, a = link.getBoundingClientRect(), b = back.getBoundingClientRect();
+                    const style = getComputedStyle(link);
+                    return back.textContent.trim() === 'Quay lại' && Math.abs(a.top - b.top) < 2 &&
+                        b.left - a.right >= 7 && b.left - a.right <= 9 && link.classList.contains('btn-success') &&
+                        link.classList.contains('text-nowrap') && link.classList.contains('w-auto') &&
+                        style.color === 'rgb(255, 255, 255)';
+                }"));
+                Assert.Contains("/Cost/Correction/" + id, await correction.GetAttributeAsync("href"));
+                await page.GetByRole(AriaRole.Tab, new() { Name = "Lịch sử" }).ClickAsync();
+                Assert.False(await correction.IsVisibleAsync());
+                await page.ReloadAsync();
+                Assert.False(await correction.IsVisibleAsync());
+                await page.GetByRole(AriaRole.Tab, new() { Name = "Chi tiết & Xử lý" }).ClickAsync();
+                Assert.True(await correction.IsVisibleAsync());
+                Assert.Contains("%23cost-detail", await correction.GetAttributeAsync("href"), StringComparison.OrdinalIgnoreCase);
+                await correction.ClickAsync();
+                Assert.Contains("/Cost/Correction/" + id, page.Url);
+                Assert.Equal(1, await page.Locator("main .module-tabs").CountAsync());
+                await page.GetByRole(AriaRole.Link, new() { Name = "Hủy", Exact = true }).ClickAsync();
+                await page.WaitForURLAsync(url => url.Contains($"/Cost/Details/{id}", StringComparison.Ordinal) &&
+                    url.EndsWith("#cost-detail", StringComparison.Ordinal));
+                await page.SetViewportSizeAsync(320, 900);
+                Assert.True(await page.EvaluateAsync<bool>("document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+            }
+        }
+    }
+
+    [Fact]
     public async Task DetailActionsHistoryAndCancellationRemainUsable()
     {
         int id;
@@ -216,10 +286,10 @@ public sealed class Task12CostUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
             return valid(edit) && valid(back) && Math.abs(h.top + h.height / 2 - a.top - a.height / 2) < 2 &&
                 Math.abs(a.top - b.top) < 2 && b.left - a.right >= 0 && b.left - a.right < 12;
         }"));
-        var lines = await page.Locator("#cost-detail-info > p").AllInnerTextsAsync();
-        foreach (var label in new[] { "Mã chi phí:", "Dự án:", "Trạng thái:", "Ngày phát sinh:", "Danh mục:", "Mô tả:", "Số tiền:" })
-            Assert.Single(lines, line => line.StartsWith(label, StringComparison.Ordinal));
-        Assert.All(lines, line => Assert.DoesNotContain("·", line));
+        var labels = await page.Locator("#cost-detail-info dl > dt").AllInnerTextsAsync();
+        Assert.Equal(new[] { "Mã chi phí", "Dự án", "Trạng thái", "Ngày phát sinh", "Danh mục", "Mô tả", "Số tiền" }, labels);
+        Assert.Equal(7, await page.Locator("#cost-detail-info dl > dd").CountAsync());
+        Assert.Equal(0, await page.Locator("main .module-tabs").CountAsync());
         var detailTab = page.GetByRole(AriaRole.Tab, new() { Name = "Chi tiết & Xử lý" });
         var historyTab = page.GetByRole(AriaRole.Tab, new() { Name = "Lịch sử" });
         Assert.True(await page.Locator("#cost-detail").IsVisibleAsync());
@@ -465,6 +535,7 @@ public sealed class Task12CostUiTests(WbsUiFixture fixture) : IClassFixture<WbsU
             Assert.Equal($"CP-{id:D6}", expense.ExpenseCode);
         }
         await page.GotoAsync($"{fixture.BaseUrl}/Cost/Edit/{id}");
+        Assert.Equal(1, await page.Locator("main .module-tabs").CountAsync());
         Assert.Equal("", await page.Locator("#Amount").InputValueAsync());
         await page.GotoAsync($"{fixture.BaseUrl}/Cost/Details/{id}");
         Assert.DoesNotContain("12345", await page.Locator("main").InnerTextAsync());

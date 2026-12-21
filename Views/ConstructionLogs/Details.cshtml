@@ -14,7 +14,6 @@
 <style>
     @@page { size: A4; margin: 12mm; }
     .print-only-row { display: none; }
-    .print-only-block { display: none; }
     @@media print {
         .no-print, .table-search-bar, .table-pagination, nav, footer, .sidebar, .topbar { display: none !important; }
         body { background: white !important; }
@@ -23,7 +22,6 @@
         .construction-log-tabs > .tab-pane { display: block !important; opacity: 1 !important; transition: none !important; }
         tr, img { break-inside: avoid; }
         .print-only-row { display: table-row; }
-        .print-only-block { display: block !important; }
         .construction-log-evidence-table .btn { color: black !important; background: transparent !important; border: 0; padding: 0; }
         .construction-log-evidence-results { height: auto !important; }
         .construction-log-evidence-table { min-width: 0; table-layout: auto; }
@@ -40,8 +38,7 @@
         <div>@log.Project.ProjectCode - @log.Project.Name</div>
     </div>
     <div class="construction-log-header-actions d-flex align-items-center justify-content-end flex-wrap gap-2 ms-auto no-print">
-        <partial name="_DetailsBackButton" />
-        @if (Model.CanPrint) { <button type="button" class="btn btn-primary text-white text-nowrap w-auto" onclick="window.print()">In / Xuất PDF</button> }
+        @if (Model.CanPrint) { <button type="button" class="btn btn-danger text-white text-nowrap w-auto" onclick="window.print()">In / Xuất PDF</button> }
         @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@log.Id" class="btn btn-primary text-white text-nowrap w-auto">Sửa nhật ký</a> }
         @if (Model.CanSubmit)
         {
@@ -72,6 +69,7 @@
         {
             <button type="button" class="btn btn-danger text-white text-nowrap w-auto" data-bs-toggle="modal" data-bs-target="#log-reopen-modal">Mở lại</button>
         }
+        <partial name="_DetailsBackButton" />
     </div>
 </div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success no-print">@success</div> }
@@ -113,7 +111,7 @@
 
 <section id="log-activities" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="log-activities-tab" tabindex="0">
     <div class="card-header fw-semibold">Công việc thi công</div>
-    <partial name="_TableSearchBar" model="activities.Pagination" />
+    <partial name="_TableSearchBar" model="activities.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true, ["ReportTabFilters"] = true }' />
         <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
             <thead><tr><th>Công việc / WBS</th><th>Nội dung</th><th>Vị trí</th><th>Thời gian</th><th>Khối lượng TT</th><th>Trạng thái</th></tr></thead>
             <tbody>@if (activities.Items.Count == 0) { <tr class="no-print"><td colspan="6">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var row in log.Activities)
@@ -128,7 +126,7 @@
 
 <section id="log-workforces" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="log-workforces-tab" tabindex="0">
     <div class="card-header fw-semibold">Nhân lực &amp; tổ đội</div>
-    <partial name="_TableSearchBar" model="workforces.Pagination" />
+    <partial name="_TableSearchBar" model="workforces.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true, ["ReportTabFilters"] = true }' />
         <div class="table-responsive"><table class="table table-sm mb-0">
             <thead><tr><th>Tổ / nhân sự</th><th>Chức danh</th><th>Có mặt</th><th>Vắng</th><th>Ghi chú</th></tr></thead>
             <tbody>@if (workforces.Items.Count == 0) { <tr class="no-print"><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var row in log.Workforces)
@@ -142,7 +140,7 @@
 
 <section id="log-equipment" class="tab-pane fade card mb-3" role="tabpanel" aria-labelledby="log-equipment-tab" tabindex="0">
     <div class="card-header fw-semibold">Thiết bị thi công</div>
-    <partial name="_TableSearchBar" model="equipments.Pagination" />
+    <partial name="_TableSearchBar" model="equipments.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true, ["ReportTabFilters"] = true }' />
         <div class="table-responsive"><table class="table table-sm mb-0">
             <thead><tr><th>Thiết bị</th><th>Giờ hoạt động</th><th>Giờ dừng</th><th>Tình trạng</th><th>Lý do dừng</th></tr></thead>
             <tbody>@if (equipments.Items.Count == 0) { <tr class="no-print"><td colspan="5">Không tìm thấy dữ liệu phù hợp.</td></tr> }@foreach (var row in log.Equipments)
@@ -231,23 +229,31 @@
 
 <section id="log-audit" class="tab-pane fade card mb-4" role="tabpanel" aria-labelledby="log-audit-tab" tabindex="0">
     <div class="card-header fw-semibold">Lịch sử kiểm toán</div>
-    <partial name="_TableSearchBar" model="audit.Pagination" />
-    @if (audit.Items.Count == 0) { <div class="card-body text-body-secondary no-print">@(log.Histories.Count == 0 ? "Chưa có lịch sử." : "Không tìm thấy dữ liệu phù hợp.")</div> }
-        <div class="list-group list-group-flush">
+    <partial name="_TableSearchBar" model="audit.Pagination" view-data='new ViewDataDictionary(ViewData) { ["SearchTwoRows"] = true, ["ReportTabFilters"] = true }' />
+        <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+            <thead><tr><th scope="col">Thời gian</th><th scope="col">Thao tác</th><th scope="col">Nội dung / Lý do</th><th scope="col">Người thực hiện</th></tr></thead>
+            <tbody>
+            @if (audit.Items.Count == 0) { <tr class="no-print"><td colspan="4" class="text-body-secondary">@(log.Histories.Count == 0 ? "Chưa có lịch sử." : "Không tìm thấy dữ liệu phù hợp.")</td></tr> }
             @foreach (var item in log.Histories.OrderByDescending(history => history.OccurredAt).ThenByDescending(history => history.Id))
             {
-                <div class="list-group-item @(!audit.Items.Contains(item) ? "print-only-block" : "")">
-                    <div class="d-flex flex-wrap justify-content-between gap-2"><strong>@item.SummaryVietnamese</strong>
-                        <span class="small text-body-secondary">@item.OccurredAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm") · @item.ActorNameSnapshot</span></div>
-                    @if (!string.IsNullOrWhiteSpace(item.Reason)) { <div class="small mt-1">Lý do: @item.Reason</div> }
-                    @if (!string.IsNullOrWhiteSpace(item.SnapshotJson))
-                    {
-                        <details class="small mt-2 no-print"><summary>Xem dữ liệu đối chiếu kỹ thuật</summary><pre class="mt-2 mb-0 text-break">@item.SnapshotJson</pre></details>
-                        <div class="small mt-2 d-none d-print-block"><strong>Dữ liệu đối chiếu kỹ thuật</strong><pre class="mt-2 mb-0 text-break">@item.SnapshotJson</pre></div>
-                    }
-                </div>
+                <tr class="@(!audit.Items.Contains(item) ? "print-only-row" : "")">
+                    <td class="text-nowrap">@item.OccurredAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                    <td><span class="badge text-bg-primary">@ConstructionProjectManagement.ViewModels.ConstructionLogDetailsTables.AuditActionName(item.Action)</span></td>
+                    <td>
+                        <strong>@item.SummaryVietnamese</strong>
+                        @if (!string.IsNullOrWhiteSpace(item.Reason)) { <div class="small mt-1">Lý do: @item.Reason</div> }
+                        @if (!string.IsNullOrWhiteSpace(item.SnapshotJson))
+                        {
+                            var detail = ConstructionProjectManagement.Helpers.ConstructionLogAuditDisplay.DescribeSnapshot(item);
+                            <details class="small mt-2 no-print"><summary>Xem chi tiết</summary><div class="mt-2">@detail</div></details>
+                            <div class="small mt-2 d-none d-print-block">@detail</div>
+                        }
+                    </td>
+                    <td>@(string.IsNullOrWhiteSpace(item.ActorNameSnapshot) ? "—" : item.ActorNameSnapshot)</td>
+                </tr>
             }
-        </div>
+            </tbody>
+        </table></div>
     <partial name="_TablePagination" model="audit.Pagination" />
 </section>
 </div>

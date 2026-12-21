@@ -2,6 +2,7 @@
 @using ConstructionProjectManagement.ViewModels
 @{
     ViewData["Title"] = "Chi tiết dự toán";
+    ViewData["HideModuleTabs"] = true;
     var allocations = (PagedTableViewModel<BudgetAllocationReadViewModel>)ViewBag.Allocations;
     var histories = (PagedTableViewModel<BudgetHistoryReadViewModel>)ViewBag.History;
     var detailUrl = $"{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
@@ -12,11 +13,11 @@
     footer .container-fluid { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; padding-top: .5rem; }
     html[data-detail-other-initial] [data-detail-default] { display: none; }
 </style>
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <h1 class="h3 mb-0 text-break">Dự toán dự án @Model.DisplayProject — phiên bản @Model.VersionNo</h1>
-    <div class="d-flex flex-wrap align-items-center gap-2">
-        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" class="btn btn-primary text-white w-auto" data-detail-return>Sửa</a> }
-        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white w-auto" }' />
+<div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+    <h1 class="h3 mb-0 text-break flex-grow-1" style="min-width: 0">Dự toán dự án @Model.DisplayProject — phiên bản @Model.VersionNo</h1>
+    <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        @if (Model.CanEdit) { <a asp-action="Edit" asp-route-id="@Model.Id" asp-route-returnUrl="@formReturnUrl" class="btn btn-primary text-white text-nowrap w-auto" data-detail-return>Sửa</a> }
+        <partial name="_DetailsBackButton" view-data='new ViewDataDictionary(ViewData) { ["BackButtonClass"] = "btn btn-secondary text-white text-nowrap w-auto" }' />
     </div>
 </div>
 @if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
@@ -27,14 +28,18 @@
     <li class="nav-item" role="presentation"><button id="budget-history-tab" type="button" class="nav-link" role="tab" aria-controls="budget-history" aria-selected="false" tabindex="-1" data-detail-tab="budget-history">Lịch sử</button></li>
 </ul>
 <section id="budget-detail" role="tabpanel" aria-labelledby="budget-detail-tab" data-detail-panel data-detail-default>
-    <div id="budget-detail-info">
-        <p class="text-break">Dự án: @Model.DisplayProject</p>
-        <p>Phiên bản: @Model.VersionNo</p>
-        <p>Trạng thái: <span class="badge @Model.Status.StatusBadgeClass()">@Model.Status.DisplayName()</span></p>
-        <p>Hiệu lực: @Model.EffectiveDate.ToString("dd/MM/yyyy")</p>
-        <p>Tiền tệ: @Model.CurrencyCode</p>
-        @if (Model.TotalBudgetAmount.HasValue) { <p>Tổng dự toán: @Model.TotalBudgetAmount.Value.ToString("N2") @Model.CurrencyCode</p> }
-        <p class="text-break">Lý do: @Model.ChangeReason</p>
+    <div id="budget-detail-info" class="card mb-3">
+        <div class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-3">Dự án</dt><dd class="col-sm-9 text-break">@Model.DisplayProject</dd>
+                <dt class="col-sm-3">Phiên bản</dt><dd class="col-sm-9">@Model.VersionNo</dd>
+                <dt class="col-sm-3">Trạng thái</dt><dd class="col-sm-9"><span class="badge @Model.Status.StatusBadgeClass()">@Model.Status.DisplayName()</span></dd>
+                <dt class="col-sm-3">Hiệu lực</dt><dd class="col-sm-9">@Model.EffectiveDate.ToString("dd/MM/yyyy")</dd>
+                <dt class="col-sm-3">Tiền tệ</dt><dd class="col-sm-9">@Model.CurrencyCode</dd>
+                @if (Model.TotalBudgetAmount.HasValue) { <dt class="col-sm-3">Tổng dự toán</dt><dd class="col-sm-9">@Model.TotalBudgetAmount.Value.ToString("N2") @Model.CurrencyCode</dd> }
+                <dt class="col-sm-3">Lý do</dt><dd class="col-sm-9 text-break">@Model.ChangeReason</dd>
+            </dl>
+        </div>
     </div>
     @if (Model.CanApprove)
     {

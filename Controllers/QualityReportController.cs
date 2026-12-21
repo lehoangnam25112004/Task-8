@@ -14,7 +14,7 @@ namespace ConstructionProjectManagement.Controllers;
 
 [Authorize]
 public sealed class QualityReportController(ApplicationDbContext db, QualityReportService reports,
-    UserManager<ApplicationUser> users) : Controller
+    QualitySnapshotExportService exports, UserManager<ApplicationUser> users) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index([FromQuery] QualityReportFilter filter, CancellationToken ct,
@@ -25,6 +25,8 @@ public sealed class QualityReportController(ApplicationDbContext db, QualityRepo
         if (userId is null) return Challenge();
         var access = await Task12Access.LoadAsync(db, userId, ct);
         if (access is null || !ProgressReportService.CanViewLive(access)) return Forbid();
+        ViewBag.CanExport = access.IsManager || access.Has(RoleNames.SiteManager) ||
+            access.Has(RoleNames.SupervisingEngineer) || access.Has(RoleNames.MaterialsStaff);
         var projects = await db.Projects.AsNoTracking().Where(x => access.ProjectIds.Contains(x.Id))
             .OrderBy(x => x.ProjectCode)
             .Select(x => new SelectListItem(x.ProjectCode + " - " + x.Name, x.Id.ToString())).ToListAsync(ct);
@@ -110,4 +112,23 @@ public sealed class QualityReportController(ApplicationDbContext db, QualityRepo
         Request.Query.ContainsKey("ProjectId")
             ? Index(filter, ct, incidentKeyword, incidentPage, rfiKeyword, rfiPage)
             : Task.FromResult<IActionResult>(BadRequest("Vui lòng chọn dự án."));
+
+    [HttpGet]
+    public async Task<IActionResult> Download([FromQuery] QualityReportFilter filter, string format, CancellationToken ct)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null) return Challenge();
+        if (!ModelState.IsValid) return BadRequest("Dữ liệu xuất báo cáo không hợp lệ.");
+        var access = await Task12Access.LoadAsync(db, userId, ct);
+        if (access is null || !access.CanViewProject(filter.ProjectId) ||
+            !(access.IsManager || access.Has(RoleNames.SiteManager) || access.Has(RoleNames.SupervisingEngineer) ||
+              access.Has(RoleNames.MaterialsStaff)))
+            return NotFound();
+        var (report, error) = await reports.GetAsync(filter, userId, ct);
+        if (report is null) return BadRequest(error);
+        var (data, exportError) = exports.ExportLive(report, filter.StartDate, filter.EndDate, format);
+        if (data is null) return BadRequest(exportError);
+        return File(data, format == "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf",
+            $"chat-luong-hien-hanh-{filter.ProjectId}.{format}");
+    }
 }

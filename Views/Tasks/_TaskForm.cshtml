@@ -126,13 +126,23 @@
                     <span asp-validation-for="ActualEndDate" class="text-danger"></span>
                 </div>
                 <div class="col-12">
-                    <label asp-for="AssigneeIds" class="form-label">Người phụ trách</label>
+                    <label asp-for="AssigneeIds" class="form-label" id="assigneeLabel">Người phụ trách</label>
                     <select asp-for="AssigneeIds" class="form-select" multiple>
                         @foreach (var user in users)
                         {
-                            <option value="@user.Id">@user.FullName (@user.UserName)</option>
+                            <option value="@user.Id" data-display-name="@(string.IsNullOrWhiteSpace(user.FullName) ? user.UserName ?? user.Email ?? user.Id : user.FullName)">@user.FullName (@user.UserName)</option>
                         }
                     </select>
+                    @if (Model.Id.HasValue)
+                    {
+                        <div class="dropdown" id="assigneeDropdown" hidden>
+                            <button type="button" class="form-select text-start" data-bs-toggle="dropdown"
+                                    data-bs-auto-close="outside" aria-expanded="false" aria-labelledby="assigneeLabel assigneeSummary">
+                                <span id="assigneeSummary" class="d-block text-truncate"></span>
+                            </button>
+                            <div class="dropdown-menu w-100 overflow-auto p-2" style="max-height: 16rem" id="assigneeOptions"></div>
+                        </div>
+                    }
                 </div>
                 <div class="col-md-4">
                     <label asp-for="DelayReason" class="form-label"></label>

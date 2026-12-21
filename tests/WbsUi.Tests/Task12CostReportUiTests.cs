@@ -235,6 +235,61 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
     }
 
     [Fact]
+    public async Task ReportDetailSummaryUsesContractGridWithoutNavigationTabs()
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.ProjectDirector);
+        await page.GotoAsync($"{fixture.BaseUrl}/CostReport/Details?ProjectId={fixture.ActiveId}&StartDate=1900-01-01&EndDate=1900-01-02");
+        Assert.Equal(0, await page.Locator("main > .module-tabs").CountAsync());
+        var summary = page.Locator("#cost-report-summary.card .card-body > dl.row");
+        Assert.Equal(1, await summary.CountAsync());
+        Assert.Contains("Chưa có dự toán được phê duyệt", await summary.InnerTextAsync());
+        Assert.Equal(1, await summary.Locator("dt", new() { HasText = "Trạng thái hiện tại" }).CountAsync());
+        Assert.Equal(1, await page.GetByRole(AriaRole.Link, new() { Name = "Quay lại" }).CountAsync());
+        foreach (var width in new[] { 320, 768, 1280 })
+        {
+            await page.SetViewportSizeAsync(width, 900);
+            Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
+        }
+    }
+
+    [Fact]
+    public async Task MaintenanceExportsFollowSelectedTabAndHistory()
+    {
+        await using var context = await fixture.Browser.NewContextAsync();
+        var page = await fixture.LoginAsync(context, RoleNames.ProjectDirector);
+        var url = $"{fixture.BaseUrl}/CostReport/Details?ProjectId={fixture.ActiveId}&StartDate=2032-03-01&EndDate=2032-03-03";
+        await page.GotoAsync(url);
+        var exports = page.Locator("main [data-detail-show-for=cost-maintenance-panel]");
+        Assert.Equal(2, await exports.CountAsync());
+        Assert.Equal(0, await page.Locator("#cost-maintenance-panel a[href*='DownloadMaintenance']").CountAsync());
+        Assert.False(await exports.First.IsVisibleAsync());
+        Assert.False(await exports.Last.IsVisibleAsync());
+        foreach (var id in new[] { "cost-categories", "cost-work-items", "cost-maintenance", "cost-expenses", "cost-summary" })
+        {
+            await page.Locator($"[data-detail-tab='{id}-panel']").ClickAsync();
+            Assert.Equal(id == "cost-maintenance", await exports.First.IsVisibleAsync());
+            Assert.Equal(id == "cost-maintenance", await exports.Last.IsVisibleAsync());
+        }
+        await page.GotoAsync(url + "&maintenanceKeyword=kiemtra#cost-maintenance");
+        Assert.True(await exports.First.IsVisibleAsync());
+        Assert.True(await exports.Last.IsVisibleAsync());
+        await page.ReloadAsync();
+        Assert.True(await exports.First.IsVisibleAsync());
+        Assert.Contains("maintenanceKeyword=kiemtra", page.Url);
+        await page.Locator("[data-detail-tab=cost-expenses-panel]").ClickAsync();
+        Assert.False(await exports.First.IsVisibleAsync());
+        await page.GoBackAsync();
+        await page.WaitForURLAsync(current => current.EndsWith("#cost-maintenance", StringComparison.Ordinal));
+        await exports.First.WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        await page.GoForwardAsync();
+        await page.WaitForURLAsync(current => current.EndsWith("#cost-expenses", StringComparison.Ordinal));
+        await exports.First.WaitForAsync(new() { State = WaitForSelectorState.Hidden });
+        await page.GotoAsync(url + "#unknown");
+        Assert.False(await exports.First.IsVisibleAsync());
+    }
+
+    [Fact]
     public async Task ReportTabsFiltersExportsAndModeNavigationPreserveState()
     {
         var marker = "RPTUI-" + Guid.NewGuid().ToString("N");
@@ -275,16 +330,21 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
         await page.GotoAsync($"{fixture.BaseUrl}/CostReport/Details?ProjectId={fixture.ActiveId}&StartDate=2032-03-01&EndDate=2032-03-03");
         Assert.Equal(0, await page.Locator("#ProjectId, #StartDate, #EndDate").CountAsync());
         Assert.Equal(0, await page.GetByRole(AriaRole.Button, new() { Name = "Xem báo cáo" }).CountAsync());
-        var modes = page.GetByRole(AriaRole.Navigation, new() { Name = "Chế độ báo cáo chi phí" });
-        Assert.Equal(2, await modes.GetByRole(AriaRole.Link).CountAsync());
+        Assert.Equal(0, await page.Locator("main > .module-tabs").CountAsync());
         Assert.Equal(5, await page.GetByRole(AriaRole.Tab).CountAsync());
         Assert.True(await page.Locator("#cost-summary-panel").IsVisibleAsync());
         Assert.False(await page.Locator("#cost-categories-panel").IsVisibleAsync());
-        var summary = await page.Locator("#cost-report-summary > p").AllInnerTextsAsync();
+        Assert.Equal(1, await page.Locator("#cost-report-summary.card .card-body > dl.row").CountAsync());
+        var summary = await page.Locator("#cost-report-summary dt").AllInnerTextsAsync();
         Assert.All(summary, line => Assert.DoesNotContain("·", line));
-        foreach (var label in new[] { "Dự án:", "Tiền tệ:", "Chi phí ghi nhận trong kỳ:", "Chi phí xác nhận trong kỳ:", "Dự toán phiên bản", "Chênh lệch:", "Tỷ lệ:" })
+        foreach (var label in new[] { "Dự án", "Tiền tệ", "Chi phí ghi nhận trong kỳ", "Chi phí xác nhận trong kỳ", "Dự toán phiên bản", "Chênh lệch", "Tỷ lệ" })
             Assert.Single(summary, line => line.StartsWith(label, StringComparison.Ordinal));
-        var summaryText = string.Join("|", summary.Where(line => !line.StartsWith("Trạng thái hiện tại", StringComparison.Ordinal)));
+        Assert.Equal(230m.ToString("N2"), (await page.Locator("#cost-report-summary dt", new() { HasText = "Chi phí ghi nhận trong kỳ" }).Locator("+ dd").InnerTextAsync()).Trim());
+        Assert.Equal(220m.ToString("N2"), (await page.Locator("#cost-report-summary dt", new() { HasText = "Chi phí xác nhận trong kỳ" }).Locator("+ dd").InnerTextAsync()).Trim());
+        Assert.Equal(1000m.ToString("N2"), (await page.Locator("#cost-report-summary dt", new() { HasText = "Dự toán phiên bản" }).Locator("+ dd").InnerTextAsync()).Trim());
+        var summaryText = await page.Locator("#cost-report-summary dl").EvaluateAsync<string>(@"dl =>
+            [...dl.querySelectorAll('dt')].filter(dt => dt.textContent.trim() !== 'Trạng thái hiện tại')
+                .map(dt => dt.textContent.trim() + ':' + dt.nextElementSibling.textContent.trim()).join('|')");
         foreach (var id in new[] { "cost-categories", "cost-work-items", "cost-maintenance", "cost-expenses" })
         {
             var tab = page.Locator($"[data-detail-tab='{id}-panel']");
@@ -326,23 +386,30 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
         Assert.True(await expenses.IsVisibleAsync());
         await page.Locator("[data-detail-tab=cost-maintenance-panel]").ClickAsync();
         var maintenance = page.Locator("#cost-maintenance-panel");
-        var exports = maintenance.Locator("a[href*='DownloadMaintenance']");
+        var exports = page.Locator("main [data-detail-show-for=cost-maintenance-panel]");
         Assert.Equal(2, await exports.CountAsync());
+        Assert.Equal(0, await maintenance.Locator("a[href*='DownloadMaintenance']").CountAsync());
         foreach (var width in new[] { 320, 768, 1024, 1366, 1920 })
         {
             await page.SetViewportSizeAsync(width, 900);
-            Assert.True(await exports.First.EvaluateAsync<bool>(@"el => {
+            var geometry = await exports.First.EvaluateAsync<string>(@"el => {
                 const next = el.nextElementSibling, a = el.getBoundingClientRect(), b = next.getBoundingClientRect();
-                const header = el.parentElement.parentElement, title = header.querySelector('h2').getBoundingClientRect();
-                const bounds = header.getBoundingClientRect();
-                return el.classList.contains('btn-success') && next.classList.contains('btn-danger') &&
+                const back = next.nextElementSibling, c = back.getBoundingClientRect();
+                const header = el.parentElement.parentElement, title = header.querySelector('h1').getBoundingClientRect();
+                const bounds = header.getBoundingClientRect(), group = el.parentElement.getBoundingClientRect();
+                const valid = el.classList.contains('btn-success') && next.classList.contains('btn-danger') &&
                     getComputedStyle(el).backgroundColor === 'rgb(25, 135, 84)' &&
                     getComputedStyle(next).backgroundColor === 'rgb(220, 53, 69)' &&
-                    Math.abs(a.top - b.top) < 2 && b.left - a.right >= 0 && b.left - a.right < 12 &&
-                    Math.abs(b.right - bounds.right) < 2 &&
-                    (bounds.width < 700 || (Math.abs(title.top - a.top) < 20 && title.right < a.left)) &&
-                    [el, next].every(x => x.classList.contains('w-auto') && getComputedStyle(x).color === 'rgb(255, 255, 255)');
-            }"));
+                    back.textContent.trim() === 'Quay lại' && Math.abs(group.right - bounds.right) < 2 &&
+                    (bounds.width < 700 || (Math.abs(a.top - b.top) < 2 && Math.abs(b.top - c.top) < 2 &&
+                        b.left - a.right >= 0 && b.left - a.right < 12 && c.left - b.right >= 0 &&
+                        c.left - b.right < 12 && Math.abs(title.top - a.top) < 20 && title.right < a.left)) &&
+                    [el, next, back].every(x => x.classList.contains('w-auto') && x.classList.contains('text-nowrap') &&
+                        getComputedStyle(x).color === 'rgb(255, 255, 255)');
+                return valid ? '' : JSON.stringify({ a: a.toJSON(), b: b.toJSON(), c: c.toJSON(),
+                    bounds: bounds.toJSON(), group: group.toJSON(), title: title.toJSON() });
+            }");
+            Assert.True(string.IsNullOrEmpty(geometry), $"{width}: {geometry}");
             Assert.True(await page.EvaluateAsync<bool>("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth"));
         }
         await maintenance.Locator("select[name=maintenanceType]").SelectOptionAsync("Repair");
@@ -355,26 +422,17 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
         var xlsx = await context.APIRequest.GetAsync(fixture.BaseUrl + (await exports.First.GetAttributeAsync("href"))!);
         Assert.Equal(200, xlsx.Status);
         using (var workbook = new XLWorkbook(new MemoryStream(await xlsx.BodyAsync())))
-            Assert.Contains(workbook.Worksheet("Bao tri").CellsUsed(), cell => cell.GetString() == "Inspection");
+            Assert.Contains(workbook.Worksheet("Bao tri").CellsUsed(), cell => cell.GetString() == "Kiểm tra");
         var pdf = await context.APIRequest.GetAsync(fixture.BaseUrl + (await exports.Last.GetAttributeAsync("href"))!);
         Assert.Equal(200, pdf.Status);
         Assert.Equal("%PDF-", System.Text.Encoding.ASCII.GetString(await pdf.BodyAsync(), 0, 5));
-        var newSummary = await page.Locator("#cost-report-summary > p").AllInnerTextsAsync();
-        Assert.Equal(summaryText, string.Join("|", newSummary.Where(line => !line.StartsWith("Trạng thái hiện tại", StringComparison.Ordinal))));
+        var newSummary = await page.Locator("#cost-report-summary dl").EvaluateAsync<string>(@"dl =>
+            [...dl.querySelectorAll('dt')].filter(dt => dt.textContent.trim() !== 'Trạng thái hiện tại')
+                .map(dt => dt.textContent.trim() + ':' + dt.nextElementSibling.textContent.trim()).join('|')");
+        Assert.Equal(summaryText, newSummary);
         await page.ReloadAsync();
         await page.WaitForURLAsync(url => url.EndsWith("#cost-maintenance", StringComparison.Ordinal));
         Assert.Contains("expenseStatus=Confirmed", page.Url);
-        await modes.GetByRole(AriaRole.Link, new() { Name = "Đã chốt" }).ClickAsync();
-        await page.WaitForURLAsync(url => new Uri(url).AbsolutePath.Equals("/CostSnapshot", StringComparison.OrdinalIgnoreCase));
-        Assert.True(await page.GetByRole(AriaRole.Heading, new() { Name = "Báo cáo chi phí đã chốt" }).IsVisibleAsync());
-        Assert.Equal("2032-03-01", await page.Locator("#StartDate").InputValueAsync());
-        Assert.Equal("2032-03-03", await page.Locator("#EndDate").InputValueAsync());
-        Assert.True(await page.Locator($"input[name=ProjectIds][value='{fixture.ActiveId}']").IsCheckedAsync());
-        await page.ReloadAsync();
-        Assert.True(await page.Locator($"input[name=ProjectIds][value='{fixture.ActiveId}']").IsCheckedAsync());
-        await page.GetByRole(AriaRole.Navigation, new() { Name = "Chế độ báo cáo chi phí" })
-            .GetByRole(AriaRole.Link, new() { Name = "Hiện hành" }).ClickAsync();
-        await page.WaitForURLAsync(url => url.EndsWith("#cost-maintenance", StringComparison.Ordinal));
         Assert.Contains("maintenanceType=Repair", page.Url);
         await maintenance.GetByRole(AriaRole.Link, new() { Name = "Xóa lọc" }).ClickAsync();
         Assert.DoesNotContain("maintenanceType=", page.Url);
@@ -419,6 +477,8 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
         await page.ReloadAsync();
         Assert.EndsWith("#cost-summary", page.Url);
         Assert.True(await page.Locator("#cost-summary-panel").IsVisibleAsync());
+        Assert.Equal(0, await page.Locator("main > .module-tabs").CountAsync());
+        await page.GetByRole(AriaRole.Link, new() { Name = "Quay lại" }).ClickAsync();
         var modes = page.GetByRole(AriaRole.Navigation, new() { Name = "Chế độ báo cáo chi phí" });
         Assert.True(await modes.EvaluateAsync<bool>(@"nav => {
             const links = [...nav.querySelectorAll('a')], a = links[0].getBoundingClientRect(), b = links[1].getBoundingClientRect();
@@ -435,7 +495,6 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
         Assert.True(await page.Locator($"input[name=ProjectIds][value='{fixture.ActiveId}']").IsCheckedAsync());
         Assert.Equal("2026-03-01", await page.Locator("#StartDate").InputValueAsync());
         Assert.Equal("2026-03-03", await page.Locator("#EndDate").InputValueAsync());
-        Assert.Contains("Dự án đang xem:", await page.Locator("main").InnerTextAsync());
         foreach (var width in new[] { 320, 768, 1024 })
         {
             await page.SetViewportSizeAsync(width, 900);
@@ -453,9 +512,8 @@ public sealed class Task12CostReportUiTests(WbsUiFixture fixture) : IClassFixtur
         await page.WaitForURLAsync(url => !url.Contains("keyword=", StringComparison.OrdinalIgnoreCase));
         await page.GetByRole(AriaRole.Navigation, new() { Name = "Chế độ báo cáo chi phí" })
             .GetByRole(AriaRole.Link, new() { Name = "Hiện hành" }).ClickAsync();
-        await page.WaitForURLAsync(url => new Uri(url).AbsolutePath.Equals("/CostReport/Details", StringComparison.OrdinalIgnoreCase));
-        Assert.EndsWith("#cost-summary", page.Url);
-        await page.Locator("#cost-summary-panel").WaitForAsync(new() { State = WaitForSelectorState.Visible });
+        await page.WaitForURLAsync(url => new Uri(url).AbsolutePath.Equals("/CostReport", StringComparison.OrdinalIgnoreCase));
+        Assert.True(await page.Locator("table.cost-project-report-table").IsVisibleAsync());
         Assert.Contains("StartDate=2026-03-01", page.Url, StringComparison.OrdinalIgnoreCase);
 
         await page.GotoAsync(fixture.BaseUrl + "/CostSnapshot");

@@ -1,47 +1,78 @@
 @model ConstructionProjectManagement.ViewModels.MaterialRequestDetailsViewModel
+@using ConstructionProjectManagement.ViewModels
 @{
     var row = Model.Row;
     var request = row.Request;
-    var items = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.MaterialRequestItem>)ViewData["ItemsPage"]!;
-    ViewData["Title"] = $"Phiếu vật tư #{request.Id}";
+    ViewData["Title"] = $"Phiếu vật tư {MaterialRequestPresentation.FormatRequestCode(request.Id)}";
+    ViewData["HideModuleTabs"] = true;
     var returnUrl = Context.Request.Query["returnUrl"].ToString();
     var cancelUrl = Url.IsLocalUrl(returnUrl) ? Url.Content(returnUrl) : Url.Action("Index", "Materials", new { materialTab = "requests" });
 }
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><h1 class="h3">@ViewData["Title"]</h1><partial name="_DetailsBackButton" /></div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="h3 mb-0">@ViewData["Title"]</h1>
+    <div class="d-flex flex-wrap align-items-center justify-content-end gap-2">
+        @if (row.CanEdit)
+        {
+            <a asp-action="EditRequest" asp-route-id="@request.Id" asp-route-returnUrl="@cancelUrl" class="btn btn-primary text-white text-nowrap w-auto">Sửa phiếu</a>
+        }
+        @if (row.CanReview)
+        {
+            <form asp-action="Approve" method="post">
+                <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="concurrencyStamp" value="@request.ConcurrencyStamp" />
+                <button type="submit" class="btn btn-success text-white text-nowrap w-auto">Duyệt</button>
+            </form>
+            <button type="button" class="btn btn-danger text-white text-nowrap w-auto" data-bs-toggle="modal" data-bs-target="#material-reject-modal">Từ chối</button>
+        }
+        <partial name="_DetailsBackButton" />
+    </div>
+</div>
 @if (TempData["ErrorMessage"] is string error) { <div class="alert alert-danger">@error</div> }
-<dl>
-    <dt>Dự án</dt><dd>@request.Project.ProjectCode - @request.Project.Name</dd>
-    <dt>Người lập</dt><dd>@request.RequestedBy.FullName</dd>
-    <dt>Ghi chú</dt><dd>@request.Notes</dd>
-    <dt>Trạng thái</dt><dd><span class="badge @request.Status.StatusBadgeClass()">@request.Status.DisplayName()</span></dd>
-    <dt>Lý do từ chối</dt><dd>@request.RejectionReason</dd>
-    <dt>Người duyệt / Thời điểm</dt><dd>@request.ApprovedById / @request.ApprovedAt</dd>
-    <dt>Người từ chối / Thời điểm</dt><dd>@request.RejectedById / @request.RejectedAt</dd>
-    <dt>Người xuất / Thời điểm</dt><dd>@request.IssuedById / @request.IssuedAt</dd>
-    <dt>Người nhận</dt><dd>@request.ReceiverName</dd>
-    <dt>Bàn giao / Chứng từ</dt><dd>@request.HandoverNote / @request.DocumentReference</dd>
-</dl>
-<partial name="_TableSearchBar" model="items.Pagination" />
-<table id="material-items" class="table"><thead><tr><th>Vật tư</th><th>Yêu cầu</th><th>Đã xuất</th></tr></thead><tbody>
-@if (items.Items.Count == 0) { <tr><td colspan="3">Không tìm thấy dữ liệu phù hợp.</td></tr> }
-@foreach (var item in items.Items)
+<div class="card mb-3">
+    <div class="card-body">
+        <h2 class="h5 mb-3">Thông tin tổng hợp</h2>
+        <dl class="row g-3 mb-0">
+            <div class="col-md-6 col-xl-4"><dt>Dự án</dt><dd class="mb-0">@request.Project.ProjectCode - @request.Project.Name</dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Người lập</dt><dd class="mb-0">@request.RequestedBy.FullName</dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Ghi chú</dt><dd class="mb-0">@request.Notes</dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Trạng thái</dt><dd class="mb-0"><span class="badge @request.Status.StatusBadgeClass()">@request.Status.DisplayName()</span></dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Lý do từ chối</dt><dd class="mb-0">@request.RejectionReason</dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Người duyệt / Thời điểm</dt><dd class="mb-0">@request.ApprovedById / @request.ApprovedAt</dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Người từ chối / Thời điểm</dt><dd class="mb-0">@request.RejectedById / @request.RejectedAt</dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Người xuất / Thời điểm</dt><dd class="mb-0">@request.IssuedById / @request.IssuedAt</dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Người nhận</dt><dd class="mb-0">@request.ReceiverName</dd></div>
+            <div class="col-md-6 col-xl-4"><dt>Bàn giao / Chứng từ</dt><dd class="mb-0">@request.HandoverNote / @request.DocumentReference</dd></div>
+        </dl>
+    </div>
+</div>
+<div class="table-responsive">
+<table id="material-items" class="table align-middle"><thead><tr><th>Vật tư</th><th>Yêu cầu</th><th>Đã xuất</th></tr></thead><tbody>
+@if (request.Items.Count == 0) { <tr><td colspan="3">Không có vật tư.</td></tr> }
+@foreach (var item in request.Items)
 {
     <tr><td>@item.Material.MaterialCode - @item.Material.Name</td><td>@item.QuantityRequested @item.Material.Unit</td><td>@item.QuantityIssued</td></tr>
 }
 </tbody></table>
-<partial name="_TablePagination" model="items.Pagination" />
-@if (row.CanEdit) { <a asp-action="EditRequest" asp-route-id="@request.Id" asp-route-returnUrl="@cancelUrl">Sửa phiếu</a> }
+</div>
 @if (row.CanReview)
 {
-    <form asp-action="Approve" method="post" class="my-3">
-        <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="concurrencyStamp" value="@request.ConcurrencyStamp" />
-        <div class="d-flex flex-wrap gap-2"><button type="submit" class="btn btn-success text-white w-auto">Duyệt</button><a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a></div>
-    </form>
-    <form asp-action="Reject" method="post" class="my-3">
-        <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="concurrencyStamp" value="@request.ConcurrencyStamp" />
-        <label for="rejectionReason">Lý do từ chối</label><input id="rejectionReason" name="rejectionReason" required maxlength="500" class="form-control" />
-        <div class="d-flex flex-wrap gap-2 mt-2"><button type="submit" class="btn btn-danger text-white w-auto">Từ chối</button><a href="@cancelUrl" class="btn btn-secondary text-white w-auto">Hủy</a></div>
-    </form>
+    <div class="modal fade" id="material-reject-modal" tabindex="-1" aria-labelledby="material-reject-title" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <form asp-action="Reject" method="post">
+                    <input type="hidden" name="id" value="@request.Id" /><input type="hidden" name="concurrencyStamp" value="@request.ConcurrencyStamp" />
+                    <div class="modal-header"><h2 class="modal-title h5" id="material-reject-title">Từ chối phiếu vật tư</h2></div>
+                    <div class="modal-body">
+                        <label class="form-label" for="rejectionReason">Lý do từ chối</label>
+                        <input id="rejectionReason" name="rejectionReason" required maxlength="500" class="form-control" />
+                    </div>
+                    <div class="modal-footer">
+                        <button type="submit" class="btn btn-danger text-white text-nowrap w-auto">Xác nhận từ chối</button>
+                        <button type="button" class="btn btn-secondary text-white text-nowrap w-auto" data-bs-dismiss="modal">Hủy</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
 }
 @if (row.CanIssue)
 {

@@ -68,7 +68,7 @@ public sealed class HandoverController(ApplicationDbContext db, ProjectHandoverS
     public async Task<IActionResult> Details(int id, CancellationToken ct)
     {
         if (UserId is null) return Challenge();
-        var (entry, _) = await service.GetAsync(id, UserId, ct);
+        var (entry, _) = await service.GetDetailsAsync(id, UserId, ct);
         return entry is null ? NotFound() : View(entry);
     }
 

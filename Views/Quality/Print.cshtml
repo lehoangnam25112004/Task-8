@@ -3,30 +3,91 @@
 @{
     Layout = null;
     var item = Model.Inspection!;
-    var punches = (ConstructionProjectManagement.ViewModels.PagedTableViewModel<ConstructionProjectManagement.Models.PunchListItem>)ViewData["PrintPunchPage"]!;
 }
-<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8" /><title>Biên bản nghiệm thu @item.InspectionCode</title>
-<link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-<style>
-@@page { size: A4; margin: 16mm; }
-body { font-family: Arial, sans-serif; font-size: 11pt; line-height: 1.5; max-width: 180mm; margin: auto; color: #111; }
-h1 { font-size: 18pt; text-align: center; } h2 { font-size: 13pt; }
-p { overflow-wrap: anywhere; white-space: pre-wrap; }
-table { width: 100%; border-collapse: collapse; } th, td { border: 1px solid #555; padding: 5px; text-align: left; overflow-wrap: anywhere; }
-thead { display: table-header-group; } tr { break-inside: avoid; } .signatures { display: flex; justify-content: space-between; break-inside: avoid; }
-.print-only-row { display: none; }
-@@media print { .no-print, .table-search-bar, .table-pagination, .search-empty { display: none; } .print-only-row { display: table-row; } }
-</style></head><body>
-<button class="no-print" onclick="window.print()">In / Lưu PDF</button>
-<h1>BIÊN BẢN NGHIỆM THU CÔNG VIỆC</h1>
-<p>Mã: @(item.InspectionCode ?? $"#{item.Id}")<br />Dự án: @item.Project.ProjectCode - @item.Project.Name<br />Công việc: @item.Task.Title<br />Hạng mục WBS: @item.Task.WorkItem?.Name<br />Khu vực: @item.LocationArea</p>
-<h2>Nội dung kiểm tra</h2><p>@item.ChecklistSummary</p><p>Kết quả: Đạt<br />@item.ResultNotes<br />Khắc phục: @item.CorrectiveAction</p>
-<h2>Đầu việc khắc phục đã xác minh</h2>
-<partial name="_TableSearchBar" model="punches.Pagination" />
-<table id="print-punches"><thead><tr><th>Nội dung</th><th>Khắc phục / xác minh</th></tr></thead><tbody>@if(punches.Items.Count == 0){<tr class="search-empty"><td colspan="2">Không tìm thấy dữ liệu phù hợp.</td></tr>}@foreach(var punch in Model.PunchItems){<tr class="@(punches.Items.Contains(punch) ? "" : "print-only-row")"><td>@punch.Description</td><td>@punch.Resolution<br />@punch.VerificationNote</td></tr>}</tbody></table>
-<partial name="_TablePagination" model="punches.Pagination" />
-<h2>Biên bản tham chiếu</h2>
-@foreach(var link in Model.Documents.Where(link => link.DocumentVersionId == item.AcceptanceDocumentVersionId)){<p>@link.ProjectDocument.DocumentCode - @link.ProjectDocument.Title, phiên bản @link.DocumentVersion.VersionNumber</p>}
-<p>@item.AcceptanceNote</p>
-<div class="signatures"><p>Người kiểm tra<br />@(item.InspectedBy?.FullName ?? item.InspectedBy?.UserName)<br />@QualityTime.Display(item.InspectedAt)</p><p>Người xác nhận nghiệm thu<br />@(item.AcceptedBy?.FullName ?? item.AcceptedBy?.UserName)<br />@QualityTime.Display(item.AcceptedAt)</p></div>
-</body></html>
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <title>Biên bản nghiệm thu @item.InspectionCode</title>
+    <style>
+        @@page { size: A4; margin: 15mm; }
+        body { max-width: 180mm; margin: 0 auto; color: #111; font: 11pt/1.35 "Times New Roman", serif; }
+        h1 { margin: 0 0 3mm; text-align: center; font-size: 16pt; }
+        h2 { margin: 5mm 0 2mm; font-size: 12pt; }
+        p { margin: 2mm 0; }
+        .multiline { white-space: pre-wrap; overflow-wrap: anywhere; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 2mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+        .information th { width: 32%; padding-left: 0; }
+        .information td { padding-left: 0; }
+        .punches th, .punches td { border: 1px solid #444; }
+        thead { display: table-header-group; }
+        tr, .signatures { break-inside: avoid; }
+        .signatures { display: flex; justify-content: space-between; gap: 8mm; margin-top: 7mm; text-align: center; }
+        .signature { width: 50%; }
+        .signature-note { font-style: italic; font-size: 10pt; }
+        .signature-name { margin-top: 18mm; }
+        @@media print {
+            body { max-width: none; margin: 0; }
+            button, form, .no-print, .table-search-bar, .table-pagination { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <h1>BIÊN BẢN NGHIỆM THU CÔNG VIỆC</h1>
+    <table class="information">
+        <tbody>
+            <tr><th scope="row">Mã biên bản</th><td>@(item.InspectionCode ?? $"#{item.Id}")</td></tr>
+            <tr><th scope="row">Dự án</th><td>@item.Project.ProjectCode - @item.Project.Name</td></tr>
+            <tr><th scope="row">Công việc</th><td>@item.Task.Title</td></tr>
+            <tr><th scope="row">Hạng mục WBS</th><td>@item.Task.WorkItem?.Name</td></tr>
+            <tr><th scope="row">Khu vực</th><td>@item.LocationArea</td></tr>
+        </tbody>
+    </table>
+
+    <h2>Nội dung kiểm tra</h2>
+    <p class="multiline">@item.ChecklistSummary</p>
+    <p><strong>Kết quả:</strong> Đạt</p>
+    <p class="multiline">@item.ResultNotes</p>
+    <p class="multiline">Khắc phục: @item.CorrectiveAction</p>
+
+    <h2>Đầu việc khắc phục đã xác minh</h2>
+    @if (Model.PunchItems.Count == 0)
+    {
+        <p>Không có đầu việc khắc phục.</p>
+    }
+    else
+    {
+        <table class="punches" id="print-punches">
+            <thead><tr><th scope="col">Nội dung</th><th scope="col">Khắc phục / xác minh</th></tr></thead>
+            <tbody>
+                @foreach (var punch in Model.PunchItems)
+                {
+                    <tr><td class="multiline">@punch.Description</td><td class="multiline">@punch.Resolution<br />@punch.VerificationNote</td></tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h2>Biên bản tham chiếu</h2>
+    @foreach (var link in Model.Documents.Where(link => link.DocumentVersionId == item.AcceptanceDocumentVersionId))
+    {
+        <p>@link.ProjectDocument.DocumentCode - @link.ProjectDocument.Title, phiên bản @link.DocumentVersion.VersionNumber</p>
+    }
+    <p class="multiline">@item.AcceptanceNote</p>
+    <div class="signatures">
+        <div class="signature">
+            <strong>Người kiểm tra</strong>
+            <p>@QualityTime.Display(item.InspectedAt)</p>
+            <p class="signature-note">(Ký, ghi rõ họ tên)</p>
+            <p class="signature-name">@(item.InspectedBy?.FullName ?? item.InspectedBy?.UserName)</p>
+        </div>
+        <div class="signature">
+            <strong>Người xác nhận nghiệm thu</strong>
+            <p>@QualityTime.Display(item.AcceptedAt)</p>
+            <p class="signature-note">(Ký, ghi rõ họ tên, đóng dấu nếu có)</p>
+            <p class="signature-name">@(item.AcceptedBy?.FullName ?? item.AcceptedBy?.UserName)</p>
+        </div>
+    </div>
+</body>
+</html>
